@@ -50,9 +50,9 @@ void main() {
 
     await tester.tap(find.text('Acquista su Thunder Compute'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('A6000'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Solo Mira'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A6000'));
     await tester.pumpAndSettle();
     expect(find.textContaining('carica Mira'), findsOneWidget);
     await tester.tap(find.text('Acquista'));
@@ -84,6 +84,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(inviati.single, {'id': 'u1', 'conferma': 'u1'});
     expect(find.text('Preparazione annullata e istanza chiusa.'), findsOneWidget);
+  });
+
+  testWidgets('la scelta di Surrexi o Mira compare anche se Thunder non dà GPU', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: IstanzeThunder(
+      stato: {...stato(), 'preparazione': null},
+      leggi: (_) async => {'errore': 'Su Thunder manca il template'},
+      invia: (p, c) async => (200, <String, dynamic>{}),
+      aggiorna: () async {},
+    )))));
+    await tester.tap(find.text('Acquista su Thunder Compute'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cosa caricare sulla nuova macchina?'), findsOneWidget);
+    await tester.tap(find.text('Surrexi e Mira'));
+    await tester.pumpAndSettle();
+    expect(find.text('Su Thunder manca il template'), findsOneWidget);
   });
 
   test('data e ora', () {

@@ -36,7 +36,7 @@ export async function gestionePod(req, env, percorso) {
     if (req.method !== (["stato","offerte"].includes(azione)?"GET":"POST")) return J({errore:"Metodo non consentito."},405);
     if (azione==="backup" && !archivioConfigurato(env)) return J({errore:"Archivio Hugging Face non collegato."},409);
     try { return await archivioSurrexi(env).gestisciThunder(azione,req.method==="POST"?await req.json():{}); }
-    catch { return J({errore:"Thunder Compute non raggiungibile. Verifica lo stato prima di riprovare."},502); }
+    catch (e) { return J({errore:e?.perUtente ? e.message : "Thunder Compute non raggiungibile. Verifica lo stato prima di riprovare."},502); }
   }
   const chiave = String(env.RUNPOD_API_KEY || "");
   if (!chiave) return J({ errore: "Chiave RunPod mancante nel server di Surrexi." }, 500);

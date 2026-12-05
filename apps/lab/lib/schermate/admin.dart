@@ -24,7 +24,24 @@ Future<void> apriAdmin(BuildContext context, Surrexi surrexi) => showModalBottom
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       // sfondo trasparente: il tasto «Indietro» finirebbe fuori dal pannello (c'è già «Chiudi»), resta il gesto
-      builder: (_) => ConIndietro(tasto: false, child: _Admin(surrexi)),
+      builder: (_) => pannelloConMessaggi(ConIndietro(tasto: false, child: _Admin(surrexi))),
+    );
+
+/// Il pannello è un foglio dal basso: senza un suo ScaffoldMessenger i messaggi
+/// (SnackBar) comparivano dietro il foglio e non si vedevano, per esempio
+/// l'errore dell'acquisto su Thunder. Toccando fuori dal pannello si chiude ancora.
+Widget pannelloConMessaggi(Widget pannello) => ScaffoldMessenger(
+      child: Builder(
+        builder: (ctx) => Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Stack(children: [
+            Positioned.fill(
+              child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => Navigator.of(ctx).maybePop()),
+            ),
+            Align(alignment: Alignment.bottomCenter, child: pannello),
+          ]),
+        ),
+      ),
     );
 
 class _Admin extends StatefulWidget {
@@ -1231,6 +1248,9 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
   Future<void> _compraPod() async {
     final elenco = _podElenco ?? const <Map<String, dynamic>>[];
     final modello = elenco.firstWhere((p) => p['inUso'] == true, orElse: () => elenco.isNotEmpty ? elenco.first : const <String, dynamic>{});
+    // Prima si sceglie cosa caricare, poi la GPU.
+    final modelli = await scegliModelli(context);
+    if (modelli == null || !mounted) return;
     final j = await _getAdmin('/api/surrexi/pod-offerte');
     final gpu = (j['gpu'] as List?)?.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     if (!mounted) return;
@@ -1284,8 +1304,6 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
       }),
     );
     if (scelta == null || !mounted) return;
-    final modelli = await scegliModelli(context);
-    if (modelli == null || !mounted) return;
     final prezzo = scelta['prezzoOra'] != null ? '\$${(scelta['prezzoOra'] as num).toStringAsFixed(2)} all\'ora' : 'la tariffa di RunPod';
     final ok = await showDialog<bool>(
       context: context,

@@ -59,12 +59,15 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
   }
 
   Future<void> acquista() async {
+    // Prima si sceglie cosa caricare, poi la GPU.
+    final modelli = await scegliModelli(context);
+    if (modelli == null || !mounted) return;
     final catalogo = await widget.leggi('/api/surrexi/istanze-offerte');
     if (!mounted) return;
     final offerte =
         (catalogo['offerte'] as List?)?.whereType<Map>().toList() ?? [];
     if (offerte.isEmpty) {
-      avviso(catalogo['errore'] as String? ?? 'Nessuna GPU disponibile.');
+      avviso(catalogo['errore'] as String? ?? 'Nessuna GPU disponibile su Thunder in questo momento (servono almeno 40 GB di VRAM).');
       return;
     }
     final scelta = await showModalBottomSheet<Map>(
@@ -80,8 +83,6 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
       ])),
     );
     if (scelta == null || !mounted) return;
-    final modelli = await scegliModelli(context);
-    if (modelli == null || !mounted) return;
     final si = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(

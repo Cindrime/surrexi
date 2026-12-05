@@ -31,10 +31,9 @@ void main() {
     expect(t.widget<IconButton>(find.byType(IconButton)).onPressed, isNotNull);
     await t.tap(find.text('Acquista su Thunder Compute'));
     await t.pumpAndSettle();
-    await t.tap(find.text('0.386 USD/h'));
-    await t.pumpAndSettle();
-    expect(richieste, isEmpty);
     await t.tap(find.text('Surrexi e Mira'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('0.386 USD/h'));
     await t.pumpAndSettle();
     expect(richieste, isEmpty);
     await t.tap(find.text('Acquista'));

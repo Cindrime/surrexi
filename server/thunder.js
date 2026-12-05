@@ -7,14 +7,19 @@ async function richiesta(env, path, method='GET', data) {
   if (path.startsWith('/v1/')) headers.authorization = 'Bearer '+env.THUNDER_API_TOKEN;
   const r = await fetch(api+path,{method,headers,body:data && JSON.stringify(data),redirect:'manual',signal:AbortSignal.timeout(18000)});
   if (r.status===404 && path.endsWith("/delete")) return {};
-  if (!r.ok) throw Object.assign(new Error('Thunder Compute ha risposto '+r.status+'.'),{rifiutato:[400,401,403,409,429].includes(r.status)});
+  if (!r.ok) {
+    const testo = r.status===401 || r.status===403 ? 'Chiave Thunder rifiutata: controlla THUNDER_API_TOKEN sul Worker.'
+      : r.status===429 ? 'Thunder Compute ha troppe richieste: riprova tra poco.'
+      : 'Thunder Compute ha risposto '+r.status+'.';
+    throw Object.assign(new Error(testo),{rifiutato:[400,401,403,409,429].includes(r.status),perUtente:true});
+  }
   return r.status === 204 ? {} : r.json();
 }
 export async function offerteThunder(env) {
   const [{pricing},{specs},available,snapshots] = await Promise.all(
     ['/v2/pricing','/v2/specs','/v2/status','/v1/snapshots/list'].map(p=>richiesta(env,p)));
   const snapshot=snapshots.find(s=>s.name===env.THUNDER_SNAPSHOT && s.status?.toUpperCase()==='READY');
-  if (!snapshot) throw Error('Il template privato non è pronto.');
+  if (!snapshot) throw Object.assign(Error('Su Thunder manca il template «'+env.THUNDER_SNAPSHOT+'» in stato READY. Va creato una volta (guida THUNDER.md) prima di poter acquistare.'),{perUtente:true});
   const offerte=[];
   for (const [k,s] of Object.entries(specs)) {
     if (s.gpuCount!==1 || s.vramGB<40 || available.specs?.[k]!=='available') continue;

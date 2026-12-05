@@ -155,3 +155,21 @@ test('senza archivio Hugging Face acquisti ed eliminazioni restano bloccati',asy
   assert.match((await r.json()).errore,/Hugging Face/);
   void st;
 });
+
+test('Thunder senza template: il pannello riceve il motivo preciso',async t=>{
+  const {chiama}=ambiente({THUNDER_API_TOKEN:'th',THUNDER_SNAPSHOT:'surrexi-duale-v1'});
+  t.mock.method(globalThis,'fetch',async u=>{
+    const p=new URL(u).pathname;
+    if(p==='/v1/snapshots/list') return Response.json([]);
+    if(p==='/v2/pricing') return Response.json({pricing:{}});
+    if(p==='/v2/specs') return Response.json({specs:{}});
+    if(p==='/v2/status') return Response.json({specs:{}});
+    assert.fail(u);
+  });
+  const r=await chiama('/api/aehtra/istanze-offerte');
+  assert.equal(r.status,502);
+  assert.match((await r.json()).errore,/manca il template «surrexi-duale-v1»/);
+  t.mock.restoreAll();
+  t.mock.method(globalThis,'fetch',async ()=>new Response('no',{status:401}));
+  assert.match((await (await chiama('/api/aehtra/istanze-offerte')).json()).errore,/THUNDER_API_TOKEN/);
+});
