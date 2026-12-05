@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 import 'archivio.dart';
+import 'archivio_fatti.dart';
 import 'nota_contesto.dart';
 
 String normalizzaPersonalitaChat(Object? valore) => switch (valore) {
@@ -11,7 +12,7 @@ String normalizzaPersonalitaChat(Object? valore) => switch (valore) {
 
 String nomePersonalitaChat(String modo) => switch (modo) {
   'allusive' => 'Allusive',
-  'surrexi2' => 'Surrexi 2.0',
+  'surrexi2' => 'Mira',
   _ => 'Surrexi',
 };
 
@@ -24,10 +25,24 @@ class MessaggioSalvato {
   final int? ms;
   final int foto;
   final String? documento;
-  const MessaggioSalvato(this.io, this.testo, {this.domanda, this.ms, this.foto = 0, this.documento});
+  // Intervalli nel testo visibile che provengono dal profilo. In questo modo
+  // spegnere o cancellare il profilo funziona anche per una chat già aperta.
+  final List<int> partiPersonali;
+  String get testoContesto {
+    var risultato = testo;
+    for (var i = partiPersonali.length - 2; i >= 0; i -= 2) {
+      final da = partiPersonali[i], a = partiPersonali[i + 1];
+      if (da >= 0 && da < a && a <= risultato.length) {
+        risultato = risultato.replaceRange(da, a, '[dato personale]');
+      }
+    }
+    return risultato;
+  }
+  const MessaggioSalvato(this.io, this.testo, {this.domanda, this.ms, this.foto = 0, this.documento, this.partiPersonali = const []});
 
   Map<String, dynamic> toJson() => {
         'io': io,
+        if (partiPersonali.isNotEmpty) 'partiPersonali': partiPersonali,
         't': testo,
         if (domanda != null) 'd': domanda,
         if (ms != null) 'ms': ms,
@@ -36,6 +51,7 @@ class MessaggioSalvato {
       };
 
   static MessaggioSalvato daJson(Map j) => MessaggioSalvato(j['io'] == true, (j['t'] as String?) ?? '',
+      partiPersonali: (j['partiPersonali'] as List?)?.whereType<int>().toList() ?? const [],
       domanda: j['d'] as String?, ms: (j['ms'] as num?)?.toInt(), foto: (j['f'] as num?)?.toInt() ?? 0, documento: j['doc'] is String ? j['doc'] as String : null);
 }
 
@@ -93,7 +109,9 @@ class Conversazioni {
   static const _kIndice = 'conv-indice';
   static const massimo = 60;
   final Archivio _a;
-  Conversazioni(this._a);
+  final ArchivioFatti? fatti;
+  Conversazioni(this._a, {this.fatti});
+  bool esisteAncora(String id) => !_eliminate.contains(id);
 
   List<String> get _ids {
     try {
@@ -131,7 +149,18 @@ class Conversazioni {
     return out;
   }
 
-  Future<void> salva(Conversazione c) async {
+  // Serializza indice e record anche se un salvataggio e una cancellazione
+  // si sovrappongono. Gli ID eliminati non sono mai riutilizzati dall'app.
+  final _eliminate = <String>{};
+  Future<void> _coda = Future.value();
+  Future<void> _inOrdine(Future<void> Function() azione) {
+    final lavoro = _coda.then((_) => azione());
+    _coda = lavoro.catchError((Object _) {});
+    return lavoro;
+  }
+
+  Future<void> salva(Conversazione c) => _inOrdine(() async {
+    if (_eliminate.contains(c.id)) return;
     await _a.scrivi('conv-${c.id}', jsonEncode(c.toJson()));
     final ids = _ids;
     if (!ids.contains(c.id)) {
@@ -139,23 +168,31 @@ class Conversazioni {
       // Oltre il massimo si toglie la più vecchia (non archiviata prima).
       while (ids.length > massimo) {
         final via = ids.removeAt(0);
+        _eliminate.add(via);
+        fatti?.elimina(via);
         await _a.scrivi('conv-$via', '');
       }
       await _salvaIds(ids);
     }
+  });
+
+  Future<void> elimina(String id) {
+    _eliminate.add(id);
+    return _inOrdine(() async {
+      fatti?.elimina(id);
+      await _a.scrivi('conv-$id', '');
+      await _salvaIds(_ids..remove(id));
+    });
   }
 
-  Future<void> elimina(String id) async {
-    await _a.scrivi('conv-$id', '');
-    await _salvaIds(_ids..remove(id));
-  }
-
-  Future<void> eliminaTutte() async {
+  Future<void> eliminaTutte() => _inOrdine(() async {
+    _eliminate.addAll(_ids);
     for (final id in _ids) {
+      fatti?.elimina(id);
       await _a.scrivi('conv-$id', '');
     }
     await _salvaIds([]);
-  }
+  });
 
   /// Conversazioni che contengono [parola] nel titolo o nei messaggi.
   List<Conversazione> cerca(String parola) {

@@ -16,3 +16,5 @@ export 'src/nlm.dart';
 export 'src/personaggi.dart';
 export 'src/server.dart';
 export 'src/stile.dart';
+
+export 'src/memoria_personale.dart';

@@ -23,6 +23,7 @@ import 'bolla.dart';
 import 'collegamento.dart';
 import 'foto_ritaglio.dart';
 import 'menu_chat.dart';
+import 'memoria_personale.dart';
 import 'piano.dart';
 import 'pod.dart';
 
@@ -68,7 +69,10 @@ class _ChatPageState extends State<ChatPage> {
     a.archivio.scrivi('chat-personalita', modo);
   }
 
+  String? _ultimaVoce;
+
   void _cambiaSessione() {
+    _ultimaVoce = null;
     _sessione++;
     _operazioneDocumento++;
     _documentoInCorso = false;
@@ -385,8 +389,14 @@ class _ChatPageState extends State<ChatPage> {
 
   void _onPezzo(String finora, bool parla) {
     if (!mounted) return;
+    if (_modo == 'surrexi2' && _pezzoInAttesa == null && finora.isEmpty) return;
+    final primoDiMira = _modo == 'surrexi2' && _pezzoInAttesa == null;
     _pezzoInAttesa = finora;
-    _timerPezzo ??= Timer(const Duration(milliseconds: 100), _mostraPezzo);
+    if (primoDiMira) {
+      _mostraPezzo();
+    } else {
+      _timerPezzo ??= Timer(const Duration(milliseconds: 100), _mostraPezzo);
+    }
     if (parla) _lettore?.aggiungi(finora);
   }
 
@@ -405,8 +415,26 @@ class _ChatPageState extends State<ChatPage> {
     return false;
   }
 
+  Future<bool> _comandoPersonale(MemoriaPersonale memoria, String q) async {
+    final comando = q.trim().toLowerCase().replaceFirst(RegExp(r'[.?!]$'), '');
+    if (!MemoriaPersonale.richiedeElenco(q) && comando != 'dimentica questo') return false;
+    _ctl.clear();
+    await _imp?.salvaBozza('');
+    if (!mounted) return true;
+    if (!memoria.attiva) {
+      _avviso('La memoria personale è spenta.');
+    } else if (comando == 'dimentica questo' && memoria.voci.any((v) => v.id == _ultimaVoce)) {
+      await memoria.cancella(_ultimaVoce!);
+      _ultimaVoce = null;
+      _avviso('Voce personale cancellata.');
+    } else {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(memoria)));
+    }
+    return true;
+  }
+
   /// Manda un messaggio. [lunghezza] forza la lunghezza solo per questa domanda.
-  Future<void> _invia([String? testo, String? lunghezza]) async {
+  Future<void> _invia([String? testo, String? lunghezza, bool dettata = false]) async {
     final a = _surrexi;
     if (a == null || _occupata) return;
     final foto = List<Uint8List>.from(_fotoInAttesa);
@@ -415,7 +443,9 @@ class _ChatPageState extends State<ChatPage> {
     if (q.isEmpty && foto.isNotEmpty) q = foto.length == 1 ? 'Cosa vedi in questa foto?' : 'Cosa vedi in queste foto?';
     if (q.isEmpty && file != null) q = 'Riassumi il contenuto del file.';
     if (q.isEmpty) return;
-    if (_troppoVeloce()) return;
+    final personale = _modo == 'surrexi2' && !a.prova && file == null && foto.isEmpty;
+    if (personale && await _comandoPersonale(a.personale, q)) return;
+    if (!mounted || _occupata || _troppoVeloce()) return;
     final formato = _modo == 'allusive' || foto.isNotEmpty || file != null ? null : FormatoDocumento.richiesto(q);
     if (formato != null) {
       await _creaDocumento(a, q, formato);
@@ -457,13 +487,54 @@ class _ChatPageState extends State<ChatPage> {
     // Streaming: la bolla si riempie mentre Surrexi scrive, e la voce legge
     // ogni frase appena è conclusa.
     if (sessione != _sessione) return;
+    _ultimaVoce = null;
+    var usate = <VocePersonale>[];
+    final origine = _msgs.lastWhere((m)=>m.io);
+    final contestoProfilo = a.storia.reversed.take(2).map((t)=>t.testo).toList();
+    var valutaProfilo = false;
+    if (_modo == 'surrexi2' && !a.prova) {
+      try {
+        final modifica = personale && (testo == null || dettata) ? await a.personale.osserva(domanda, contesto: a.storia.reversed.take(2).map((t) => t.testo)) : null;
+        if (!mounted || sessione != _sessione) return;
+        valutaProfilo = modifica == null && personale && (testo == null || dettata) && a.personale.attiva;
+        final pertinenti = a.personale.pertinenti(domanda);
+        usate = [...pertinenti, for (final m in modifica?.tutte ?? const <ModificaPersonale>[]) ...[m.dopo, if (m.prima != null) m.prima!]];
+        _msgs.lastWhere((m) => m.io).partiPersonali = MemoriaPersonale.intervalli(domandaVisibile, usate);
+        _ultimaVoce = modifica != null ? modifica.tutte.singleOrNull?.dopo.id : pertinenti.singleOrNull?.id;
+        if (modifica != null) {
+          final dettaglio = modifica.precedenti.isEmpty ? modifica.dopo.testo : '${modifica.tutte.length} voci salvate';
+          _avviso('Memoria personale · $dettaglio', azione: SnackBarAction(label: 'Annulla', onPressed: () => a.personale.annulla(modifica)));
+        }
+      } catch (_) {
+        _avviso('Memoria personale temporaneamente non disponibile.');
+      }
+    }
+    if (!mounted || sessione != _sessione) return;
     final r = await a.rispondi(domandaModello,
+        domandaPersonale: domanda,
         conversazione: _conv,
         foto: [for (final f in foto) 'data:image/jpeg;base64,${base64Encode(f)}'],
         lunghezza: lunghezza,
         onPezzo: (finora) { if (sessione == _sessione) _onPezzo(finora, parla); });
     if (sessione != _sessione) return;
-    await _dopoRisposta(r, domandaVisibile, parla);
+    await _dopoRisposta(r, domandaVisibile, parla, personali: usate);
+    bool valida() => mounted && sessione == _sessione && !a.prova &&
+        _msgs.where((m)=>m.io).lastOrNull == origine;
+    if (valutaProfilo && valida() && r.fonte == Fonte.modello) {
+      try {
+        final cambi = await a.personale.osservaConMira(domanda, a.modello.scegliFattiPersonali,
+            valida,contesto:contestoProfilo);
+        if (cambi == null || !valida()) return;
+        final voci = [...usate, ...cambi.tutte.map((m)=>m.dopo)];
+        origine.partiPersonali = MemoriaPersonale.intervalli(origine.testo,voci);
+        final risposta = _msgs.last;
+        if (!risposta.io) risposta.partiPersonali = MemoriaPersonale.intervalli(risposta.testo,voci);
+        _ultimaVoce = cambi.tutte.singleOrNull?.dopo.id;
+        _salvaConversazione();
+        _avviso('Memoria personale · ${cambi.tutte.map((m)=>m.dopo.testo).join(", ")}',
+            azione:SnackBarAction(label:'Annulla',onPressed:()=>a.personale.annulla(cambi)));
+      } catch (_) { /* La risposta della chat è già stata consegnata. */ }
+    }
   }
 
   void _preparaDocumento(FormatoDocumento formato) {
@@ -503,6 +574,7 @@ class _ChatPageState extends State<ChatPage> {
       final risposta = await a.modello.chiedi(
         [for (final t in recenti) Turno(t.io, t.testo), Turno(true, invia)],
         maxToken: 1200, personalita: modo, conversazione: a.prova ? null : _conv,
+        personale: a.prova ? null : a.personale, domandaPersonale: richiesta,
       );
       if (!attiva()) return;
       final dati = DocumentiChat.leggi(risposta);
@@ -569,7 +641,7 @@ class _ChatPageState extends State<ChatPage> {
     ),
   );
 
-  Future<void> _dopoRisposta(Risposta r, String domanda, bool parla) async {
+  Future<void> _dopoRisposta(Risposta r, String domanda, bool parla, {List<VocePersonale> personali = const []}) async {
     final a = _surrexi;
     if (a == null) return;
     _timerPezzo?.cancel();
@@ -583,7 +655,7 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted) return;
     setState(() {
       _msgs.removeWhere((x) => x.pensa || x.inDiretta);
-      _msgs.add(Msg.daRisposta(r, domanda, admin: _admin));
+      _msgs.add(Msg.daRisposta(r, domanda, admin: _admin) ..partiPersonali = MemoriaPersonale.intervalli(r.testo, personali));
       _occupata = false;
       if (r.motivo != null && r.motivo!.contains('internet')) _offline = true;
     });
@@ -949,7 +1021,7 @@ class _ChatPageState extends State<ChatPage> {
     if (invia && testo.isNotEmpty) {
       _silenzi = 0;
       _ctl.clear();
-      await _invia(testo);
+      await _invia(testo, null, true);
     } else if (invia && _conversazione) {
       // silenzio: si riascolta, ma dopo 3 silenzi di fila la conversazione
       // si chiude da sola: il microfono sempre acceso scaldava il telefono
@@ -1042,7 +1114,7 @@ class _ChatPageState extends State<ChatPage> {
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'surrexi', child: Text('Surrexi')),
             PopupMenuItem(value: 'allusive', child: Text('Allusive')),
-            PopupMenuItem(value: 'surrexi2', child: Text('Surrexi 2.0')),
+            PopupMenuItem(value: 'surrexi2', child: Text('Mira')),
           ],
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(_nomeModo))),
@@ -1334,7 +1406,7 @@ class _ChatPageState extends State<ChatPage> {
       if (!mounted || sessione != _sessione || f == null || f.bytes == null) return;
       if (_modo == 'surrexi2') {
         if (f.size > AllegatiSurrexi2.byteFile) {
-          _avviso('File troppo grande per Surrexi 2.0 (massimo 5 MB).');
+          _avviso('File troppo grande per Mira (massimo 5 MB).');
           return;
         }
         try {

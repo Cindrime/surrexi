@@ -3,6 +3,11 @@ import 'archivio.dart';
 /// Come deve rispondere Surrexi: lunghezza, tono, tipo di risposta e lingua.
 /// Si sceglie dal menu della chat e resta salvato sul telefono (2/12/2026).
 class Stile {
+  static const formati = {
+    'una_frase': 'Rispondi con una sola frase.',
+    'breve': "Rispondi in modo breve: poche frasi, solo l'essenziale.",
+    'dettagliata': 'Rispondi in modo dettagliato e completo, con esempi quando aiutano.',
+  };
   static const lunghezze = {
     'normale': 'Normale',
     'breve': 'Breve',
@@ -56,9 +61,7 @@ class Stile {
   String istruzione({String? lunghezzaForzata}) {
     final l = lunghezzaForzata ?? lunghezza;
     final parti = <String>[
-      if (l == 'breve') 'Rispondi in modo breve: poche frasi, solo l\'essenziale.',
-      if (l == 'una_frase') 'Rispondi con una sola frase.',
-      if (l == 'dettagliata') 'Rispondi in modo dettagliato e completo, con esempi quando aiutano.',
+      if (formati[l] case final formato?) formato,
       if (tono == 'amichevole') 'Usa un tono caldo e amichevole, dando del tu.',
       if (tono == 'formale') 'Usa un tono formale e professionale, dando del lei.',
       if (tipo == 'spiegazione') 'Organizza la risposta come una spiegazione passo per passo.',

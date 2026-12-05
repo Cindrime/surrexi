@@ -37,7 +37,7 @@ void main() {
     final c = Conversazione('qwen4', 'Prova', 1, 1, [], personalita: 'surrexi2');
     a.riprendi(Conversazione.daJson(c.toJson()));
     expect(a.personalita, 'surrexi2');
-    expect(nomePersonalitaChat(a.personalita), 'Surrexi 2.0');
+    expect(nomePersonalitaChat(a.personalita), 'Mira');
     expect((await a.rispondi('Prova Qwen4', onPezzo: (_) {})).testo, 'risposta Prova Qwen4');
     expect(server.rotte.last, '/api/surrexi/chat-qwen4');
     expect(server.inviate.last['personalita'], 'surrexi2');
@@ -45,7 +45,7 @@ void main() {
     await a.memoria.impara('vecchio server', 'Non mostrare questo ricordo');
     final r = await a.rispondi('vecchio server');
     expect(r.fonte, Fonte.nessuna);
-    expect(r.testo, contains('Surrexi 2.0'));
+    expect(r.testo, contains('Mira'));
   });
 
   test('La risposta tardiva e la memoria offline non attraversano la scelta', () async {

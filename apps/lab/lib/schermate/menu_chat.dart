@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import '../servizi/impostazioni.dart';
 import '../tema.dart';
 import 'indietro.dart';
+import 'memoria_personale.dart';
 
 String _quando(int ms) {
   final d = DateTime.fromMillisecondsSinceEpoch(ms);
@@ -263,6 +264,7 @@ Future<void> apriMenuChat(
             voce(Icons.summarize_outlined, 'Riepilogo di questa chat', 'riepilogo'),
             voce(Icons.ios_share, 'Esporta questa chat', 'esporta'),
             sezione('Impostazioni'),
+            if (surrexi.personalita == 'surrexi2') voce(Icons.person_outline, 'Memoria personale', 'personale'),
             voce(Icons.tune, 'Risposte', 'risposte', sotto: 'Lunghezza, tono, tipo, lingua, voce'),
             voce(Icons.palette_outlined, 'Aspetto', 'aspetto', sotto: 'Tema, dimensione del testo, vibrazioni'),
             voce(Icons.shield_outlined, 'Dati e privacy', 'dati', sotto: 'Cosa resta salvato sul telefono'),
@@ -302,6 +304,8 @@ Future<void> apriMenuChat(
       await mostraNovita(context, imp, admin: admin);
     case 'tutorial':
       await mostraTutorial(context, imp);
+    case 'personale':
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(surrexi.personale)));
     case 'risposte':
     case 'aspetto':
     case 'dati':

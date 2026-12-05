@@ -68,9 +68,9 @@ void main() {
     expect(find.text('Riepilogo'), findsNothing);
     await tester.tap(find.byTooltip('Seleziona personalità: Surrexi'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Surrexi 2.0').last);
+    await tester.tap(find.text('Mira').last);
     await tester.pumpAndSettle();
-    expect(find.text('Sono Surrexi 2.0.'), findsOneWidget);
+    expect(find.text('Sono Mira.'), findsOneWidget);
     expect(find.text('Riepilogo'), findsNothing);
     expect(find.text('Riaddestra'), findsNothing);
     expect(find.byTooltip('Allega'), findsOneWidget);

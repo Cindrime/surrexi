@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -52,10 +53,10 @@ void main() {
     });
 
     final messaggi = <Map<String, dynamic>>[];
-    for (var i = 0; i < 36; i++) {
+    for (var i = 0; i < 100; i++) {
       final domanda = i == 0
-          ? 'siamo in 3'
-          : i == 2
+          ? 'Progetto Quercia, codice ZQ-2, sala Cedro, referente Gio, 3 persone'
+          : i == 17
               ? 'siamo in 5'
               : i < 18
                   ? 'Parliamo del film $i?'
@@ -69,6 +70,7 @@ void main() {
       'app-tutorial': '1',
       'app-versione-vista': kVersioneApp,
       'app-conv-aperta': 'test',
+      'stile-lunghezza': 'dettagliata',
       'conv-indice': '["test"]',
       'conv-test': jsonEncode({
         'id': 'test',
@@ -77,16 +79,30 @@ void main() {
       }),
     });
     final richieste = <Map<String, dynamic>>[];
-    final client = MockClient((req) async {
+    final flusso = StreamController<List<int>>();
+    final inAscolto = Completer<void>();
+    final client = MockClient.streaming((req, corpo) async {
       if (req.url.path.endsWith('/chat-qwen4')) {
-        richieste.add(jsonDecode(req.body) as Map<String, dynamic>);
-        return http.Response(
-            '{"choices":[{"message":{"content":"Ricevuto"}}]}', 200, headers: {
-          'content-type': 'application/json',
-          'x-surrexi-personalita': 'surrexi2'
-        });
+        final dati =
+            jsonDecode(await corpo.bytesToString()) as Map<String, dynamic>;
+        richieste.add(dati);
+        if (dati['messages'].last['content'] == 'Prova primo frammento') {
+          inAscolto.complete();
+          return http.StreamedResponse(flusso.stream, 200, headers: {
+            'content-type': 'text/event-stream',
+            'x-surrexi-personalita': 'surrexi2',
+          });
+        }
+        return http.StreamedResponse(
+            Stream.value(utf8
+                .encode('{"choices":[{"message":{"content":"Ricevuto"}}]}')),
+            200,
+            headers: {
+              'content-type': 'application/json',
+              'x-surrexi-personalita': 'surrexi2'
+            });
       }
-      return http.Response('{}', 404);
+      return http.StreamedResponse(const Stream.empty(), 404);
     });
     Future<void> apri() async {
       await tester.runAsync(() => http.runWithClient(() async {
@@ -94,8 +110,7 @@ void main() {
             await Future<void>.delayed(const Duration(milliseconds: 500));
           }, () => client));
       await tester.pump();
-      expect(
-          find.byTooltip('Seleziona personalità: Surrexi 2.0'), findsOneWidget);
+      expect(find.byTooltip('Seleziona personalità: Mira'), findsOneWidget);
     }
 
     Future<void> invia(String testo) async {
@@ -121,11 +136,61 @@ void main() {
               m['content'].toString().contains('citazioni_utente'))
           .single;
       expect(dati['content'], contains('in 5'));
-      expect(dati['content'], isNot(contains('in 3')));
+      expect(dati['content'], isNot(contains('3 persone')));
+      for (final voce in ['Quercia', 'ZQ-2', 'Cedro', 'Gio']) {
+        expect(dati['content'], contains(voce));
+      }
     }
 
     await apri();
-    await invia('Quanti siamo adesso?');
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Memoria personale'));
+    await tester.tap(find.text('Memoria personale'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final percorso = Platform.environment['SURREXI_TEST_STILE'];
+    for (final (label, limite, formato) in [
+      (
+        'Dettagliata',
+        900,
+        'Rispondi in modo dettagliato e completo, con esempi quando aiutano.'
+      ),
+      ('1 frase', 120, 'Rispondi con una sola frase.'),
+      ('Normale', 400, ''),
+      ('Breve', 250, "Rispondi in modo breve: poche frasi, solo l'essenziale."),
+    ]) {
+      expect(find.text('Risposta: $label'), findsOneWidget);
+      await invia('Quanti siamo adesso?');
+      final richiesta = richieste.last;
+      expect(richiesta['max_tokens'], limite);
+      final messaggiInviati = richiesta['messages'] as List;
+      if (formato.isNotEmpty) {
+        expect(messaggiInviati[messaggiInviati.length - 2],
+            {'role': 'user', 'content': formato});
+      } else {
+        expect(messaggiInviati.toString(), isNot(contains('Rispondi in modo')));
+        expect(messaggiInviati.toString(),
+            isNot(contains('Rispondi con una sola frase')));
+      }
+      if (percorso != null)
+        File('$percorso.$limite').writeAsStringSync(jsonEncode(richiesta));
+      await tester.tap(find.text('Risposta: $label'));
+      await tester.pump();
+    }
+    await tester.tap(find.text('Risposta: Dettagliata'));
+    await tester.pump();
+    expect(find.text('Risposta: 1 frase'), findsOneWidget);
+    await invia('Mi chiamo Andrei');
+    expect(surrexiGlobale!.personale.voci.single.valore, 'Andrei');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Annulla'), findsOneWidget);
     final prima = surrexiGlobale;
     final prefs = await SharedPreferences.getInstance();
     final registro = prefs.getString('conv-test')!;
@@ -138,7 +203,75 @@ void main() {
     });
     await apri();
     expect(identical(prima, surrexiGlobale), isFalse);
-    await invia('E dopo aver riaperto?');
+    expect(find.text('Risposta: 1 frase'), findsOneWidget);
+    await tester.tap(find.text('Risposta: 1 frase'));
+    await tester.pump();
+    await invia('Qual è il mio nome?');
+    expect(richieste.last['messages'].toString(), contains('voci_personali'));
+    expect(richieste.last['max_tokens'], 400);
+    expect(richieste.last['messages'].toString(),
+        isNot(contains('Rispondi con una sola frase.')));
+    expect(surrexiGlobale!.personale.voci.single.valore, 'Andrei');
+    // I comandi di gestione restano locali anche con la rete disponibile.
+    final primaComandi = richieste.length;
+    for (final q in ['Cosa ricordi di me?', 'Cosa ti ricordi?',
+      'Ma nella memoria personale cosa ti entra?']) {
+      await tester.enterText(find.byType(TextField).last, q);
+      await tester.tap(find.byTooltip('Invia'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mi chiamo Andrei'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(find.byType(TextField).last, 'Dimentica questo');
+    await tester.tap(find.byTooltip('Invia'));
+    await tester.pump();
+    expect(surrexiGlobale!.personale.voci, isEmpty);
+    expect(richieste.length, primaComandi);
+    await invia('Ricordi il mio nome?');
+    expect(richieste.last['messages'].toString(), isNot(contains('Andrei')));
+    expect((await SharedPreferences.getInstance()).getString('conv-test'),
+        contains('Mi chiamo Andrei'));
+    await tester.pumpWidget(const SizedBox());
+    await apri();
+    await tester.enterText(
+        find.byType(TextField).last, 'Prova primo frammento');
+    await tester.tap(find.byTooltip('Invia'));
+    for (var i = 0; i < 10 && !inAscolto.isCompleted; i++) {
+      await tester.pump();
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+    }
+    expect(inAscolto.isCompleted, isTrue);
+    String evento(String t) => 'data: ${jsonEncode({
+              'choices': [
+                {
+                  'delta': {'content': t}
+                }
+              ]
+            })}';
+    // Il server mantiene aperto il flusso: nessun avanzamento del timer da 100 ms.
+    flusso.add(utf8.encode('${evento("Prima parola")}\r'));
+    flusso.add(utf8.encode('\n\r\n'));
+    await tester.pump();
+    expect(
+        find.textContaining('Prima parola', findRichText: true), findsWidgets);
+    flusso.add(utf8.encode('${evento(" completa")}\n\ndata: [DONE]\n\n'));
+    for (var i = 0;
+        i < 10 &&
+            find
+                .textContaining('Prima parola completa', findRichText: true)
+                .evaluate()
+                .isEmpty;
+        i++) {
+      await tester.pump();
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)));
+    }
+    await tester.pump();
+    expect(find.textContaining('Prima parola completa', findRichText: true),
+        findsWidgets);
+    unawaited(flusso.close());
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 2));
   });

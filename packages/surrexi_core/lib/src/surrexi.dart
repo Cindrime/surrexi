@@ -1,11 +1,15 @@
 import 'dart:convert';
+import 'dart:async';
+import 'nota_contesto.dart';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'archivio.dart';
+import 'archivio_fatti.dart';
 import 'contenuti.dart';
 import 'conversazioni.dart';
 import 'feedback.dart';
 import 'memoria.dart';
+import 'memoria_personale.dart';
 import 'modello.dart';
 import 'nlm.dart';
 import 'personaggi.dart';
@@ -56,8 +60,10 @@ class Surrexi {
   final Archivio archivio;
   Nlm? rete;
   final List<Turno> storia = [];
+  late final personale = MemoriaPersonale(archivio);
   late final Stile stile = Stile(archivio);
-  late final Conversazioni conversazioni = Conversazioni(archivio);
+  final ArchivioFatti? fattiChat;
+  late final Conversazioni conversazioni = Conversazioni(archivio, fatti: fattiChat);
 
   /// Modalità prova (solo admin): le risposte non finiscono nei feedback né
   /// nella memoria, e l'app non salva la conversazione.
@@ -77,7 +83,19 @@ class Surrexi {
       required this.contenuti,
       required this.feedback,
       required this.archivio,
+      this.fattiChat,
       this.rete});
+
+  final _valutazioni = <String>{};
+
+  Future<void> _valuta(Conversazione c, ArchivioFatti db) async {
+    if (!_valutazioni.add(c.id)) return;
+    try {
+      await NotaContesto.valutaNuovi(c,db,modello.selezionaRicordi);
+    } catch (_) {
+      // La chat ha già ricevuto la risposta. Il cursore verrà ritentato.
+    } finally { _valutazioni.remove(c.id); }
+  }
 
   /// Prepara Surrexi: [cartella] è dove tenere i file scaricati dal server.
   static Future<Surrexi> avvia(
@@ -85,6 +103,7 @@ class Surrexi {
     await migraArchivioSurrexi(archivio);
     final s = server ?? Server();
     final a = Surrexi(
+      fattiChat: ArchivioFatti(File('${cartella.path}/mira/memoria.sqlite')),
       memoria: Memoria(archivio),
       modello: Modello(archivio, client: client, serverBase: s.base),
       contenuti: Contenuti(cartella, archivio, s),
@@ -119,7 +138,8 @@ class Surrexi {
 
   void _ricordaTurno(Turno t) {
     storia.add(t);
-    if (storia.length > _maxStoria) storia.removeRange(0, storia.length - _maxStoria);
+    final limite = personalita == 'surrexi2' ? 17 : _maxStoria;
+    if (storia.length > limite) storia.removeRange(0, storia.length - limite);
   }
 
   /// Risponde: prima il suo modello, se non è raggiungibile memoria e piccola rete.
@@ -132,7 +152,7 @@ class Surrexi {
   String personalita = 'surrexi';
 
   Future<Risposta> rispondi(String domanda,
-      {void Function(String testoFinora)? onPezzo, List<String> foto = const [], String? lunghezza, Conversazione? conversazione}) async {
+      {void Function(String testoFinora)? onPezzo, List<String> foto = const [], String? lunghezza, String? domandaPersonale, bool rigenerata = false, Conversazione? conversazione}) async {
     final sessione = _sessioneChat;
     final q = domanda.trim();
     if (q.isEmpty) return const Risposta('', Fonte.nessuna);
@@ -156,11 +176,18 @@ class Surrexi {
         final lung = lunghezza ?? stile.lunghezza;
         final a = await modello.chiedi(List.of(storia), personalita: personalita,
             conversazione: prova ? null : conversazione,
+            fattiChat: !prova && conversazione != null && conversazioni.esisteAncora(conversazione.id) ? fattiChat : null,
+            domandaPersonale: domandaPersonale, rigenerata: rigenerata,
+            personale: prova || personalita != 'surrexi2' ? null : personale,
             onPezzo: onPezzo,
             stile: stile.istruzione(lunghezzaForzata: lung),
             maxToken: switch (lung) { 'una_frase' => 120, 'breve' => 250, 'dettagliata' => 900, _ => 400 });
         if (sessione != _sessioneChat) return const Risposta('', Fonte.nessuna);
         cronometro.stop();
+        if (!prova && personalita == 'surrexi2' && conversazione != null &&
+            fattiChat != null && conversazioni.esisteAncora(conversazione.id)) {
+          unawaited(_valuta(conversazione,fattiChat!));
+        }
         final fermata = modello.interrotta;
         // le foto non restano nella cronologia: si riattaccano solo all'ultima domanda
         _togliFoto();
@@ -228,7 +255,7 @@ class Surrexi {
     if (storia.isNotEmpty && storia.last.io && storia.last.testo == domanda.trim()) storia.removeLast();
     // la domanda rifatta riusa le stesse foto senza contare come domanda nuova
     if (_domandeDopoFoto > 0) _domandeDopoFoto--;
-    final r = await rispondi(domanda, onPezzo: onPezzo, conversazione: conversazione);
+    final r = await rispondi(domanda, onPezzo: onPezzo, conversazione: conversazione, rigenerata: true);
     if (!prova && personalita == 'surrexi' && r.fonte == Fonte.modello) {
       await feedback.aggiungi({'tipo': 'rigenera', 'domanda': senzaNome(domanda), 'risposta': senzaNome(r.testo)});
     }
@@ -247,9 +274,9 @@ class Surrexi {
   void riprendi(Conversazione c) {
     nuovaChat();
     personalita = c.personalita;
-    for (final m in c.messaggi) {
+    for (final m in c.personalita == 'surrexi2' && c.messaggi.length > 17 ? c.messaggi.skip(c.messaggi.length - 17) : c.messaggi) {
       if (m.testo.trim().isEmpty) continue;
-      _ricordaTurno(Turno(m.io, m.testo));
+      _ricordaTurno(Turno(m.io, m.testoContesto));
     }
   }
 

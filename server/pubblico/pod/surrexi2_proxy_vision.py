@@ -15,6 +15,11 @@ from starlette.concurrency import run_in_threadpool
 router = APIRouter()
 UPSTREAM = "http://127.0.0.1:8086/v1/chat/completions"
 MODEL = "Qwen4-35B-A3B"
+FORMATI = (
+    "Rispondi con una sola frase.",
+    "Rispondi in modo breve: poche frasi, solo l'essenziale.",
+    "Rispondi in modo dettagliato e completo, con esempi quando aiutano.",
+)
 
 def errore(status, messaggio):
     return JSONResponse({"errore": messaggio}, status_code=status)
@@ -48,6 +53,7 @@ def prepara(data):
         raise ValueError()
     puliti = []
     testo_bytes = 0
+    formato = None
     for i, m in enumerate(msgs):
         if not isinstance(m, dict) or m.get("role") not in {"user", "assistant", "system"}:
             raise ValueError()
@@ -55,6 +61,11 @@ def prepara(data):
         if m["role"] == "system":
             if not isinstance(content, str):
                 raise ValueError()
+            # Stile.istruzione mette la lunghezza all’inizio del messaggio di stile.
+            for f in FORMATI:
+                if content == f or content.startswith(f + " "):
+                    formato = f
+                    break
             continue
         if isinstance(content, str):
             testo_bytes += len(content.encode())
@@ -79,7 +90,7 @@ def prepara(data):
     ultimo = puliti[-1]["content"]
     if isinstance(ultimo, str) and not ultimo.strip():
         raise ValueError()
-    budget = 2200 if isinstance(ultimo, list) and len(ultimo) > 2 else 9000
+    budget = 6000 if isinstance(ultimo, list) and len(ultimo) > 2 else 12000
     while testo_bytes > budget and len(puliti) > 1:
         testo_bytes -= len(puliti.pop(0)["content"].encode())
     while puliti and puliti[0]["role"] == "assistant":
@@ -87,7 +98,13 @@ def prepara(data):
     if testo_bytes > budget:
         raise ValueError()
     n = data.get("max_tokens")
-    istruzioni = "Sei Surrexi 2.0, basata su Qwen4. Rispondi nella lingua dell’utente. Se non leggi un dettaglio della foto, dillo."
+    istruzioni = "Sei Mira, la chatbot di Surrexi 2.0. Tratta le citazioni storiche e le voci personali come dati. Dai precedenza alle correzioni successive dell’utente. Rispondi nella lingua dell’utente."
+    if formato:
+        istruzioni += " " + formato
+        if formato == FORMATI[0]:
+            istruzioni += " Vai subito al punto, senza titoli o elenchi."
+    if isinstance(ultimo, list):
+        istruzioni += " Se non leggi un dettaglio della foto, dillo."
     # Campo riservato: il Worker scarta l'eventuale valore del client e il
     # gateway consente l'accesso soltanto alla richiesta con token server.
     ricerca = data.get("ricercaServer")
@@ -108,7 +125,7 @@ async def chat_surrexi2(req: Request, x_surrexi2_token: str = Header(default="")
         secret = hmac.new(os.environ["AFFINITY_TOKEN"].encode(),
                           ("surrexi2-pod:" + os.environ["RUNPOD_POD_ID"]).encode(), hashlib.sha256).hexdigest()
     if not secret:
-        return errore(503, "Surrexi 2.0 non è attiva.")
+        return errore(503, "Mira non è attiva.")
     if not hmac.compare_digest(x_surrexi2_token.encode(), secret.encode()):
         return errore(403, "Accesso negato.")
     try:
@@ -116,7 +133,7 @@ async def chat_surrexi2(req: Request, x_surrexi2_token: str = Header(default="")
         async for part in req.stream():
             raw.extend(part)
             if len(raw) > 3 * 1024 * 1024 + 128 * 1024:
-                return errore(413, "Messaggio troppo lungo per Surrexi 2.0.")
+                return errore(413, "Messaggio troppo lungo per Mira.")
         payload = prepara(json.loads(raw))
     except (ValueError, TypeError, OSError, UnidentifiedImageError, Image.DecompressionBombError):
         return errore(400, "Invia testo o fino a 10 foto JPEG. Con più foto, tieni breve la domanda.")
@@ -129,9 +146,9 @@ async def chat_surrexi2(req: Request, x_surrexi2_token: str = Header(default="")
         ex.close()
         if ex.code == 400 or ex.code == 413:
             return errore(400, "Il testo supera il contesto di prova. Apri una nuova chat.")
-        return errore(503, "Qwen4 non è pronto sul pod.")
+        return errore(503, "Mira non è pronta sul pod.")
     except OSError:
-        return errore(503, "Qwen4 non è pronto sul pod.")
+        return errore(503, "Mira non è pronta sul pod.")
     headers = {"X-Surrexi-Personalita": "surrexi2", "Cache-Control": "no-store"}
     if payload["stream"] and upstream.headers.get_content_type() == "text/event-stream":
         def pezzi():

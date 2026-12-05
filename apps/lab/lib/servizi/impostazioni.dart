@@ -2,14 +2,14 @@ import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/services.dart';
 
 /// Versione dell'app mostrata nella schermata «Novità».
-const kVersioneApp = '0.18.29';
+const kVersioneApp = '0.18.44';
 
 /// Le novità di questa versione (schermata «Novità», una volta sola per versione).
 /// REGOLA (Andrei, 2/12/2026): in [kNovita] solo novità del chatbot, cioè cose che
 /// vede chi usa Surrexi. Le modifiche di sistema (pannello admin, pod, costi,
 /// addestramento) vanno in [kNovitaAdmin]: le vede solo l'admin. Ogni versione
 /// riparte da liste nuove. Se non c'è niente da mostrare la schermata non compare.
-const kNovita = <String>['La chat ha un nuovo nome e una nuova icona: Surrexi.'];
+const kNovita = <String>['Mira mostra il primo frammento di risposta appena arriva.'];
 
 // Novità di sistema (pannello admin, pod, addestramento, costi): le vede solo l'admin,
 // nello stesso pannello, sotto quelle della chat (2/12/2026, richiesta di Andrei).

@@ -53,7 +53,7 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
               title: const Text('Acquistare questa istanza Thunder?'),
               content: Text(
                   "${scelta['nome']} · ${scelta['prezzoOra']} USD/ora con disco. La fatturazione parte subito. "
-                  "Surrexi e Surrexi 2.0 passeranno qui quando entrambe saranno pronte. La vecchia istanza può continuare a costare."),
+                  "Surrexi e Mira passeranno qui quando entrambe saranno pronte. La vecchia istanza può continuare a costare."),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(ctx, false),
@@ -122,16 +122,24 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
     final attesa = s['preparazione'];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (attesa != null)
-        Text('Preparazione di Surrexi e Surrexi 2.0 su $attesa'),
+        Text('Preparazione di Surrexi e Mira su $attesa'),
       if (attesa == null && s['attiva'] != null)
         Text("Entrambe le chatbot sono su ${s['attiva']}"),
       if (s['ordineInCorso'] == true)
         const Text('Acquisto in verifica presso il provider.'),
-      if (s['configurato'] == false)
+      if (s['tokenConfigurato'] == false)
+        const Text('Aggiungi il token Thunder nei secret del Worker come THUNDER_API_TOKEN.'),
+      if (s['templateConfigurato'] == false)
+        const Text('Configura sul server il nome dello snapshot privato di avvio.'),
+      if (s['configurato'] == false && !s.containsKey('tokenConfigurato'))
         const Text('Thunder Compute richiede la configurazione sul server.'),
+      if (s['archivioProvider'] == 'huggingface')
+        Text(s['archivioDisponibile'] == true ? 'Archivio · Hugging Face collegato' : 'Archivio · Hugging Face non raggiungibile'),
+      if (s['archivioProvider'] == 'icloud')
+        Text(s['archivioDisponibile'] == true ? 'Archivio · iCloud Drive collegato' : 'Archivio · iCloud Drive non raggiungibile'),
       if (s['archivioDisponibile'] == false)
         const Text(
-            'Attiva l’archivio R2 per abilitare acquisto, backup e ripristino.'),
+            'Collega l’archivio di Surrexi per abilitare acquisto, backup e ripristino.'),
       if (s['cancellazione'] case final Map d)
         Text("Cancellazione di ${d['id']} · ${d['fase']}"),
       if ((s['copie'] as List? ?? []).isNotEmpty)
@@ -165,7 +173,7 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
                 icon: const Icon(Icons.delete_outline),
                 onPressed: occupato ||
                         s['archivioDisponibile'] != true ||
-                        attesa != null ||
+                        (attesa != null && (attesa != p['id'] || s['puoAnnullarePreparazione'] != true)) ||
                         s['cancellazione'] != null
                     ? null
                     : () => esegui(() => elimina(p)))),
