@@ -6,6 +6,8 @@ import 'package:http/testing.dart';
 import 'package:surrexi_core/surrexi_core.dart';
 import 'package:test/test.dart';
 
+import 'foto/foto_di_prova.dart';
+
 class _Chat {
   late final Surrexi motore;
   final richieste = <Map<String, dynamic>>[];
@@ -182,7 +184,7 @@ void main() {
 
     final immagini = [
       for (final nome in ['mappa', 'sfondo'])
-        'data:image/jpeg;base64,${base64Encode(await File("test/foto/$nome.jpg").readAsBytes())}'
+        'data:image/jpeg;base64,${base64Encode(fotoDiProva(nome))}'
     ];
     final lungo = 'Come si chiama mio zio? ${'x' * 5500}';
     await app.motore
