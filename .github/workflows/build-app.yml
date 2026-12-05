@@ -6,17 +6,19 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  ios:
+  # I test girano su Linux, come nel CI originale: le immagini di riferimento
+  # di foto_test.dart sono generate su Linux e su macOS differiscono di pochi pixel.
+  test:
     if: github.ref == 'refs/heads/ci/ipa-privato-74'
-    runs-on: macos-15-intel
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: subosito/flutter-action@v2
         with: { channel: stable }
-      - name: Test del core (la build parte solo se passano)
+      - name: Test del core
         working-directory: packages/surrexi_core
         run: |
           dart pub get
@@ -26,6 +28,21 @@ jobs:
         run: |
           flutter pub get
           flutter test
+  ios:
+    # La build parte solo se i test sono passati.
+    needs: test
+    if: github.ref == 'refs/heads/ci/ipa-privato-74'
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: Dipendenze
+        working-directory: apps/lab
+        run: flutter pub get
       - name: Niente Swift Package Manager
         working-directory: apps/lab
         run: flutter config --no-enable-swift-package-manager
