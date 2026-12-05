@@ -1,4 +1,5 @@
-import {associaVolume,pianificaEliminazione,pianoDisco,eliminaVerificata,hashToken} from './file-istanza.js';
+import {associaVolume,pianificaEliminazione,pianoDisco,eliminaVerificata,hashToken,pianificaBackup,liberaMacchina,terminaMacchina,modelliValidi,INTERVALLO_BACKUP_MIN} from './file-istanza.js';
+import {archivioConfigurato} from './archivio-hf.js';
 import {chiaveVolume} from './archivio-file.js';
 // Archivio di Surrexi (1/12/2026): un Durable Object tutto suo, separato da quello del gioco.
 // I dati arrivano dal gioco gruppo per gruppo: la prima volta che serve un gruppo, si copiano
@@ -84,7 +85,33 @@ export class Dati extends DurableObject {
     });
   }
   async annullaOrdine() { await this.ctx.storage.delete("ordineIstanza"); }
+  // Una macchina appena comprata e non ancora pronta non ha file nuovi da salvare:
+  // si può chiudere subito. Restituisce null se la macchina non è in preparazione.
+  async annullaPreparazione(provider,id) {
+    const st=this.ctx.storage, p=await st.get("istanzaInAttesa");
+    if (p?.provider!==provider || p.id!==id) return null;
+    if ((await st.get("volume:"+provider+":"+id))?.pronto) return null;
+    await terminaMacchina(this.env,provider,id);
+    await st.transaction(async tx=>{
+      if ((await tx.get("istanzaInAttesa"))?.id!==id) return;
+      await liberaMacchina(tx,provider,id,null);
+      await tx.delete("istanzaInAttesa");
+    });
+    return J({ok:true,annullata:true,nota:"Preparazione annullata e macchina chiusa."});
+  }
+  // Stato di una macchina nel registro dei backup (per il pannello RunPod).
+  async macchinaGestita(provider,id) {
+    const st=this.ctx.storage, v=await st.get("volume:"+provider+":"+id);
+    return {gestita:Boolean(v),pronta:Boolean(v?.pronto),inAttesa:(await st.get("istanzaInAttesa"))?.id===id};
+  }
+  async chiudiSenzaBackup(provider,id) {
+    await terminaMacchina(this.env,provider,id);
+    await this.ctx.storage.transaction(tx=>liberaMacchina(tx,provider,id,null));
+  }
   async chatAttiva() {
+    // Mira può stare su una macchina diversa da Surrexi (scelta all'acquisto).
+    const mira = await this.ctx.storage.get("istanzaMira");
+    if (mira) return mira.spenta ? null : {provider:mira.provider,id:mira.id,token:mira.token};
     const p = await this.ctx.storage.get("istanzaAttiva");
     return p ? {provider:p.provider,id:p.id,token:p.token} : null;
   }
@@ -109,8 +136,18 @@ export class Dati extends DurableObject {
       const archivi=Array.from((await st.list({prefix:'fileCopia:'})).values()).sort((a,b)=>b.quando.localeCompare(a.quando));
       const d=await st.get('fileElimina');
       const v=d && await st.get(d.ref);
-      return {archivioDisponibile:Boolean(this.env.ARCHIVIO_FILE),copie:archivi.slice(0,100),copiaScelta:await st.get('fileScelta') || null,
-        cancellazione:d?{id:d.id,fase:v?.errore || d.fase}:null,configurato:configurato(this.env) && Boolean(this.env.ARCHIVIO_FILE),istanze:lista, preparazione:pending?.id || null, attiva:active?.id || null,
+      const archivio=archivioConfigurato(this.env), mira=await st.get("istanzaMira");
+      const volumi=Array.from((await st.list({prefix:"volume:"})).values());
+      const ultimo=Math.max(0,...volumi.map(x=>x?.ultimoBackup || 0));
+      const inAttesa=pending && await st.get("volume:"+pending.provider+":"+pending.id);
+      return {archivioDisponibile:archivio,archivioProvider:"huggingface",copie:archivi.slice(0,100),copiaScelta:await st.get('fileScelta') || null,
+        cancellazione:d?{id:d.id,fase:v?.errore || d.fase}:null,
+        tokenConfigurato:Boolean(this.env.THUNDER_API_TOKEN),templateConfigurato:Boolean(this.env.THUNDER_SNAPSHOT),
+        configurato:configurato(this.env) && archivio,istanze:lista, preparazione:pending?.id || null, attiva:active?.id || null,
+        surrexiSu:active?.id || null, miraSu:mira ? (mira.spenta ? null : mira.id) : active?.id || null,
+        puoAnnullarePreparazione:Boolean(pending && !inAttesa?.pronto),
+        intervalloBackup:(await st.get('fileIntervalloMin')) ?? INTERVALLO_BACKUP_MIN,
+        ultimoBackup:ultimo ? new Date(ultimo).toISOString() : null,
         ordineInCorso:Boolean(await st.get("ordineIstanza"))};
     };
     if (azione==="stato") return J(await stato());
@@ -119,17 +156,25 @@ export class Dati extends DurableObject {
       if(corpo.id)await st.put('fileScelta',corpo.id);else await st.delete('fileScelta');
       return J({ok:true});
     }
-    if (!configurato(this.env)) return J({errore:"Configura il token Thunder e il template privato di Surrexi sul server."},503);
+    if(azione==='backup'){
+      const minuti=Number(corpo.intervalloMin);
+      if(![0,30,60,180,360,720,1440].includes(minuti)) return J({errore:"Intervallo non valido."},400);
+      await st.put('fileIntervalloMin',minuti);
+      return J({ok:true,intervalloBackup:minuti});
+    }
+    if (!configurato(this.env)) return J({errore:"Configura il token Thunder, il template privato e l’archivio Hugging Face sul server."},503);
     if (azione==="elimina") {
       const p=await st.get("thunder:"+corpo.id);
       if (!p || corpo.conferma!==p.id) return J({errore:"Conferma l’identificativo dell’istanza."},400);
+      const annullata=await this.annullaPreparazione("thunder",p.id);
+      if (annullata) return annullata;
       return this.cancellaConBackup("thunder",p.id);
     }
     const offerte=await offerteThunder(this.env);
     if (azione==="offerte") return J({offerte});
     const scelta=offerte.find(o=>o.gpu===corpo.gpu && o.prezzoOra===corpo.prezzoOra);
     if (!scelta) return J({errore:"Disponibilità o prezzo cambiati. Riapri le offerte."},409);
-    const ordine=await ordineThunder(scelta);
+    const ordine={...await ordineThunder(scelta),modelli:modelliValidi(corpo.modelli)};
     if (!await this.prenotaOrdine(ordine)) return J({errore:"C’è già un acquisto o un trasferimento in corso."},409);
     try {
       const p=await acquistaThunder(this.env,scelta,ordine);
@@ -234,6 +279,7 @@ export class Dati extends DurableObject {
   async alarm() {
     const st=this.ctx.storage;
     if (await eliminaVerificata(st,this.env)) return;
+    try { await pianificaBackup(st); } catch { /* Riprova al prossimo allarme. */ }
     const ordine=await st.get("ordineIstanza");
     if (ordine) {
       await st.setAlarm(Date.now()+60000);

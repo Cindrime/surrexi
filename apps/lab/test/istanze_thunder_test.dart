@@ -34,9 +34,12 @@ void main() {
     await t.tap(find.text('0.386 USD/h'));
     await t.pumpAndSettle();
     expect(richieste, isEmpty);
+    await t.tap(find.text('Surrexi e Mira'));
+    await t.pumpAndSettle();
+    expect(richieste, isEmpty);
     await t.tap(find.text('Acquista'));
     await t.pumpAndSettle();
-    expect(richieste.single, {'gpu': 'a6000', 'prezzoOra': 0.386});
+    expect(richieste.single, {'gpu': 'a6000', 'prezzoOra': 0.386, 'modelli': 'entrambe'});
   });
   testWidgets('Elimina solo dopo aver confermato l’identificativo esatto',
       (t) async {

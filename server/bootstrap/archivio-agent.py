@@ -1,17 +1,27 @@
-"""Supervisore del disco portabile. Nessuna credenziale del provider viene scritta su /workspace."""
+"""Supervisore del disco portabile: backup e ripristino su Hugging Face.
+
+Il server decide quando salvare (ogni N minuti, prima di un trasferimento o di
+un'eliminazione) e quale copia ripristinare su una macchina nuova. Ogni backup è
+un commit nel dataset privato, nella cartella macchine/<provider>-<id>.
+"""
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
+import tempfile
 import time
 import urllib.request
 
 ROOT = Path(os.environ.get("SURREXI_VOLUME", "/workspace"))
-BIN = os.environ.get("SURREXI_RESTIC", "restic")
 BASE = os.environ.get("SURREXI_ARCHIVIO_URL", "https://aehtra.giveme1m.it/archivio-istanze/").rstrip("/") + "/"
 TOKEN = os.environ["SURREXI2_TOKEN"]
 STATO = ROOT / ".surrexi-volume.json"
+# File che si riscaricano da soli o che cambiano di continuo: non vanno nel backup.
+# (huggingface_hub usa fnmatch: «*» attraversa anche le sottocartelle.)
+ESCLUSI = [STATO.name, "cache-huggingface/*", "*.part", "*.tmp", "*.lock", "*__pycache__/*",
+           "surrexi2-qwen4/*.gguf", "surrexi2-qwen4/runtime-*", "*.git/*"]
 
 
 def piano(azione, **dati):
@@ -21,30 +31,32 @@ def piano(azione, **dati):
         return json.load(r)
 
 
-def restic(password, *args):
-    env = {**os.environ, "RESTIC_PASSWORD": password, "RESTIC_REST_USERNAME": "surrexi",
-           "RESTIC_REST_PASSWORD": TOKEN, "RESTIC_REPOSITORY": "rest:" + BASE + "repo/"}
-    return subprocess.check_output([BIN, "--retry-lock", "90s", *args], env=env, cwd=ROOT, text=True)
+def _api(p):
+    from huggingface_hub import HfApi
+    return HfApi(token=p["hf"]["token"])
 
 
 def salva(p):
-    pw = p["password"]
-    try:
-        restic(pw, "cat", "config")
-    except subprocess.CalledProcessError:
-        # L'init non può sovrascrivere una configurazione presente nel bucket.
-        restic(pw, "init", "--repository-version", "2")
-    riassunto = restic(pw, "backup", "--json", "--host", p["id"], "--tag", p["lavoro"]["id"],
-                       "--exclude", str(STATO), ".")
-    snapshot = next(j["snapshot_id"] for l in riassunto.splitlines()
-                    if (j := json.loads(l)).get("message_type") == "summary")
-    restic(pw, "check", "--read-data")
-    return snapshot
+    hf = p["hf"]
+    api = _api(p)
+    api.create_repo(hf["repo"], repo_type="dataset", private=True, exist_ok=True)
+    commit = api.upload_folder(repo_id=hf["repo"], repo_type="dataset", folder_path=str(ROOT),
+                               path_in_repo=hf["cartella"], ignore_patterns=ESCLUSI,
+                               delete_patterns=["*"],  # i file cancellati sulla macchina spariscono anche dalla copia
+                               commit_message="surrexi job %s host %s" % (p["lavoro"]["id"], p["id"]))
+    return commit.oid
 
 
 def ripristina(p):
     if p["snapshot"]:
-        restic(p["password"], "restore", p["snapshot"], "--target", str(ROOT), "--verify")
+        from huggingface_hub import snapshot_download
+        cartella = p.get("copiaCartella") or p["hf"]["cartella"]
+        with tempfile.TemporaryDirectory(dir=str(ROOT.parent) if ROOT.parent.exists() else None) as tmp:
+            snapshot_download(p["hf"]["repo"], repo_type="dataset", revision=p["snapshot"], token=p["hf"]["token"],
+                              allow_patterns=[cartella + "/**"], local_dir=tmp)
+            sorgente = Path(tmp) / cartella
+            if sorgente.is_dir():
+                shutil.copytree(sorgente, ROOT, dirs_exist_ok=True)
     tmp = STATO.with_suffix(".tmp")
     tmp.write_text(json.dumps({"id": p["id"], "snapshot": p["snapshot"]}))
     tmp.replace(STATO)
@@ -66,28 +78,36 @@ def ferma(proc):
     proc.wait()
 
 
+def avvia(p):
+    env = {**os.environ, "SURREXI_MODELLI": p.get("modelli") or "entrambe"}
+    return subprocess.Popen(["bash", str(Path(__file__).with_name("inferenza.sh"))], start_new_session=True, env=env)
+
+
+def giro(processo):
+    p = piano("leggi")
+    if p["attendi"]:
+        return processo
+    locale = json.loads(STATO.read_text()) if STATO.exists() else {}
+    if locale.get("id") != p["id"] or locale.get("snapshot") != p["snapshot"]:
+        ripristina(p)
+    if not p["pronto"]:
+        piano("ripristinato", snapshot=p["snapshot"])
+    if p["fermo"]:
+        ferma(processo)
+        processo = None
+    elif processo is None or processo.poll() is not None:
+        processo = avvia(p)
+    if p["lavoro"]:
+        snapshot = salva(p)
+        piano("conferma", job=p["lavoro"]["id"], snapshot=snapshot)
+    return processo
+
+
 def esegui():
     processo = None
     while True:
         try:
-            p = piano("leggi")
-            if p["attendi"]:
-                time.sleep(15)
-                continue
-            locale = json.loads(STATO.read_text()) if STATO.exists() else {}
-            if locale.get("id") != p["id"] or locale.get("snapshot") != p["snapshot"]:
-                ripristina(p)
-            if not p["pronto"]:
-                piano("ripristinato", snapshot=p["snapshot"])
-            if p["fermo"]:
-                ferma(processo)
-                processo = None
-            elif processo is None or processo.poll() is not None:
-                processo = subprocess.Popen(["bash", str(Path(__file__).with_name("inferenza.sh"))],
-                                            start_new_session=True)
-            if p["lavoro"]:
-                snapshot = salva(p)
-                piano("conferma", job=p["lavoro"]["id"], snapshot=snapshot)
+            processo = giro(processo)
         except Exception as errore:
             print("Archivio in attesa:", type(errore).__name__, flush=True)
             try:

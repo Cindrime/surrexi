@@ -16,7 +16,7 @@ test('la creazione dal pannello prepara entrambe le chat e isola il token del nu
     return Response.json({data:{podFindAndDeployOnDemand:{id:'nuovo'}}});
   });
   const path='/api/aehtra/pod-crea';
-  const env={ARCHIVIO_FILE:{},DATI:{idFromName:()=>1,get:()=>({prenotaOrdine:async()=>true,preparaIstanza:async()=>{}})},RUNPOD_API_KEY:'test',VERIFICA:{chiave:async()=>({admin:true}),tokenPod:async()=>'ridotto'}};
+  const env={HF_ARCHIVIO_REPO:'cindrime/surrexi-macchine',HF_ARCHIVIO_TOKEN:'hf_test',DATI:{idFromName:()=>1,get:()=>({prenotaOrdine:async()=>true,preparaIstanza:async()=>{}})},RUNPOD_API_KEY:'test',VERIFICA:{chiave:async()=>({admin:true}),tokenPod:async()=>'ridotto'}};
   const crea=disco=>gestionePod(new Request('https://test'+path+'?k=test',{
     method:'POST',body:JSON.stringify({gpu:'A40',copiaDa:'prima',disco})}),env,path);
   assert.equal((await crea(100)).status,200);

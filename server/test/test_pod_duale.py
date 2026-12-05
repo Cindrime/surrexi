@@ -60,8 +60,9 @@ class PodDuale(unittest.TestCase):
                 headers={'x-surrexi2-token':'seconda'}
                 self.assertEqual(client.get(url,headers=headers).status_code,503)
                 modulo._stato['pronto']=True
+                # Solo Surrexi pronta: il server lo sa e attende Mira solo se è stata scelta.
                 with patch.object(modulo.urllib.request,'urlopen',return_value=io.BytesIO(b'{"data":[{"id":"altro"}]}')):
-                    self.assertEqual(client.get(url,headers=headers).status_code,503)
+                    self.assertEqual(client.get(url,headers=headers).json(),{'surrexi':True,'qwen4':False})
                 with patch.object(modulo.urllib.request,'urlopen',return_value=io.BytesIO(b'{"data":[{"id":"Qwen4-35B-A3B"}]}')):
                     self.assertEqual(client.get(url,headers=headers).json(),{'surrexi':True,'qwen4':True})
 

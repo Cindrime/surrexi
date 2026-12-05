@@ -18,8 +18,8 @@ function archivio() {
 const uuid='42365671-47fe-481c-a069-c62e893dd031';
 test('Thunder: prezzo confermato, un addebito, riapertura, attivazione con due modelli, eliminazione per UUID',async t=>{
   const st=archivio();
-  const visibili=new Set();
-  const env={ARCHIVIO_FILE:{head:async k=>visibili.has(k)},THUNDER_API_TOKEN:'privato',THUNDER_SNAPSHOT:'snap',VERIFICA:{chiave:async k=>({admin:k==='admin'}),tokenPod:async()=>'ridotto'}};
+  const commit=new Map();
+  const env={HF_ARCHIVIO_REPO:'cindrime/surrexi-macchine',HF_ARCHIVIO_TOKEN:'hf_test',THUNDER_API_TOKEN:'privato',THUNDER_SNAPSHOT:'snap',VERIFICA:{chiave:async k=>({admin:k==='admin'}),tokenPod:async()=>'ridotto'}};
   const dati=new Dati({storage:st},env);
   env.DATI={idFromName:()=>1,get:()=>dati};
   const chiama=(op,body,admin='admin')=>{
@@ -30,6 +30,11 @@ test('Thunder: prezzo confermato, un addebito, riapertura, attivazione con due m
   t.mock.method(globalThis,'fetch',async(u,o)=>{
     assert.notEqual(o?.redirect,'error','workerd accetta solo manual o follow');
     const p=new URL(u).pathname;
+    if(new URL(u).hostname==='huggingface.co'){
+      assert.equal(o.headers.authorization,'Bearer hf_test');
+      const sha=p.split('/').pop(), c=commit.get(sha);
+      return c?Response.json([{id:sha,title:c}]):new Response(null,{status:404});
+    }
     if(p==='/v1/snapshots/list')return Response.json([{name:'snap',status:'READY'}]);
     if(p==='/v2/pricing')return Response.json({pricing:{a6000_x1:.35,disk_gb:.0003}});
     if(p==='/v2/specs')return Response.json({specs:{a6000_x1:{gpuCount:1,vramGB:48,displayName:'A6000',vcpuOptions:[6],ramPerVCPUGiB:8,storageGB:{min:100,max:500}}}});
@@ -76,18 +81,23 @@ test('Thunder: prezzo confermato, un addebito, riapertura, attivazione con due m
   assert.equal((await chiama('elimina',{id:uuid,conferma:uuid})).status,202);
   const piano=await (await riaperto.pianoFile(key,{azione:'leggi'})).json();
   assert.ok(piano.fermo);
-  const snapshot='c'.repeat(64), msg={azione:'conferma',job:piano.lavoro.id,snapshot};
+  assert.equal(piano.hf.repo,'cindrime/surrexi-macchine');
+  assert.equal(piano.hf.cartella,'macchine/thunder-'+uuid);
+  const snapshot='c'.repeat(40), msg={azione:'conferma',job:piano.lavoro.id,snapshot};
   assert.equal((await riaperto.pianoFile(key,msg)).status,409);
   await riaperto.alarm();assert.equal(eliminati,0);
-  visibili.add('restic/snapshots/'+snapshot);
-  assert.equal((await riaperto.pianoFile(key,{...msg,job:'vecchio'})).status,409);
+  // Un commit di un altro lavoro non vale come copia di questa eliminazione.
+  commit.set(snapshot,'surrexi job vecchio host '+uuid);
   assert.equal((await riaperto.pianoFile(key,msg)).status,409);
-  await riaperto.ricevutaFile(key,piano.lavoro.id,snapshot);
+  commit.set(snapshot,'surrexi job '+piano.lavoro.id+' host '+uuid);
+  assert.equal((await riaperto.pianoFile(key,{...msg,job:'vecchio'})).status,409);
   assert.equal((await riaperto.pianoFile(key,msg)).status,200);
   await riaperto.alarm();assert.equal(await riaperto.chatAttiva(),null);
   await riaperto.preparaIstanza({provider:'runpod',id:'secondo',token:'due'});
   const key2=await hashToken('due');
-  assert.equal((await (await riaperto.pianoFile(key2,{azione:'leggi'})).json()).snapshot,snapshot);
+  const piano2=await (await riaperto.pianoFile(key2,{azione:'leggi'})).json();
+  assert.equal(piano2.snapshot,snapshot);
+  assert.equal(piano2.copiaCartella,'macchine/thunder-'+uuid);
   await controllaIstanza(st,env);assert.equal(await riaperto.chatAttiva(),null);
   await riaperto.pianoFile(key2,{azione:'ripristinato',snapshot});
   await controllaIstanza(st,env);

@@ -8,9 +8,10 @@ cd "$root"
 exec 9>.avvio-duale.lock
 flock -n 9 || exit 0
 
-# Lascia caricare il primo modello e il suo adattatore prima di occupare disco e GPU.
+# Lascia caricare il primo modello e il suo adattatore prima di occupare disco e GPU
+# (su una macchina solo per Mira, Surrexi risulta «disattivata» e si parte subito).
 until curl --fail --silent --max-time 5 http://127.0.0.1:8000/salute |
-  python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("pronto") is not True)' 2>/dev/null; do
+  python3 -c 'import json,sys; j=json.load(sys.stdin); sys.exit(not (j.get("pronto") is True or j.get("disattivata") is True))' 2>/dev/null; do
   sleep 10
 done
 

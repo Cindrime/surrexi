@@ -1284,6 +1284,8 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
       }),
     );
     if (scelta == null || !mounted) return;
+    final modelli = await scegliModelli(context);
+    if (modelli == null || !mounted) return;
     final prezzo = scelta['prezzoOra'] != null ? '\$${(scelta['prezzoOra'] as num).toStringAsFixed(2)} all\'ora' : 'la tariffa di RunPod';
     final ok = await showDialog<bool>(
       context: context,
@@ -1293,7 +1295,8 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
         content: Text(
           '${scelta['nome']} (${scelta['vramGb'] ?? '?'} GB).\n\n'
           'Parte acceso e costa $prezzo da subito, finché non lo spegni. '
-          'Entrambe le chatbot passano alla nuova istanza quando i due modelli sono pronti. Il vecchio pod può continuare a costare.',
+          'Ripristina i file dall’ultimo backup su Hugging Face e carica ${nomeModelli(modelli)}. '
+          'La chat passa qui quando è pronta. Il vecchio pod può continuare a costare.',
           style: const TextStyle(color: Colors.white70, fontSize: 13),
         ),
         actions: [
@@ -1304,7 +1307,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
     );
     if (ok != true || !mounted) return;
     _avviso('Chiedo il pod a RunPod…');
-    final (stato, r) = await _postAdminJson('/api/surrexi/pod-crea', {'gpu': scelta['id'], 'copiaDa': modello['id']});
+    final (stato, r) = await _postAdminJson('/api/surrexi/pod-crea', {'gpu': scelta['id'], 'copiaDa': modello['id'], 'modelli': modelli});
     if (stato == 200 && r['ok'] == true) {
       _avviso('Pod «${(r['pod'] as Map?)?['nome'] ?? ''}» creato. ${r['nota'] ?? ''}');
     } else {
@@ -1316,10 +1319,6 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
   /// Eliminare un pod (2/12/2026): solo spento e non in uso; va scritto il nome per conferma,
   /// perché insieme al pod sparisce il suo disco.
   Future<void> _eliminaPod(Map<String, dynamic> p) async {
-    if (p['acceso'] != true) {
-      _avviso('Accendi il pod per permettere il backup finale dei file.');
-      return;
-    }
     final nome = '${p['nome']}';
     final ctl = TextEditingController();
     final ok = await showDialog<bool>(
@@ -1330,8 +1329,8 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
           title: const Text('Eliminare il pod?', style: TextStyle(color: Colors.redAccent)),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-              'Le chat su «$nome» si fermeranno. Il server copierà e verificherà i file prima di eliminare il pod. '
-              'La GPU resta a pagamento fino alla cancellazione. Scrivi il nome per confermare.',
+              'Le chat su «$nome» si fermeranno. Il server salverà e verificherà i file su Hugging Face prima di eliminare il pod '
+              '(se è spento, accendilo prima). La GPU resta a pagamento fino alla cancellazione. Scrivi il nome per confermare.',
               style: const TextStyle(color: Colors.white70, fontSize: 13),
             ),
             // 2/12/2026: i nomi sono lunghi; si copia con un tocco e si incolla nel campo
@@ -1377,8 +1376,29 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
       ),
     );
     if (ok != true || !mounted) return;
-    final (stato, r) = await _postAdminJson('/api/surrexi/pod-elimina', {'id': p['id'], 'conferma': ctl.text.trim()});
-    _avviso(stato == 202 && r['ok'] == true ? 'Backup finale di «$nome» richiesto.' : ((r['errore'] as String?) ?? 'Non riuscito (errore $stato).'));
+    var (stato, r) = await _postAdminJson('/api/surrexi/pod-elimina', {'id': p['id'], 'conferma': ctl.text.trim()});
+    if (stato == 409 && r['senzaBackup'] == true && mounted) {
+      // Pod mai registrato nel backup (creato prima): si elimina solo con una seconda conferma.
+      final ancora = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: kCarta,
+          title: const Text('Eliminare senza backup?', style: TextStyle(color: Colors.redAccent)),
+          content: Text('«$nome» non ha un backup su Hugging Face. I file del suo disco andranno persi definitivamente.',
+              style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Elimina senza backup', style: TextStyle(color: Colors.redAccent))),
+          ],
+        ),
+      );
+      if (ancora != true || !mounted) return;
+      (stato, r) = await _postAdminJson('/api/surrexi/pod-elimina', {'id': p['id'], 'conferma': ctl.text.trim(), 'senzaBackup': true});
+    }
+    _avviso(r['ok'] == true
+        ? (r['annullata'] == true ? 'Preparazione annullata: pod «$nome» chiuso.'
+            : r['senzaBackup'] == true ? 'Pod «$nome» eliminato.' : 'Backup finale di «$nome» su Hugging Face richiesto. Poi verrà eliminato.')
+        : ((r['errore'] as String?) ?? 'Non riuscito (errore $stato).'));
     await _caricaPod();
   }
 
@@ -1518,7 +1538,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
               style: TextStyle(color: acceso ? Colors.greenAccent : Colors.redAccent, fontSize: 12, fontWeight: FontWeight.w700)),
           if (inUso) const Text('In uso', style: TextStyle(color: kOro, fontSize: 11)),
           if (!disponibile) Text('Senza GPU', style: TextStyle(color: _cTesto38, fontSize: 11)),
-          if (acceso && _istanze['archivioDisponibile'] == true)
+          if (!inUso && _istanze['archivioDisponibile'] == true)
             GestureDetector(
               onTap: () => _eliminaPod(p),
               child: const Padding(

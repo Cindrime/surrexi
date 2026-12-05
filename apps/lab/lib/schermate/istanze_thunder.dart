@@ -1,5 +1,38 @@
 import 'package:flutter/material.dart';
 
+/// Cosa caricare su una macchina appena comprata (RunPod o Thunder).
+const modelliMacchina = {
+  'entrambe': 'Surrexi e Mira',
+  'surrexi': 'Solo Surrexi',
+  'mira': 'Solo Mira',
+};
+String nomeModelli(String m) => switch (m) { 'surrexi' => 'Surrexi', 'mira' => 'Mira', _ => 'Surrexi e Mira' };
+
+Future<String?> scegliModelli(BuildContext context) => showDialog<String>(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+          title: const Text('Cosa caricare sulla nuova macchina?'),
+          children: [
+            for (final e in modelliMacchina.entries)
+              SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, e.key),
+                  child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(e.value))),
+            const Padding(
+                padding: EdgeInsets.fromLTRB(24, 4, 24, 8),
+                child: Text('La chat non scelta resta sulla macchina dove si trova ora.', style: TextStyle(fontSize: 12))),
+          ],
+        ));
+
+/// Data e ora locali, per esempio «05/12/2026 21:43».
+String dataOra(String? iso) {
+  final d = iso == null ? null : DateTime.tryParse(iso)?.toLocal();
+  if (d == null) return 'mai';
+  String due(int n) => n.toString().padLeft(2, '0');
+  return '${due(d.day)}/${due(d.month)}/${d.year} ${due(d.hour)}:${due(d.minute)}';
+}
+
+const intervalliBackup = {0: 'Spento', 30: 'Ogni 30 minuti', 60: 'Ogni ora', 180: 'Ogni 3 ore', 360: 'Ogni 6 ore', 720: 'Ogni 12 ore', 1440: 'Ogni giorno'};
+
 class IstanzeThunder extends StatefulWidget {
   final Map<String, dynamic> stato;
   final Future<Map<String, dynamic>> Function(String) leggi;
@@ -47,13 +80,15 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
       ])),
     );
     if (scelta == null || !mounted) return;
+    final modelli = await scegliModelli(context);
+    if (modelli == null || !mounted) return;
     final si = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
               title: const Text('Acquistare questa istanza Thunder?'),
               content: Text(
                   "${scelta['nome']} · ${scelta['prezzoOra']} USD/ora con disco. La fatturazione parte subito. "
-                  "Surrexi e Mira passeranno qui quando entrambe saranno pronte. La vecchia istanza può continuare a costare."),
+                  "Ripristina i file dall’ultimo backup su Hugging Face e carica ${nomeModelli(modelli)}. La chat passa qui quando è pronta. La vecchia istanza può continuare a costare."),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(ctx, false),
@@ -65,22 +100,24 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
             ));
     if (si != true || !mounted) return;
     final (_, r) = await widget.invia('/api/surrexi/istanze-crea',
-        {'gpu': scelta['gpu'], 'prezzoOra': scelta['prezzoOra']});
+        {'gpu': scelta['gpu'], 'prezzoOra': scelta['prezzoOra'], 'modelli': modelli});
     avviso(r['ok'] == true
-        ? 'Istanza acquistata. Preparazione delle due chatbot in corso.'
+        ? 'Istanza acquistata. Ripristino dei file e preparazione di ${nomeModelli(modelli)} in corso.'
         : '${r['errore']}');
   }
 
   Future<void> elimina(Map p) async {
+    final annulla = widget.stato['preparazione'] == p['id'];
     var conferma = '';
     final si = await showDialog<bool>(
         context: context,
         builder: (ctx) => StatefulBuilder(
             builder: (ctx, cambia) => AlertDialog(
-                  title: Text('Eliminare Thunder #${p['numero']}?'),
+                  title: Text(annulla ? 'Annullare Thunder #${p['numero']}?' : 'Eliminare Thunder #${p['numero']}?'),
                   content: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Text(
-                        'Le chat su questa istanza si fermeranno. Il server copierà e verificherà i file prima di eliminarla. Copia qui l’identificativo per confermare.'),
+                    Text(annulla
+                        ? 'L’istanza è ancora in preparazione: verrà chiusa subito, senza backup (non ha ancora file nuovi). Copia qui l’identificativo per confermare.'
+                        : 'Le chat su questa istanza si fermeranno. Il server salverà e verificherà i file su Hugging Face prima di eliminarla. Copia qui l’identificativo per confermare.'),
                     SelectableText('${p['id']}'),
                     TextField(
                         autocorrect: false,
@@ -101,7 +138,7 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
     final (_, r) = await widget.invia(
         '/api/surrexi/istanze-elimina', {'id': p['id'], 'conferma': conferma});
     avviso(r['ok'] == true
-        ? 'Backup finale richiesto. Puoi chiudere l’app.'
+        ? (r['annullata'] == true ? 'Preparazione annullata e istanza chiusa.' : 'Backup finale su Hugging Face richiesto. Puoi chiudere l’app.')
         : '${r['errore']}');
   }
 
@@ -123,8 +160,12 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (attesa != null)
         Text('Preparazione di Surrexi e Mira su $attesa'),
-      if (attesa == null && s['attiva'] != null)
-        Text("Entrambe le chatbot sono su ${s['attiva']}"),
+      if (attesa == null && s['surrexiSu'] != null && s['surrexiSu'] == s['miraSu'])
+        Text("Surrexi e Mira sono su ${s['surrexiSu']}")
+      else if (attesa == null) ...[
+        if (s['surrexiSu'] != null) Text("Surrexi è su ${s['surrexiSu']}"),
+        if (s['miraSu'] != null) Text("Mira è su ${s['miraSu']}"),
+      ],
       if (s['ordineInCorso'] == true)
         const Text('Acquisto in verifica presso il provider.'),
       if (s['tokenConfigurato'] == false)
@@ -139,7 +180,26 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
         Text(s['archivioDisponibile'] == true ? 'Archivio · iCloud Drive collegato' : 'Archivio · iCloud Drive non raggiungibile'),
       if (s['archivioDisponibile'] == false)
         const Text(
-            'Collega l’archivio di Surrexi per abilitare acquisto, backup e ripristino.'),
+            'Collega l’archivio su Hugging Face (HF_ARCHIVIO_REPO e HF_ARCHIVIO_TOKEN sul server) per abilitare acquisto, backup e ripristino.'),
+      if (s['archivioDisponibile'] == true) ...[
+        Text('Ultimo backup eseguito: ${dataOra(s['ultimoBackup'] as String?)}'),
+        Row(children: [
+          const Text('Backup automatico: '),
+          DropdownButton<int>(
+            value: intervalliBackup.containsKey(s['intervalloBackup']) ? s['intervalloBackup'] as int : 30,
+            items: [
+              for (final e in intervalliBackup.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: occupato
+                ? null
+                : (v) => esegui(() async {
+                      final (_, r) = await widget.invia('/api/surrexi/istanze-backup', {'intervalloMin': v});
+                      if (r['ok'] != true) avviso('${r['errore']}');
+                    }),
+          ),
+        ]),
+      ],
       if (s['cancellazione'] case final Map d)
         Text("Cancellazione di ${d['id']} · ${d['fase']}"),
       if ((s['copie'] as List? ?? []).isNotEmpty)

@@ -19,8 +19,13 @@ if [[ -n ${SURREXI_THUNDER_PATH:-} ]]; then
 fi
 python3 -c 'import torch, fastapi, uvicorn, transformers, accelerate, bitsandbytes, peft, sentencepiece, PIL' 2>/dev/null ||
   python3 -m pip install torch fastapi uvicorn transformers accelerate bitsandbytes peft sentencepiece pillow
-python3 aehtra_adattatore.py scarica
-ADATTATORE=/workspace/aehtra/adattatori/affinity ADATTATORE_C=affinity python3 aehtra_adattatore.py scarica
-if [[ ${AEHTRA_VOCE:-1} == 1 ]]; then bash voce_avvia.sh >>/workspace/aehtra/voce.log 2>&1 & fi
-bash surrexi2_avvio.sh >>/workspace/aehtra/surrexi2.log 2>&1 &
+if [[ ${SURREXI_MODELLI:-entrambe} != mira ]]; then
+  python3 aehtra_adattatore.py scarica
+  ADATTATORE=/workspace/aehtra/adattatori/affinity ADATTATORE_C=affinity python3 aehtra_adattatore.py scarica
+fi
+if [[ ${AEHTRA_VOCE:-1} == 1 && ${SURREXI_MODELLI:-entrambe} != mira ]]; then bash voce_avvia.sh >>/workspace/aehtra/voce.log 2>&1 & fi
+# Modelli scelti all'acquisto: surrexi, mira oppure entrambe.
+modelli=${SURREXI_MODELLI:-entrambe}
+if [[ $modelli == mira ]]; then export AEHTRA_SENZA_MODELLO=1; fi
+if [[ $modelli != surrexi ]]; then bash surrexi2_avvio.sh >>/workspace/aehtra/surrexi2.log 2>&1 & fi
 exec python3 -m uvicorn aehtra_server:app --host 0.0.0.0 --port 8000
