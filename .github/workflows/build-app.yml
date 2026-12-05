@@ -1,203 +1,74 @@
 name: build-app
-# Dal 2/12/2026 le build partono da Codemagic (codemagic.yaml): qui solo a mano.
-on:
-  workflow_dispatch:
-    inputs:
-      certificato:
-        description: Certificato PEM pubblico per la build privata di memoria
-        type: string
-        required: false
-  push:
-    branches: [fix/surrexi-parita-64]
+# Build di prova della correzione memoria di Mira. Parte solo a mano
+# (Actions > build-app > Run workflow, ramo ci/ipa-privato-74).
+# Non crea release: l'IPA resta come artefatto privato del workflow.
+on: workflow_dispatch
 permissions:
-  contents: write
+  contents: read
 jobs:
-  verifica:
-    runs-on: ubuntu-latest
+  ios:
+    if: github.ref == 'refs/heads/ci/ipa-privato-74'
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@v2
         with: { channel: stable }
-      - name: Prove del cervello (surrexi_core)
+      - name: Test del core (la build parte solo se passano)
         working-directory: packages/surrexi_core
         run: |
           dart pub get
-          dart analyze
-          SURREXI_TEST_PAYLOAD="$RUNNER_TEMP/contesto.json" dart test
-      - name: Verifica il payload Qwen4 senza contattare la produzione
-        if: github.ref_name == 'feature/surrexi-2-memoria' || github.ref_name == 'feature/istanze-app'
-        run: |
-          git fetch --no-tags --depth=1 origin 6f1d01defc8a6c2932d87239423a19dd751128af
-          python3 -m venv "$RUNNER_TEMP/ctx-venv"
-          "$RUNNER_TEMP/ctx-venv/bin/pip" install --quiet fastapi pillow
-          "$RUNNER_TEMP/ctx-venv/bin/python" server/test/contesto/verifica.py "$RUNNER_TEMP/contesto.json"
-      - uses: actions/setup-node@v4
-        if: github.ref_name == 'feature/istanze-app'
-        with: { node-version: '24' }
-      - name: Verifica acquisto e trasferimento senza addebiti
-        if: github.ref_name == 'feature/istanze-app'
-        run: |
-          node --test server/test/*.test.mjs
-          "$RUNNER_TEMP/ctx-venv/bin/pip" install --quiet httpx
-          "$RUNNER_TEMP/ctx-venv/bin/python" -m unittest discover -s server/test -p 'test_pod_duale.py'
-      - name: Ripristina un disco su R2 locale con il binario restic
-        if: github.ref_name == 'feature/istanze-app'
-        run: |
-          npm install --prefix "$RUNNER_TEMP/archivio" --no-audit --no-fund esbuild@0.27.0 miniflare@4.20251125.0
-          export NODE_PATH="$RUNNER_TEMP/archivio/node_modules"
-          export SURREXI_TEST_BUNDLE="$RUNNER_TEMP/worker.mjs" SURREXI_TEST_RESTIC="$RUNNER_TEMP/restic"
-          "$NODE_PATH/.bin/esbuild" server/index.js --bundle --format=esm --external:cloudflare:workers --loader:.py=text --loader:.sh=text --loader:.tsv=text --outfile="$SURREXI_TEST_BUNDLE"
-          curl -fsSL --retry 4 https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2 -o "$RUNNER_TEMP/restic.bz2"
-          echo "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  $RUNNER_TEMP/restic.bz2" | sha256sum -c -
-          bzip2 -dc "$RUNNER_TEMP/restic.bz2" > "$SURREXI_TEST_RESTIC"
-          chmod +x "$SURREXI_TEST_RESTIC"
-          node server/test/archivio-locale.cjs
-      - name: Controllo dell'app Lab
+          dart test
+      - name: Test dell'app
         working-directory: apps/lab
         run: |
           flutter pub get
-          flutter analyze --no-fatal-infos
           flutter test
-  android:
-    needs: verifica
-    if: false # disattivato: per ora si lavora solo su iOS
-    runs-on: ubuntu-latest
-    defaults: { run: { working-directory: apps/lab } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: subosito/flutter-action@v2
-        with: { channel: stable }
-      - name: Genera i file Android
-        run: flutter create --platforms=android,ios --org com.cindrime --project-name surrexi .
-      - name: Permessi e nome
-        run: |
-          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
-          sed -i 's#android:label="[^"]*"#android:label="Surrexi"#' android/app/src/main/AndroidManifest.xml
-      - name: Collega Firebase (notifiche push)
-        run: |
-          cp firebase/google-services.json android/app/google-services.json
-          sed -i 's#id("org.jetbrains.kotlin.android") version "[^"]*" apply false#&\n    id("com.google.gms.google-services") version "4.6.0" apply false#' android/settings.gradle.kts
-          sed -i 's#id("dev.flutter.flutter-gradle-plugin")#&\n    id("com.google.gms.google-services")#' android/app/build.gradle.kts
-          sed -i 's#minSdk = flutter.minSdkVersion#minSdk = 23#' android/app/build.gradle.kts
-      - name: Disattiva il lint "vital" sui moduli libreria (crasha su google_sign_in_android)
-        run: |
-          cat >> android/settings.gradle.kts <<'EOF'
-
-          // Il lint "vital" che gira da solo sui moduli libreria (incluso il plugin
-          // google_sign_in_android) a volte crasha invece di trovare un errore vero
-          // (bug noto del lint, non del nostro codice). Disattivare solo i controlli
-          // (checkReleaseBuilds/abortOnError) non basta: quelle opzioni decidono se
-          // la build si ferma DOPO un lint riuscito con errori, ma non impediscono
-          // al task lintVital... di partire e crashare per conto suo durante
-          // l'analisi. Per evitare il crash bisogna disattivare direttamente il
-          // task, cosi' non viene nemmeno eseguito.
-          gradle.afterProject {
-              if (project.plugins.hasPlugin("com.android.library")) {
-                  project.extensions.configure<com.android.build.gradle.LibraryExtension> {
-                      lint {
-                          checkReleaseBuilds = false
-                          abortOnError = false
-                      }
-                  }
-              }
-              project.tasks.matching { it.name.startsWith("lintVital") }.configureEach {
-                  enabled = false
-              }
-          }
-          EOF
-      - run: flutter pub get
-      - name: Icona e schermata di avvio
-        run: |
-          dart run flutter_launcher_icons
-          dart run flutter_native_splash:create
-      - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
-        with: { name: Surrexi-apk, path: apps/lab/build/app/outputs/flutter-apk/app-release.apk }
-      - name: Pubblica nelle Release
-        if: github.ref == 'refs/heads/main'
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          cp build/app/outputs/flutter-apk/app-release.apk Surrexi.apk
-          gh release create "surrexi-android-${{ github.run_number }}" Surrexi.apk --title "Surrexi Android ${{ github.run_number }}" --notes "App Android di Surrexi (da installare a mano)."
-  ios:
-    needs: verifica
-    runs-on: macos-15-intel
-    defaults: { run: { working-directory: apps/lab } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with: { channel: stable }
-      # Con image_picker/file_picker Flutter passa a Swift Package Manager e il
-      # pacchetto di flutter_native_splash non si risolve (1/12/2026): si resta su CocoaPods.
       - name: Niente Swift Package Manager
+        working-directory: apps/lab
         run: flutter config --no-enable-swift-package-manager
       - name: Genera i file iOS
+        working-directory: apps/lab
         run: flutter create --platforms=android,ios --org com.cindrime --project-name surrexi .
-      - name: Nome app
-        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Surrexi" ios/Runner/Info.plist
-      - name: Microfono e voce (parlare con Surrexi)
+      - name: Nome app, permessi, Firebase e accesso Google
+        working-directory: apps/lab
         run: |
           P=ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Surrexi" $P
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Surrexi usa il microfono solo quando tocchi il tasto per parlarle.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Surrexi trasforma in testo quello che le dici, per risponderti.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Surrexi usa la fotocamera solo quando scatti una foto da mostrarle.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Surrexi apre la galleria solo per la foto che scegli di mostrarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Surrexi apre la galleria solo per le foto che scegli di mostrarle.'" $P || true
           sed -i '' "s/^# platform :ios.*/platform :ios, '13.0'/" ios/Podfile 2>/dev/null || true
-      - name: Collega Firebase (notifiche push)
-        run: |
           test "$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' firebase/GoogleService-Info.plist)" = com.cindrime.surrexi
-      - name: Schema URL per "Accedi con Google"
-        run: |
           REVERSED=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" firebase/GoogleService-Info.plist)
           CLIENTID=$(/usr/libexec/PlistBuddy -c "Print :CLIENT_ID" firebase/GoogleService-Info.plist)
-          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" ios/Runner/Info.plist
-          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" ios/Runner/Info.plist
-          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" ios/Runner/Info.plist
-          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REVERSED" ios/Runner/Info.plist
-          # Rete di sicurezza in piu' oltre al clientId passato in Dart: alcune
-          # versioni della SDK nativa di Google controllano anche questa chiave,
-          # e senza di lei l'app puo' chiudersi di colpo invece di dare un
-          # errore gestibile ("No active configuration. Make sure GIDClientID
-          # is set in Info.plist.").
-          /usr/libexec/PlistBuddy -c "Add :GIDClientID string $CLIENTID" ios/Runner/Info.plist
-      - run: flutter pub get
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" $P
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" $P
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" $P
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REVERSED" $P
+          /usr/libexec/PlistBuddy -c "Add :GIDClientID string $CLIENTID" $P
       - name: Icona e schermata di avvio
+        working-directory: apps/lab
         run: |
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
-      - run: flutter build ios --release --no-codesign
+      - name: Compila (build 74, senza firma)
+        working-directory: apps/lab
+        run: flutter build ios --release --no-codesign --build-number=74
       - name: Crea l'.ipa
+        working-directory: apps/lab
         run: |
           mkdir Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           cp firebase/GoogleService-Info.plist Payload/Runner.app/GoogleService-Info.plist
-          zip -qr Surrexi.ipa Payload
-      - name: Consegna IPA nella bozza privata
-        if: github.ref_name == 'feature/istanze-app'
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          test "$(gh release view prova-archivio-ios-67 --json isDraft --jq .isDraft)" = true
-          cp Surrexi.ipa Surrexi-0.18.38-67.ipa
-          gh release upload prova-archivio-ios-67 Surrexi-0.18.38-67.ipa
-      - name: Cifra la build per il destinatario
-        if: github.ref_name == 'feature/surrexi-2-memoria'
-        env:
-          CERTIFICATO: ${{ inputs.certificato }}
-        run: |
-          printf '%s\n' "$CERTIFICATO" > "$RUNNER_TEMP/destinatario.pem"
-          openssl smime -encrypt -aes256 -binary -outform DER -in Surrexi.ipa -out Surrexi.ipa.p7m "$RUNNER_TEMP/destinatario.pem"
-      - uses: actions/upload-artifact@v4
-        if: github.ref_name == 'feature/surrexi-2-memoria'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Payload/Runner.app/Info.plist)" = 74
+          zip -qr Surrexi-0.18.44-74-mira-memoria.ipa Payload
+      - name: Conserva l'IPA come artefatto privato (nessuna release)
+        uses: actions/upload-artifact@v4
         with:
-          name: Surrexi-prova-cifrata
-          path: apps/lab/Surrexi.ipa.p7m
-          retention-days: 1
-      - uses: actions/upload-artifact@v4
-        if: github.ref_name != 'feature/surrexi-2-memoria' && github.ref_name != 'feature/istanze-app'
-        with: { name: Surrexi-ipa, path: apps/lab/Surrexi.ipa }
-      - name: Pubblica nelle Release
-        if: github.ref == 'refs/heads/main'
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "surrexi-ios-${{ github.run_number }}" Surrexi.ipa --title "Surrexi iOS ${{ github.run_number }}" --notes "App iPhone di Surrexi non firmata, da installare con Sideloadly o AltStore."
+          name: Surrexi-0.18.44-74-mira-memoria
+          path: apps/lab/Surrexi-0.18.44-74-mira-memoria.ipa
+          retention-days: 7
