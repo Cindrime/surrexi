@@ -11,6 +11,10 @@ class VocePersonale {
         'zio' => 'Ho uno zio di nome $valore',
         'zia' => 'Ho una zia di nome $valore',
         'animali' => 'Mi piacciono $valore',
+        'gusti' => RegExp(r'^(i|gli|le)\s', caseSensitive: false).hasMatch(valore)
+            ? 'Mi piacciono $valore'
+            : 'Mi piace $valore',
+        'citta' => 'Vivo a $valore',
         'professione' => 'Lavoro come $valore',
         'incarico' => 'Sono responsabile del $valore',
         'hobby' => 'Il mio hobby è $valore',
@@ -73,11 +77,22 @@ class MemoriaPersonale {
   static final _pensione = RegExp(
       r'^sono in pensione(?: da (?:anni|molti anni))?[.]?$',
       caseSensitive: false);
-  static final _hobby = RegExp(
-      r'^il mio hobby (?:è|preferito è) (la fotografia|il disegno|il giardinaggio|la lettura|la pittura|la cucina|il nuoto|gli scacchi)[.]?$',
-      caseSensitive: false);
   static final _finzione = RegExp(
-      r'\b(scherz\w*|battut\w*|esempi\w*|ipotetic\w*|finta|fingi|inventa\w*|personaggio|roleplay|gioco di ruolo|simulazione)\b',
+      r"\b(scherz\w*|battut\w*|esempi\w*|ipotetic\w*|finta|fingi|inventa\w*|personaggio|roleplay|gioco di ruolo|simulazione|aspettando|a forza di)\b|ahah|haha|\blol\b|\bxd\b|😂|🤣|😅|😜|😉",
+      caseSensitive: false);
+  // Ipotesi e stati passeggeri rendono incerta l'intera dichiarazione.
+  static final _incerto = RegExp(
+      r"\b(se|forse|magari|supponiamo|ipotizz\w*|immagina\w*|sarei|fossi|vorrei essere|chissà)\b",
+      caseSensitive: false);
+  static final _temporaneo = RegExp(
+      r"\b(oggi|domani|ieri|stasera|stanotte|stamattina|adesso|per ora|al momento|in questo momento|temporaneamente|questa settimana|questo mese|per qualche giorno)\b",
+      caseSensitive: false);
+  static final _credenziali = RegExp(
+      r"\b(password|pin|token|iban|credenzial\w*|codice fiscale|carta di credito|cvv|otp|chiave api|codice)\b|@|\d{4,}",
+      caseSensitive: false);
+  // Salute, religione, orientamento, politica e finanze: la clausola resta fuori.
+  static final _sensibile = RegExp(
+      r"\b(diabet\w*|depress\w*|ansia|ansios\w*|malat\w*|tumor\w*|cancro|hiv|terapia|farmac\w*|psichiatr\w*|incint\w*|disabil\w*|religion\w*|cattolic\w*|musulman\w*|ebre[oaie]|ateo|atea|buddist\w*|gay|lesbica|bisessuale|omosessuale|eterosessuale|transgender|partito|elettore|sindacat\w*|stipendio|debit\w*|disoccupat\w*)\b",
       caseSensitive: false);
   static final _tipi = {
     'nome',
@@ -87,23 +102,78 @@ class MemoriaPersonale {
     'hobby',
     'stile',
     'animali',
+    'gusti',
+    'citta',
     'professione',
     'incarico'
   };
-  static final _animali =
-      RegExp(r'^mi piacciono (i can[ei]|i gatti)$', caseSensitive: false);
+  static const _lettere = r"A-Za-zÀ-ÖØ-öø-ÿ";
+  static final _parolaNome = RegExp("^[$_lettere][$_lettere'’-]{1,30}\$");
+  // Parole che dopo «sono» descrivono uno stato, non un nome.
+  static const _nonNomi = {
+    'stanco', 'stanca', 'qui', 'qua', 'io', 'tu', 'lui', 'lei', 'felice',
+    'triste', 'contento', 'contenta', 'pronto', 'pronta', 'sicuro', 'sicura',
+    'nuovo', 'nuova', 'solo', 'sola', 'single', 'incinta', 'libero', 'libera',
+    'sveglio', 'sveglia', 'bravo', 'brava', 'ok', 'okay', 'appena', 'ancora',
+    'già', 'molto', 'troppo', 'così', 'quello', 'quella', 'un', 'una', 'uno',
+    'il', 'la', 'lo', 'le', 'gli', 'i', 'tuo', 'tua', 'mio', 'mia', 'bene',
+    'male', 'anche', 'sempre', 'mai', 'italiano', 'italiana', 'vegano',
+    'vegana', 'vegetariano', 'vegetariana', 'giovane', 'vecchio', 'vecchia',
+    'grande', 'piccolo', 'piccola', 'fuori', 'dentro', 'via', 'tornato',
+    'tornata', 'malato', 'malata', 'depresso', 'depressa', 'confuso', 'confusa',
+    'curioso', 'curiosa', 'occupato', 'occupata', 'arrabbiato', 'arrabbiata',
+    'in', 'a', 'di', 'da', 'su', 'per', 'con', 'mira', 'pensionato',
+    'pensionata', 'studente', 'studentessa', 'nonno', 'nonna', 'papà', 'mamma'
+  };
+  static final _aggettivo = RegExp(
+      r'(at[oaie]|it[oaie]|ut[oaie]|os[oaie]|ent[ei]|ant[ei]|issim\w*|ic[oa]|ich[ei]|bil[ei]|ziat[oa])$');
+  static const _avvio =
+      r"mi chiamo|il mio nome|chiamami|puoi chiamarmi|faccio|lavoro|di mestiere|mi piace|mi piacciono|adoro|amo|vivo|abito|il mio hobby|il mio passatempo";
+  static final _separa = RegExp(
+      '\\s*[,;:]\\s*(?:(?:e|ed|ma|poi)\\s+)?|\\s+(?:e|ed|ma|poi)\\s+(?=(?:$_avvio|sono|io sono)\\b)|\\s+(?=(?:$_avvio)\\b)',
+      caseSensitive: false);
+  static final _saluto = RegExp(
+      r"^(ciao|salve|buongiorno|buonasera|hey|ehi|ehilà|piacere|no|anzi|scusa|mi correggo|in realtà)\b[!,.]?\s*",
+      caseSensitive: false);
+  static final _nomeDichiarato = RegExp(
+      r"^(?:mi chiamo|il mio nome è|chiamami|puoi chiamarmi|sono io,?)\s+(.+)$",
+      caseSensitive: false);
+  static final _sonoNome =
+      RegExp(r"^(io\s+)?sono\s+(.+)$", caseSensitive: false);
   static final _lavoro = RegExp(
-      r'^(?:lavoro come|faccio (?:il|la)) (barman|barista|cameriere|cameriera|cuoco|cuoca|insegnante|impiegato|impiegata)$',
+      r"^(?:lavoro (?:come|da)|di mestiere faccio|faccio)\s+(?:(?:il|la|lo|l['’]|un|una|un['’])\s*)?(.+)$",
+      caseSensitive: false);
+  static final _lavoroSono = RegExp(
+      r"^sono (?:un|una|un['’])\s*(.+?) di (?:professione|mestiere)$",
+      caseSensitive: false);
+  static const _nonLavori = {
+    'spesa', 'doccia', 'bagno', 'pieno', 'conto', 'punto', 'possibile', 'tifo',
+    'solito', 'furbo', 'furba', 'bravo', 'brava', 'finta', 'figo', 'scemo',
+    'pazzo', 'pazza', 'giro', 'colazione', 'pranzo', 'cena', 'pisolino',
+    'letto', 'primo', 'prima', 'mio', 'mia', 'tuo', 'tua', 'test', 'gioco',
+    'compiti', 'fatica', 'tardi', 'presto', 'sport', 'shopping', 'domanda',
+    'prova', 'pausa', 'casino', 'ordine', 'sega', 'festa', 'esercizi'
+  };
+  static final _gusto = RegExp(
+      r"^(?:mi piacciono|mi piace(?: molto| tanto)?|adoro|amo)\s+((?:i|gli|le|il|lo|la|l['’])\s*.+)$",
+      caseSensitive: false);
+  static final _citta = RegExp(
+      r"^(?:vivo|abito)\s+(?:a|ad|in)\s+(.+)$", caseSensitive: false);
+  static final _hobby = RegExp(
+      r"^(?:il mio (?:hobby|passatempo)(?: preferito)? (?:è|sono))\s+(.+)$",
       caseSensitive: false);
   static final _incarico = RegExp(
       r"^sono (?:il |la )?responsabile del ((?:bistr[oò]|ristorante|bar) (?:la |il |le |gli |lo |i )?[a-zà-ÿ]{2,30})$",
       caseSensitive: false);
-  static final _presentazione = RegExp(
-      r"^(?:(?:ciao|salve)[ ,]+sono|(?:no[, ]+)?mi chiamo|il mio nome è) ([a-zà-ÿ]{2,31}(?:[-’'][a-zà-ÿ]+)?)$",
+  static final _riferimento = RegExp(
+      r"\b(tu[oaei]|tuoi|quest[oaie]|quell[oaie]|quel|cosa|qualcosa|niente|nulla)\b",
       caseSensitive: false);
-  static final _separa = RegExp(
-      r'(?:[.,!]\s*|\s+)(?:e\s+)?(?=(?:mi piacciono|lavoro come|faccio (?:il|la)|sono (?:il |la )?responsabile del|mi chiamo)\b)',
-      caseSensitive: false);
+
+  static bool _valoreBreve(String v, {int parole = 4}) =>
+      v.isNotEmpty &&
+      v.length <= 60 &&
+      v.split(RegExp(r'\s+')).length <= parole &&
+      RegExp("^[$_lettere'’ -]+\$").hasMatch(v);
 
   ({List<VocePersonale> voci, int versione})? _leggi() {
     final raw = attiva ? archivio.leggi(_registro) : null;
@@ -143,32 +213,69 @@ class MemoriaPersonale {
             'voci': voci.map((v) => v.toJson()).toList()
           }));
 
+  /// Fatti stabili dichiarati nel messaggio, nell'ordine in cui compaiono.
+  /// Le clausole non riconosciute (saluti, domande, chiacchiere) si ignorano.
+  static List<(String, String, String?)> estrai(String testo) {
+    final out = <(String, String, String?)>[];
+    for (final m in RegExp(r'[^.!?;]+[.!?;]*').allMatches(testo)) {
+      var frase = m[0]!.trim();
+      if (frase.isEmpty || frase.contains('?')) continue;
+      frase = frase.replaceFirst(RegExp(r'[.!;]+$'), '').trim();
+      final rettifica = _rettifica.firstMatch(frase);
+      final famiglia = rettifica ?? _parente.firstMatch(frase);
+      if (famiglia != null) {
+        out.add(((famiglia[1] ?? famiglia[2])!, famiglia[3]!, rettifica?[4]));
+        continue;
+      }
+      var saluto = false;
+      for (var clausola in frase.split(_separa)) {
+        clausola = clausola.trim();
+        var conSaluto = saluto;
+        saluto = false;
+        for (var g = _saluto.firstMatch(clausola);
+            g != null;
+            g = _saluto.firstMatch(clausola)) {
+          conSaluto = true;
+          clausola = clausola.substring(g.end).trim();
+        }
+        if (clausola.isEmpty) {
+          saluto = conSaluto;
+          continue;
+        }
+        if (_sensibile.hasMatch(clausola)) continue;
+        final fatto = _riconosci(clausola, conSaluto);
+        if (fatto != null) out.add(fatto);
+      }
+    }
+    // Due nomi diversi nello stesso messaggio: non si sceglie a caso.
+    final nomi = {
+      for (final f in out)
+        if (f.$1 == 'nome') f.$2.toLowerCase()
+    };
+    if (nomi.length > 1) out.removeWhere((f) => f.$1 == 'nome');
+    return out;
+  }
+
   Future<ModificaPersonale?> osserva(String testo,
       {Iterable<String> contesto = const []}) async {
     if (!attiva ||
         testo.length > 420 ||
         testo.contains('\n') ||
+        testo.contains('Considera questo estratto del file') ||
         _finzione.hasMatch(testo) ||
+        _incerto.hasMatch(testo) ||
+        _temporaneo.hasMatch(testo) ||
+        _credenziali.hasMatch(testo) ||
         contesto.any(_finzione.hasMatch)) return null;
-    final frasi = testo
-        .trim()
-        .replaceFirst(
-            RegExp(r'^(?:no|ciao|salve)[ ,]+(?=mi chiamo )',
-                caseSensitive: false),
-            '')
-        .replaceFirst(RegExp(r'[.!]$'), '')
-        .split(_separa);
+    final fatti = estrai(testo);
+    if (fatti.isEmpty) return null;
     final stato = _leggi();
     if (stato == null) return null;
     final modifiche = <ModificaPersonale>[];
     var versione = stato.versione;
-    for (final frase in frasi) {
-      final fatto = _riconosci(frase.trim());
-      // Una clausola incerta può cambiare il senso di tutta la presentazione.
-      if (fatto == null) return null;
-      final (tipo, valore, vecchio) = fatto;
+    for (final (tipo, valore, vecchio) in fatti) {
       final candidati = stato.voci.where((v) => v.tipo == tipo);
-      final multiplo = {'zio', 'zia', 'animali'}.contains(tipo);
+      final multiplo = {'zio', 'zia', 'animali', 'gusti'}.contains(tipo);
       final prima = multiplo
           ? candidati
               .where((v) =>
@@ -192,7 +299,8 @@ class MemoriaPersonale {
   }
 
   // L'analisi semantica opera soltanto sull'invio originale con il profilo attivo.
-  // La verifica locale accetta un valore testuale presente nella dichiarazione.
+  // Ogni proposta del modello deve comparire alla lettera nel messaggio e
+  // superare le stesse regole locali; si salva il testo come l'ha scritto l'utente.
   Future<ModificaPersonale?> osservaConMira(String testo,
       Future<List<dynamic>> Function(String) scegli, bool Function() valida,
       {required List<String> contesto}) async {
@@ -202,11 +310,12 @@ class MemoriaPersonale {
         testo.contains('\n') ||
         testo.contains('?') ||
         _finzione.hasMatch(testo) ||
+        _incerto.hasMatch(testo) ||
+        _temporaneo.hasMatch(testo) ||
+        _credenziali.hasMatch(testo) ||
         contesto.any(_finzione.hasMatch) ||
-        RegExp(r'[«»"@]|\b(se|forse|oggi|domani|credenziali|password|token|iban|immagina|codice)\b',
-                caseSensitive: false)
-            .hasMatch(testo) ||
-        !RegExp(r"\b(io|mi|mio|mia|sono|lavoro|adoro|preferisco|faccio|chiamami|passione)\b",
+        RegExp(r'[«»"]|\b(immagina)\b', caseSensitive: false).hasMatch(testo) ||
+        !RegExp(r"\b(io|mi|mio|mia|sono|lavoro|adoro|amo|preferisco|faccio|chiamami|passione|vivo|abito)\b",
                 caseSensitive: false)
             .hasMatch(testo)) return null;
     final prima = _leggi(), attivazione = _attivazione;
@@ -220,34 +329,45 @@ class MemoriaPersonale {
     var versione = prima.versione;
     for (final s in scelte.take(5)) {
       if (s is! Map || s['valore'] is! String || s['tipo'] is! String) continue;
-      final v = (s['valore'] as String).trim(), tipo = s['tipo'] as String;
-      if (v.isEmpty ||
-          v.length > 64 ||
-          !RegExp('(?<![A-Za-zÀ-ÿ])${RegExp.escape(v)}(?![A-Za-zÀ-ÿ])',
+      final v = (s['valore'] as String).trim();
+      var tipo = s['tipo'] as String;
+      if (v.isEmpty || v.length > 64 || _sensibile.hasMatch(v)) continue;
+      final letterale = RegExp(
+              '(?<![$_lettere])${RegExp.escape(v)}(?![$_lettere])',
+              caseSensitive: false)
+          .firstMatch(testo);
+      if (letterale == null) continue;
+      final scritto = letterale[0]!;
+      String? valore;
+      switch (tipo) {
+        case 'nome':
+          if (_nomeValido(scritto) != null &&
+              RegExp('(?:mi chiamo|chiamami|il mio nome è|mi chiamano|sono io,?|(?:^|[,.!;]\\s*|\\b(?:ciao|salve|piacere|io|buongiorno|buonasera)[,!]?\\s+)sono)\\s+${RegExp.escape(scritto)}(?![$_lettere])',
+                      caseSensitive: false)
+                  .hasMatch(testo)) valore = scritto;
+        case 'professione':
+          final r = _riconosci('lavoro come $scritto', false);
+          if (r?.$1 == 'professione') valore = r!.$2;
+        case 'hobby':
+          final r = _riconosci('il mio hobby è $scritto', false);
+          if (r?.$1 == 'hobby') valore = r!.$2;
+        case 'citta':
+          final r = _riconosci('vivo a $scritto', false);
+          if (r?.$1 == 'citta') valore = r!.$2;
+        case 'animali' || 'gusti':
+          final r = _riconosci('mi piacciono $scritto', false);
+          if (r != null) (tipo, valore) = (r.$1, r.$2);
+        case 'stile':
+          if (RegExp(
+                  r'^(?:brevi|dettagliate|concise|per punti|in elenco|con esempi)$',
                   caseSensitive: false)
-              .hasMatch(testo)) continue;
-      final ammesso = switch (tipo) {
-        'nome' => RegExp(r"^[A-Za-zÀ-ÿ]{2,30}(?:[-’'][A-Za-zÀ-ÿ]+)?$")
-                .hasMatch(v) &&
-            RegExp('(?:mi chiamo|chiamami|il mio nome è|mi chiamano|sono io,?)\\s+${RegExp.escape(v)}(?![A-Za-zÀ-ÿ])',
-                    caseSensitive: false)
-                .hasMatch(testo),
-        'professione' => _lavoro.hasMatch('lavoro come $v'),
-        'hobby' => _hobby.hasMatch('il mio hobby è $v'),
-        'animali' => _animali.hasMatch('mi piacciono $v'),
-        'stile' => RegExp(
-                r'^(?:brevi|dettagliate|concise|per punti|in elenco|con esempi)$',
-                caseSensitive: false)
-            .hasMatch(v),
-        _ => false,
-      };
-      if (!ammesso) continue;
-      final valore = tipo == 'nome'
-          ? v[0].toUpperCase() + v.substring(1)
-          : v.toLowerCase();
+              .hasMatch(scritto)) valore = scritto.toLowerCase();
+      }
+      if (valore == null) continue;
       final vecchia = prima.voci
           .where((x) =>
-              x.tipo == tipo && (tipo != 'animali' || x.valore == valore))
+              x.tipo == tipo &&
+              (!{'animali', 'gusti'}.contains(tipo) || x.valore == valore))
           .firstOrNull;
       if (vecchia?.valore == valore ||
           vecchia == null && prima.voci.length >= 100) continue;
@@ -264,57 +384,83 @@ class MemoriaPersonale {
     return ModificaPersonale(u.prima, u.dopo, versione, modifiche);
   }
 
-  static (String, String, String?)? _riconosci(String q) {
-    final parente = _parente.firstMatch(q),
-        rettifica = _rettifica.firstMatch(q);
-    final nome = _presentazione.firstMatch(q)?[1];
-    if (nome != null) {
-      // «Sono» può introdurre anche salute, religione o uno stato temporaneo.
-      // Per questa forma ambigua accettiamo soltanto nomi non equivoci.
-      // «Mi chiamo» e «il mio nome è» restano disponibili per qualsiasi nome.
-      if (RegExp(r'^(ciao|salve)[ ,]+sono ', caseSensitive: false)
-              .hasMatch(q) &&
-          !const {
-            'andrei',
-            'andrea',
-            'alessandro',
-            'alessandra',
-            'giovanni',
-            'giovanna',
-            'maria',
-            'giulia',
-            'marco',
-            'flavio',
-            'francesca',
-            'luca',
-            'paolo',
-            'paola',
-            'elena',
-            'davide',
-            'sara',
-            'matteo',
-            'roberto',
-            'laura'
-          }.contains(nome.toLowerCase())) return null;
-      return ('nome', nome[0].toUpperCase() + nome.substring(1), null);
+  /// Il nome resta come l'ha scritto l'utente. Dopo un semplice «sono» serve
+  /// un'apertura (saluto, «io») oppure la maiuscola, e la parola non deve
+  /// descrivere uno stato.
+  static String? _nomeValido(String grezzo,
+      {bool rigido = false, bool apertura = false}) {
+    final parti = grezzo.trim().split(RegExp(r'\s+'));
+    if (parti.length > 2 || !_parolaNome.hasMatch(parti[0])) return null;
+    final maiuscola = RegExp(r'^[A-ZÀ-ÖØ-Þ]');
+    if (parti.length == 2 &&
+        !(maiuscola.hasMatch(parti[1]) && _parolaNome.hasMatch(parti[1]))) {
+      return null;
     }
-    final famiglia = rettifica ?? parente;
-    if (famiglia != null)
-      return ((famiglia[1] ?? famiglia[2])!, famiglia[3]!, rettifica?[4]);
-    if (_pensione.hasMatch(q)) return ('pensione', q, null);
-    final hobby = _hobby.firstMatch(q);
-    if (hobby != null) return ('hobby', hobby[1]!.toLowerCase(), null);
-    final animali = _animali.firstMatch(q);
-    if (animali != null)
-      return (
-        'animali',
-        animali[1]!.toLowerCase() == 'i gatti' ? 'i gatti' : 'i cani',
-        null
-      );
-    final lavoro = _lavoro.firstMatch(q);
-    if (lavoro != null) return ('professione', lavoro[1]!.toLowerCase(), null);
-    final incarico = _incarico.firstMatch(q);
+    final primo = parti[0].toLowerCase();
+    if (_nonNomi.contains(primo)) return null;
+    if (rigido) {
+      final scrittoMaiuscolo = maiuscola.hasMatch(parti[0]);
+      if (!apertura && !scrittoMaiuscolo) return null;
+      if (!scrittoMaiuscolo && _aggettivo.hasMatch(primo)) return null;
+    }
+    return parti.join(' ');
+  }
+
+  static (String, String, String?)? _riconosci(String c, bool saluto) {
+    final dichiarato = _nomeDichiarato.firstMatch(c);
+    if (dichiarato != null) {
+      final nome = _nomeValido(dichiarato[1]!);
+      return nome == null ? null : ('nome', nome, null);
+    }
+    if (_pensione.hasMatch(c)) return ('pensione', c, null);
+    final incarico = _incarico.firstMatch(c);
     if (incarico != null) return ('incarico', incarico[1]!, null);
+    final lavoroSono = _lavoroSono.firstMatch(c);
+    if (lavoroSono != null) {
+      final v = lavoroSono[1]!.trim();
+      return _valoreBreve(v) ? ('professione', v, null) : null;
+    }
+    final sono = _sonoNome.firstMatch(c);
+    if (sono != null) {
+      final nome = _nomeValido(sono[2]!,
+          rigido: true, apertura: saluto || sono[1] != null);
+      return nome == null ? null : ('nome', nome, null);
+    }
+    final lavoro = _lavoro.firstMatch(c);
+    if (lavoro != null) {
+      final v = lavoro[1]!.trim();
+      final primo = v.split(RegExp(r'\s+')).first.toLowerCase();
+      if (!_valoreBreve(v) ||
+          _nonLavori.contains(primo) ||
+          _riferimento.hasMatch(v)) return null;
+      return ('professione', v, null);
+    }
+    final gusto = _gusto.firstMatch(c);
+    if (gusto != null) {
+      final v = gusto[1]!.trim();
+      if (!_valoreBreve(v, parole: 5) || _riferimento.hasMatch(v)) return null;
+      if (RegExp(r'^i\s+can[ei]$', caseSensitive: false).hasMatch(v)) {
+        return ('animali', 'i cani', null);
+      }
+      if (RegExp(r'^i\s+gatti$', caseSensitive: false).hasMatch(v)) {
+        return ('animali', 'i gatti', null);
+      }
+      return ('gusti', v, null);
+    }
+    final citta = _citta.firstMatch(c);
+    if (citta != null) {
+      final v = citta[1]!.trim();
+      return _valoreBreve(v, parole: 3) && !_riferimento.hasMatch(v)
+          ? ('citta', v, null)
+          : null;
+    }
+    final hobby = _hobby.firstMatch(c);
+    if (hobby != null) {
+      final v = hobby[1]!.trim();
+      return _valoreBreve(v) && !_riferimento.hasMatch(v)
+          ? ('hobby', v, null)
+          : null;
+    }
     return null;
   }
 
@@ -370,21 +516,30 @@ class MemoriaPersonale {
     ];
   }
 
+  static final _domandaGenerale = RegExp(
+      r"\b(di me|su di me|chi sono|mi conosci|presentami|cosa sai di me)\b",
+      caseSensitive: false);
+
+  /// Voci da inviare al modello: solo quelle legate alla domanda. Una domanda
+  /// generale su di sé riceve tutte le voci effettivamente salvate.
   List<VocePersonale> pertinenti(String domanda) {
     if (!attiva) return [];
     final q = domanda.toLowerCase();
+    if (_domandaGenerale.hasMatch(q)) return voci.take(12).toList();
     return voci
         .where((v) {
           final parole = switch (v.tipo) {
-            'animali' => r'\b(animali|cani|gatti|mi piace|mi piacciono)\b',
+            'animali' => r'\b(animali|cani|gatti|mi piace|mi piacciono|piacciono|gusti)\b',
+            'gusti' => r'\b(mi piace|mi piacciono|piacciono|gusti|preferisc\w*|passioni|adoro)\b',
+            'citta' => r'\b(dove vivo|dove abito|citt|abito|vivo)',
             'professione' ||
             'incarico' =>
-              r'\b(lavoro|lavori|professione|mestiere|locale|responsabile|bistr[oò])\b',
+              r'\b(lavoro|lavori|professione|mestiere|locale|responsabile|bistr[oò]|che faccio|cosa faccio|mi occupo)\b',
             'stile' =>
               r'\b(rispondi|formato|risposta|risposte|spiega|spiegami)\b',
-            'hobby' => r'\b(hobby|passatempi|passatempo|tempo libero)\b',
+            'hobby' => r'\b(hobby|passatempi|passatempo|tempo libero|passioni)\b',
             'nome' =>
-              r'\b(mi chiamo|mio nome|chiamarmi|chi sono|come mi chiami)\b',
+              r'\b(mi chiamo|mio nome|chiamarmi|chi sono|come mi chiami|mi chiami)\b',
             'zio' => r'\b(zi[oi]|parenti|famiglia)\b',
             'zia' => r'\b(zi[aei]|parenti|famiglia)\b',
             _ => r'\b(pensione|pensionat[oa]|pensionamento)\b',

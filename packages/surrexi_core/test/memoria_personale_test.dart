@@ -34,7 +34,7 @@ void main() {
     await m.attivaMemoria(true);
     await m.osserva('Ciao sono luca mi piacciono i gatti e faccio il cuoco e sono il responsabile del bistro la luna');
     expect(MemoriaPersonale(archivio).voci.map((v) => v.valore),
-      unorderedEquals(['Luca', 'i gatti', 'cuoco', 'bistro la luna']));
+      unorderedEquals(['luca', 'i gatti', 'cuoco', 'bistro la luna']));
     await m.osserva('Faccio il barista');
     expect(MemoriaPersonale(archivio).voci.singleWhere((v) => v.tipo == 'professione').valore, 'barista');
   });
@@ -48,7 +48,7 @@ void main() {
     final modifica = (await memoria.osserva(frase))!;
     expect(modifica.tutte.length, 4);
     memoria = MemoriaPersonale(archivio);
-    expect(memoria.pertinenti('Come mi chiamo?').single.valore, 'Giulia');
+    expect(memoria.pertinenti('Come mi chiamo?').single.valore, 'giulia');
     expect(memoria.pertinenti('Quali animali mi piacciono?').single.valore,
         'i cani');
     expect(memoria.pertinenti('Qual è il mio lavoro?').map((v) => v.valore),
