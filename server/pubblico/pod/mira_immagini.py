@@ -5,7 +5,7 @@ Gira in un ambiente separato (/workspace/flux/venv) e ascolta solo su 127.0.0.1:
 dall'esterno ci si arriva passando dal gateway (aehtra_server.py, /v1/surrexi2/immagini).
 
 Memoria (misurata il 6/12/2026 su A40 da 46 GB, con Qwen4 di Mira fisso a 21,8 GB):
-- i pesi restano sempre in RAM; in VRAM vanno solo quando serve un'immagine;
+- i pesi si caricano in RAM all'avvio e ci restano; in VRAM vanno solo quando serve un'immagine;
 - il transformer è in fp8 (circa 12 GB) e viene calcolato in bf16 strato per strato;
 - T5 è anche lui in fp8 (circa 5 GB): sale in VRAM solo per leggere il testo, poi torna in RAM;
 - dopo SCARICA_DOPO secondi senza richieste (5 minuti) anche il transformer torna in RAM.
@@ -233,6 +233,18 @@ def _esecutore():
         lav.fatto.set()
 
 
+def _precarica():
+    # Solo RAM (circa 20 GB, il pod ne ha 500): così la prima immagine non aspetta 2 minuti.
+    # La VRAM resta libera finché non arriva una richiesta.
+    if os.environ.get("FLUX_PRECARICA", "1") == "1":
+        with _blocco:
+            try:
+                _carica_ram()
+            except Exception as e:
+                _stato["errore"] = repr(e)[:500]
+
+
+threading.Thread(target=_precarica, daemon=True).start()
 threading.Thread(target=_esecutore, daemon=True).start()
 
 
