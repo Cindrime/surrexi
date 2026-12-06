@@ -153,7 +153,7 @@ async function leggiLink(indirizzo) {
 const vietatoCercare = /\b(?:password|token segreto|chiave api|codice fiscale|iban)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i;
 function ovviamenteNo(q) {
   return q.length < 8 || q.length > 600 || vietatoCercare.test(q) || /\x60\x60\x60/.test(q) ||
-    /^(?:(?:mi )?(?:puoi |potresti )?)?(?:ciao|grazie|ok|okay|scrivi|traduci|riassumi|calcola|genera|inventa|correggi|riscrivi|programma|debug)\b/i.test(q) ||
+    /^(?:(?:mi )?(?:puoi |potresti )?)?(?:ciao|salve|buongiorno|buonasera|grazie|ok|okay|scrivi(?:mi)?|traduci(?:mi)?|riassumi(?:mi)?|calcola(?:mi)?|genera(?:mi)?|inventa(?:mi)?|correggi(?:mi)?|riscrivi(?:mi)?|programma|debug|componi|immagina)\b/i.test(q) ||
     /\b(?:mio file|mia foto|allegato|mio codice|nel codice)\b/i.test(q);
 }
 function contestoPerDecisione(messages) {

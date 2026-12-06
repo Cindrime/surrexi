@@ -111,7 +111,7 @@ test('se il modello dice di non cercare, nessuna ricerca', async t => {
 test('messaggi ovvi non costano il passaggio del modello', async t => {
   const [log, f] = rete();
   t.mock.method(globalThis,'fetch',f);
-  for (const m of ['ciao!','grazie mille','traduci in inglese: buongiorno a tutti','scrivi una poesia sul mare'])
+  for (const m of ['ciao!','grazie mille','traduci in inglese: buongiorno a tutti','scrivi una poesia sul mare','scrivimi una breve poesia sul mare'])
     await chiedi(m);
   assert.equal(log.decisioni.length,0);
   assert.deepEqual(log.wiki,[]);
