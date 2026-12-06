@@ -70,12 +70,12 @@ scarica_parallelo() {
   for ((i = 0; i < n; i++)); do cat -- "$out.$i" >> "$out" && rm -f -- "$out.$i" || return 1; done
 }
 installa_cuda() {
-  [[ -x /usr/local/cuda/bin/nvcc ]] && return 0
+  [[ -x /usr/local/cuda/bin/nvcc && -f /usr/local/cuda/include/nvml.h ]] && return 0
   local v; v=$(. /etc/os-release && echo "${VERSION_ID//./}")
   curl -fsSL --retry 3 -o /tmp/cuda-keyring.deb "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu$v/x86_64/cuda-keyring_1.1-1_all.deb" &&
     dpkg -i /tmp/cuda-keyring.deb >/dev/null && apt-get update -qq &&
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cuda-nvcc-12-8 cuda-cudart-dev-12-8 libcublas-dev-12-8 >/dev/null &&
-    ln -sfn /usr/local/cuda-12.8 /usr/local/cuda && [[ -x /usr/local/cuda/bin/nvcc ]]
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cuda-nvcc-12-8 cuda-cudart-dev-12-8 libcublas-dev-12-8 cuda-nvml-dev-12-8 >/dev/null &&
+    ln -sfn /usr/local/cuda-12.8 /usr/local/cuda && [[ -x /usr/local/cuda/bin/nvcc && -f /usr/local/cuda/include/nvml.h ]]
 }
 prepara() {
   local sha size nome partial needed=0 free
