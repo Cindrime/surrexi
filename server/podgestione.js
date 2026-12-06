@@ -13,7 +13,7 @@ import { modelliValidi } from "./file-istanza.js";
 import { COMANDO_AVVIO_DUALE, idPodDaUrl } from "./pod.js";
 
 const ROTTE = new Set(["/api/aehtra/pod-saldo", "/api/aehtra/pod-offerte", "/api/aehtra/pod-crea", "/api/aehtra/pod-elimina"]);
-export const rottaGestionePod = (percorso) => ROTTE.has(percorso) || /^\/api\/aehtra\/istanze-(stato|offerte|crea|elimina|ripristino|backup)$/.test(percorso);
+export const rottaGestionePod = (percorso) => ROTTE.has(percorso) || /^\/api\/aehtra\/istanze-(stato|offerte|crea|elimina|ripristino|backup|spegnimento)$/.test(percorso);
 
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "content-type": "application/json" } });
 const idSicuro = (id) => String(id || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 40);

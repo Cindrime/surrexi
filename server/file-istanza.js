@@ -56,6 +56,26 @@ export async function pianificaBackup(st,ora=Date.now()) {
     return n;
   });
 }
+// Spegnimento automatico su Thunder (6/12/2026): Thunder non ha «pausa», quindi una macchina senza
+// lavoro da «fileSpegnimentoMin» minuti viene salvata e poi cancellata con la procedura normale
+// (backup verificato prima della cancellazione). Si riaccende ricomprandola dall'app: il disco torna
+// dall'ultima copia. Lavoro = domande a Mira o a Surrexi, oppure la macchina che dice di essere
+// occupata (Mira che scrive, immagini, video, lavori di Allusive). Non tocca mai le macchine RunPod.
+export const SPEGNIMENTO_MIN=30;
+export async function spegniThunderInattive(st,ora=Date.now()) {
+  const minuti=(await st.get('fileSpegnimentoMin')) ?? SPEGNIMENTO_MIN;
+  if (!minuti) return null;
+  if (await st.get('fileElimina') || await st.get('istanzaInAttesa') || await st.get('ordineIstanza')) return null;
+  const uso=Math.max((await st.get('ultimoUsoMira')) || 0,(await st.get('ultimoUsoChat')) || 0);
+  for (const v of (await st.list({prefix:'volume:'})).values()) {
+    if (v?.provider!=='thunder' || !v.pronto || v.lavoro || v.attendi) continue;
+    if (ora-Math.max(uso,v.ultimaAttivita || 0,v.prontoQuando || 0) < minuti*60000) continue;
+    const r=await pianificaEliminazione(st,'thunder',v.id);
+    if (r.status===202) return {id:v.id,minuti};
+  }
+  return null;
+}
+export const thunderAccesa=async st=>[...(await st.list({prefix:'volume:'})).values()].some(v=>v?.provider==='thunder');
 export async function pianoDisco(st,env,key,msg) {
   const ref=await st.get('disco:'+key);
   if (!ref) return J({errore:'Istanza sconosciuta.'},403);
@@ -94,6 +114,8 @@ export async function pianoDisco(st,env,key,msg) {
       return J({ok:true});
     }
     if(msg.azione!=='leggi') return J({},400);
+    // La macchina Thunder dice a ogni giro (15 s) se sta lavorando: conta per lo spegnimento automatico.
+    if(msg.occupata===true && v.provider==='thunder') await tx.put(ref,{...v,ultimaAttivita:Date.now()});
     const d=await tx.get('fileElimina');
     const fonte=v.copia ? await tx.get('fileCopia:'+v.copia) : null;
     return J({id:v.id,attendi:Boolean(v.attendi),snapshot:v.copia,copiaCartella:fonte?.cartella || null,

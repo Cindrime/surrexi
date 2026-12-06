@@ -23,7 +23,8 @@ export async function offerteThunder(env) {
   const offerte=[];
   for (const [k,s] of Object.entries(specs)) {
     if (s.gpuCount!==1 || s.vramGB<40 || available.specs?.[k]!=='available') continue;
-    const disco=Math.max(120,s.storageGB.min,snapshot.minimumDiskSizeGb || 0);
+    // Scheda grande: oltre a Mira ci stanno immagini (22 GB) e video (32 GB), quindi più disco.
+    const disco=Math.max(s.vramGB>=70?200:120,s.storageGB.min,snapshot.minimumDiskSizeGb || 0);
     const cpu=s.vcpuOptions.find(n=>n*s.ramPerVCPUGiB>=48);
     if (!cpu || disco>s.storageGB.max || !(pricing[k]>0) || !(pricing.disk_gb>=0)) continue;
     const prezzo=pricing[k]+(disco-100)*pricing.disk_gb+(cpu-s.vcpuOptions[0])*(pricing.additional_vcpus||0);

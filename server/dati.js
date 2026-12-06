@@ -1,4 +1,4 @@
-import {associaVolume,pianificaEliminazione,pianoDisco,eliminaVerificata,hashToken,pianificaBackup,liberaMacchina,terminaMacchina,modelliValidi,INTERVALLO_BACKUP_MIN} from './file-istanza.js';
+import {associaVolume,pianificaEliminazione,pianoDisco,eliminaVerificata,hashToken,pianificaBackup,liberaMacchina,terminaMacchina,modelliValidi,INTERVALLO_BACKUP_MIN,SPEGNIMENTO_MIN,spegniThunderInattive,thunderAccesa} from './file-istanza.js';
 import {archivioConfigurato} from './archivio-hf.js';
 import {chiaveVolume} from './archivio-file.js';
 // Archivio di Surrexi (1/12/2026): un Durable Object tutto suo, separato da quello del gioco.
@@ -6,7 +6,7 @@ import {chiaveVolume} from './archivio-file.js';
 // le sue chiavi (ingresso «Verifica» del gioco) e da lì in poi si leggono e scrivono solo qui.
 import { DurableObject } from "cloudflare:workers";
 import { COPPIE_CALIBRA, RIPETUTE_CALIBRA } from "./calibra.js";
-import { idPodDaUrl, leggiStoricoCosti, riconciliaPod, podUrlAggiornato, spegniSeAcceso, spegniMiraSeInattiva, storicoAdd } from "./pod.js";
+import { idPodDaUrl, leggiStoricoCosti, riconciliaPod, podUrlAggiornato, spegniSeAcceso, spegniMiraSeInattiva, storicoAdd, inviaNotifichePush } from "./pod.js";
 
 import {gql} from "./runpod.js";
 import {controllaIstanza, origine} from "./istanze.js";
@@ -152,6 +152,7 @@ export class Dati extends DurableObject {
         surrexiSu:active?.id || null, miraSu:mira ? (mira.spenta ? null : mira.id) : active?.id || null,
         puoAnnullarePreparazione:Boolean(pending && !inAttesa?.pronto),
         intervalloBackup:(await st.get('fileIntervalloMin')) ?? INTERVALLO_BACKUP_MIN,
+        spegnimentoMin:(await st.get('fileSpegnimentoMin')) ?? SPEGNIMENTO_MIN,
         ultimoBackup:ultimo ? new Date(ultimo).toISOString() : null,
         ordineInCorso:Boolean(await st.get("ordineIstanza"))};
     };
@@ -166,6 +167,12 @@ export class Dati extends DurableObject {
       if(![0,30,60,180,360,720,1440].includes(minuti)) return J({errore:"Intervallo non valido."},400);
       await st.put('fileIntervalloMin',minuti);
       return J({ok:true,intervalloBackup:minuti});
+    }
+    if(azione==='spegnimento'){
+      const minuti=Number(corpo.minuti);
+      if(![0,15,30,60,120].includes(minuti)) return J({errore:"Minuti non validi."},400);
+      await st.put('fileSpegnimentoMin',minuti);
+      return J({ok:true,spegnimentoMin:minuti});
     }
     // Sblocca il tasto «Compra» quando un ordine o una preparazione restano sospesi.
     // Non chiude né cancella macchine: toglie solo il segno «in corso».
@@ -330,7 +337,16 @@ export class Dati extends DurableObject {
       if (ultimo && Date.now() - ultimo > 60 * 60 * 1000) await spegniSeAcceso(cx);
     } catch (e) {}
     try { await spegniMiraSeInattiva(cx); } catch (e) {}
-    await this.ctx.storage.setAlarm(Date.now() + 15 * 60 * 1000);
+    try {
+      const spenta=await spegniThunderInattive(st);
+      if (spenta) {
+        await storicoAdd(cx, "spegnimento", "Thunder: automatico ("+spenta.minuti+" minuti senza lavoro)");
+        await inviaNotifichePush(cx, "Thunder si sta spegnendo", spenta.minuti+" minuti senza lavoro: salvo i file e poi chiudo la macchina. Per riaccenderla usa Acquista su Thunder nell'app.");
+        return;
+      }
+    } catch (e) {}
+    // Con una macchina Thunder accesa si controlla ogni 5 minuti, così si spegne in tempo.
+    await this.ctx.storage.setAlarm(Date.now() + (await thunderAccesa(st) ? 5 : 15) * 60 * 1000);
   }
 
   // Diagnosi leggera (nessun dato sensibile): serve a controllare che l'allarme del pod giri.

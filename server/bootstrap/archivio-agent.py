@@ -25,6 +25,12 @@ ESCLUSI = [STATO.name, "cache-huggingface/*", "*.part", "*.tmp", "*.lock", "*__p
            # Hugging Face rifiuta le cartelle .cache/ e .huggingface/ (es. /workspace/.cache/pip):
            # con una sola di queste il backup falliva per intero.
            ".cache/*", "*/.cache/*", ".huggingface/*", "*/.huggingface/*"]
+# Su Thunder la macchina si spegne da sola dopo un po' senza lavoro (salva, poi viene cancellata):
+# il backup deve essere rapido, quindi restano fuori modelli e ambienti che gli script riscaricano
+# da soli all'avvio. Su RunPod la copia resta completa come prima.
+ESCLUSI_THUNDER = ["flux/modelli/*", "flux/venv/*", "video/modelli/*", "video/venv/*",
+                   "mira-significato/hf/*", "mira-significato/venv*", "aehtra/venv-*"]
+THUNDER = bool(os.environ.get("SURREXI_THUNDER_PATH")) and not os.environ.get("RUNPOD_POD_ID")
 
 
 def piano(azione, **dati):
@@ -46,7 +52,7 @@ def salva(p):
     api = _api(p)
     api.create_repo(hf["repo"], repo_type="dataset", private=True, exist_ok=True)
     commit = api.upload_folder(repo_id=hf["repo"], repo_type="dataset", folder_path=str(ROOT),
-                               path_in_repo=hf["cartella"], ignore_patterns=ESCLUSI,
+                               path_in_repo=hf["cartella"], ignore_patterns=ESCLUSI + (ESCLUSI_THUNDER if THUNDER else []),
                                delete_patterns=["*"],  # i file cancellati sulla macchina spariscono anche dalla copia
                                commit_message="surrexi job %s host %s" % (p["lavoro"]["id"], p["id"]))
     return commit.oid
@@ -88,8 +94,41 @@ def avvia(p):
     return subprocess.Popen(["bash", str(Path(__file__).with_name("inferenza.sh"))], start_new_session=True, env=env)
 
 
+def _json(url):
+    with urllib.request.urlopen(url, timeout=2) as r:
+        return json.load(r)
+
+
+def occupata():
+    """True se la macchina sta lavorando: Mira scrive, immagini o video in corso, oppure gira un
+    lavoro di Allusive (Detective, enigmi). Serve al server per lo spegnimento automatico su Thunder."""
+    try:
+        if any(s.get("is_processing") for s in _json("http://127.0.0.1:8086/slots")):
+            return True
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    for url, chiavi in (("http://127.0.0.1:8020/stato", ("transformer_gpu", "in_attesa_gpu")),
+                        ("http://127.0.0.1:8021/stato", ("sulla_gpu", "in_attesa_gpu", "in_coda"))):
+        try:
+            stato = _json(url)
+            if any(stato.get(k) for k in chiavi):
+                return True
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+    allusive = str(ROOT / "allusive")
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if os.readlink(proc / "cwd").startswith(allusive) or allusive.encode() in (proc / "cmdline").read_bytes():
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def giro(processo):
-    p = piano("leggi")
+    p = piano("leggi", occupata=occupata()) if THUNDER else piano("leggi")
     if p.get("attendi"):
         return processo
     locale = json.loads(STATO.read_text()) if STATO.exists() else {}

@@ -21,6 +21,9 @@ from fastapi.responses import JSONResponse
 
 CARTELLA = os.environ.get("MIRA_SIGNIFICATO_DIR", "/workspace/mira-significato")
 MODELLO = os.environ.get("MIRA_SIGNIFICATO_MODELLO", "BAAI/bge-m3")
+# «cuda» solo sulla scheda grande di Thunder (surrexi2_significato.sh): circa 2,3 GB di memoria
+# video, pesi in fp32 come sulla CPU così i vettori già salvati sul telefono restano confrontabili.
+DISPOSITIVO = os.environ.get("MIRA_SIGNIFICATO_DEVICE", "cpu")
 # Due thread a priorità bassa: il pod ha circa 7,65 core e llama-server ne usa 6.
 torch.set_num_threads(int(os.environ.get("MIRA_SIGNIFICATO_THREAD", "2")))
 MAX_TESTI = 32
@@ -34,7 +37,7 @@ _blocco = threading.Lock()
 def _carica():
     try:
         from sentence_transformers import SentenceTransformer
-        m = SentenceTransformer(MODELLO, device="cpu", cache_folder=os.path.join(CARTELLA, "hf"))
+        m = SentenceTransformer(MODELLO, device=DISPOSITIVO, cache_folder=os.path.join(CARTELLA, "hf"))
         m.max_seq_length = 512
         m.encode(["prova"], normalize_embeddings=True)
         _stato["modello"] = m
@@ -52,7 +55,8 @@ def comprimi(v):
 
 @app.get("/salute")
 def salute():
-    return {"pronto": _stato["modello"] is not None, "errore": _stato["errore"], "modello": MODELLO}
+    return {"pronto": _stato["modello"] is not None, "errore": _stato["errore"], "modello": MODELLO,
+            "dispositivo": DISPOSITIVO}
 
 
 @app.post("/vettori")
