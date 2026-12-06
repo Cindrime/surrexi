@@ -219,6 +219,7 @@ Future<void> apriMenuChat(
   required VoidCallback storico,
   required VoidCallback riepilogo,
   required VoidCallback esporta,
+  VoidCallback? riassumiContinua,
   required VoidCallback cambiaVoce,
   required VoidCallback account,
   required VoidCallback piano,
@@ -263,7 +264,9 @@ Future<void> apriMenuChat(
             voce(Icons.edit_square, 'Nuova chat', 'nuova'),
             voce(Icons.history, 'Storico delle conversazioni', 'storico', sotto: 'Anche scorrendo dal bordo sinistro'),
             voce(Icons.summarize_outlined, 'Riepilogo di questa chat', 'riepilogo'),
-            voce(Icons.ios_share, 'Esporta questa chat', 'esporta'),
+            if (riassumiContinua != null && surrexi.personalita == 'surrexi2')
+              voce(Icons.fast_forward_outlined, 'Riassumi e continua', 'continua', sotto: 'Apre una chat nuova che parte dal riassunto di questa'),
+            voce(Icons.ios_share, 'Esporta questa chat', 'esporta', sotto: 'Testo, PDF o Word'),
             sezione('Impostazioni'),
             if (surrexi.personalita == 'surrexi2') voce(Icons.person_outline, 'Memoria personale', 'personale'),
             if (surrexi.personalita == 'surrexi2') voce(Icons.edit_note, 'Istruzioni personali', 'istruzioni', sotto: 'Come vuoi che Mira ti risponda, sempre'),
@@ -293,6 +296,8 @@ Future<void> apriMenuChat(
       riepilogo();
     case 'esporta':
       esporta();
+    case 'continua':
+      riassumiContinua?.call();
     case 'account':
       account();
     case 'piano':

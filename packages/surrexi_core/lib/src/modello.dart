@@ -414,6 +414,18 @@ class Modello {
     return jsonDecode(risposta) as List;
   }
 
+  /// Richiesta breve a Mira fuori dalla chat (titolo, domande di approfondimento,
+  /// riassunto: vedi aiuti_chat.dart). Niente ricerca web, niente cronologia.
+  Future<String> chiediMira(String testo, {int maxToken = 200, double temperatura = 0.3, Duration attesa = const Duration(seconds: 25)}) async {
+    final r = await _http.post(Uri.parse('$serverBase${_rottaChat("surrexi2")}'),
+      headers: {..._intestazioniChat('surrexi2'), 'x-surrexi-ricerca':'0'},
+      body: jsonEncode({'personalita':'surrexi2','model':'surrexi','stream':false,
+        'max_tokens':maxToken,'temperature':temperatura,'messages':[{'role':'user','content':testo}]}))
+        .timeout(attesa);
+    _verificaPersonalita('surrexi2', r);
+    return _leggiChat(r);
+  }
+
   Map<String, String> _intestazioniChat(String modo) {
     final headers = _intestazioniAutomatiche;
     if (modo == 'surrexi2') {

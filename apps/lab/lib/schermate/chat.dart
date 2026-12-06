@@ -13,6 +13,7 @@ import '../main.dart' show surrexiGlobale;
 import '../servizi/avvio.dart';
 import '../servizi/allegati_surrexi2.dart';
 import '../servizi/documenti_chat.dart';
+import '../servizi/esporta_chat.dart';
 import '../servizi/impostazioni.dart';
 import '../servizi/lettore_file.dart';
 import '../servizi/promemoria.dart';
@@ -116,6 +117,14 @@ class _ChatPageState extends State<ChatPage> {
   // Limite di velocità: quando sono partiti gli ultimi messaggi.
   final _invii = <DateTime>[];
   Timer? _timerBozza;
+  // Titoli scritti da Mira: una richiesta per conversazione (6/12/2026).
+  final _titoliChiesti = <String>{};
+  // Messaggi scritti senza rete (6/12/2026): restano sul telefono e partono da
+  // soli, in ordine, quando la rete torna. Ognuno ricorda chat e personalità.
+  static const _chiaveCoda = 'coda-offline';
+  final _coda = <Map<String, String>>[];
+  Timer? _timerCoda;
+  bool _svuotando = false;
 
   static const _sug = [
     'Cos\'è una variabile in programmazione?',
@@ -149,6 +158,7 @@ class _ChatPageState extends State<ChatPage> {
     _timerRisveglio?.cancel();
     _timerPing?.cancel();
     _timerBozza?.cancel();
+    _timerCoda?.cancel();
     Dettatura.ferma();
     _lettore?.chiudi();
     _tts?.stop();
@@ -194,6 +204,7 @@ class _ChatPageState extends State<ChatPage> {
         a.riprendi(c);
       }
     });
+    _caricaCoda();
     _aggiornaTema();
     _giu(anima: false);
     _controllaModello();
@@ -482,7 +493,9 @@ class _ChatPageState extends State<ChatPage> {
   /// Manda un messaggio. [lunghezza] forza la lunghezza solo per questa domanda.
   /// [conDocumento]: la domanda riguarda di sicuro il documento della chat
   /// (modifica o rigenera di un messaggio che lo usava).
-  Future<void> _invia([String? testo, String? lunghezza, bool dettata = false, bool conDocumento = false]) async {
+  /// [soloChat]: niente creazione di file anche se il testo ne parla (riassunto
+  /// di «Riassumi e continua»).
+  Future<void> _invia([String? testo, String? lunghezza, bool dettata = false, bool conDocumento = false, bool soloChat = false]) async {
     final a = _surrexi;
     if (a == null || _occupata) return;
     final foto = List<Uint8List>.from(_fotoInAttesa);
@@ -497,14 +510,21 @@ class _ChatPageState extends State<ChatPage> {
     final usaDoc = doc != null && (file != null || conDocumento || doc.pertinente(q));
     final personale = _modo == 'surrexi2' && !a.prova && !usaDoc && foto.isEmpty;
     if (personale && await _comandoPersonale(a.personale, q)) return;
-    if (!mounted || _occupata || _troppoVeloce()) return;
+    if (!mounted || _occupata) return;
+    // Senza rete (o con messaggi già in coda in questa chat): il messaggio aspetta.
+    final accodabile = foto.isEmpty && file == null && _modo != 'surrexi' && !soloChat;
+    if (accodabile && !_svuotando && (_offline || _codaQui.isNotEmpty)) {
+      await _mettiInCoda(q, daCasella: testo == null);
+      return;
+    }
+    if (!_svuotando && _troppoVeloce()) return;
     // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
-    final promemoria = _modo == 'surrexi2' && file == null && foto.isEmpty ? RichiestaPromemoria.leggi(q) : null;
+    final promemoria = _modo == 'surrexi2' && file == null && foto.isEmpty && !soloChat ? RichiestaPromemoria.leggi(q) : null;
     if (promemoria != null) {
       await _creaPromemoria(promemoria, q, testo == null);
       return;
     }
-    final formato = _modo == 'allusive' || foto.isNotEmpty || usaDoc ? null : FormatoDocumento.richiesto(q);
+    final formato = _modo == 'allusive' || foto.isNotEmpty || usaDoc || soloChat ? null : FormatoDocumento.richiesto(q);
     if (formato != null) {
       await _creaDocumento(a, q, formato);
       return;
@@ -577,6 +597,22 @@ class _ChatPageState extends State<ChatPage> {
         onPensiero: _onPensiero(sessione),
         onPezzo: (finora) { if (sessione == _sessione) _onPezzo(finora, parla); });
     if (sessione != _sessione) return;
+    // La rete è caduta mentre partiva: il messaggio torna in coda invece dell'errore.
+    if (accodabile && r.fonte != Fonte.modello && _senzaRete(r.motivo)) {
+      _timerPezzo?.cancel();
+      _timerPezzo = null;
+      _pezzoInAttesa = null;
+      await _lettore?.ferma();
+      if (!mounted) return;
+      setState(() {
+        _msgs.removeWhere((m) => m.pensa || m.inDiretta);
+        _msgs.remove(origine);
+        _occupata = false;
+        _offline = true;
+      });
+      await _mettiInCoda(q, inTesta: _svuotando);
+      return;
+    }
     await _dopoRisposta(r, domandaVisibile, parla, personali: usate);
     bool valida() => mounted && sessione == _sessione && !a.prova &&
         _msgs.where((m)=>m.io).lastOrNull == origine;
@@ -762,14 +798,16 @@ class _ChatPageState extends State<ChatPage> {
       _offline = false;
     }
     if (!mounted) return;
+    final risposta = Msg.daRisposta(r, domanda, admin: _admin) ..partiPersonali = MemoriaPersonale.intervalli(r.testo, personali);
     setState(() {
       _msgs.removeWhere((x) => x.pensa || x.inDiretta);
-      _msgs.add(Msg.daRisposta(r, domanda, admin: _admin) ..partiPersonali = MemoriaPersonale.intervalli(r.testo, personali));
+      _msgs.add(risposta);
       _occupata = false;
       if (r.motivo != null && r.motivo!.contains('internet')) _offline = true;
     });
     _giuRisposta();
     _salvaConversazione();
+    if (r.fonte == Fonte.modello && !r.fermata && _modo == 'surrexi2') unawaited(_aiutiMira(risposta, domanda));
     // Surrexi si sta accendendo: si aspetta e si avvisa quando è pronta.
     final m = (r.motivo ?? '').toLowerCase();
     if (r.fonte != Fonte.modello && (m.contains('accendendo') || m.contains('caricando'))) {
@@ -1016,10 +1054,10 @@ class _ChatPageState extends State<ChatPage> {
     if (a == null || imp == null || a.prova) return;
     final salvabili = _msgs.where((m) => !m.pensa && !m.inDiretta).toList();
     if (salvabili.isEmpty) return;
-    final primo = salvabili.firstWhere((m) => m.io, orElse: () => salvabili.first).testo.replaceAll('\n', ' ');
+    final primo = salvabili.firstWhere((m) => m.io, orElse: () => salvabili.first).testo;
     final ora = DateTime.now().millisecondsSinceEpoch;
     final c = _conv ??= Conversazione(Conversazioni.nuovoId(), '', ora, ora, [], personalita: _modo);
-    if (c.titolo.isEmpty) c.titolo = primo.length > 60 ? '${primo.substring(0, 60)}…' : primo;
+    if (c.titolo.isEmpty) c.titolo = _titoloDa(primo);
     c.aggiornata = ora;
     c.messaggi
       ..clear()
@@ -1066,6 +1104,306 @@ class _ChatPageState extends State<ChatPage> {
     _giu(anima: false);
   }
 
+  /// Titolo provvisorio: l'inizio del primo messaggio (Mira lo sostituisce poi).
+  static String _titoloDa(String primo) {
+    final p = primo.replaceAll('\n', ' ');
+    return p.length > 60 ? '${p.substring(0, 60)}…' : p;
+  }
+
+  // ── Aiuti di Mira (6/12/2026) ──
+
+  /// Dopo una risposta di Mira: 2-3 domande di approfondimento da toccare e,
+  /// alla prima risposta, il titolo della chat scritto da lei. Sono richieste
+  /// brevi a parte: se falliscono, la chat resta com'era.
+  Future<void> _aiutiMira(Msg risposta, String domanda) async {
+    final a = _surrexi;
+    if (a == null) return;
+    final sessione = _sessione;
+    final conv = _conv;
+    try {
+      final grezzo = await a.modello.chiediMira(AiutiChat.promptSeguito(domanda, risposta.testo), maxToken: 160, temperatura: 0.5);
+      final domande = AiutiChat.leggiSeguito(grezzo, domanda: domanda);
+      if (mounted && sessione == _sessione && domande.isNotEmpty && identical(_msgs.lastOrNull, risposta)) {
+        final inFondo = _scroll.hasClients && _scroll.position.pixels >= _scroll.position.maxScrollExtent - 60;
+        setState(() => risposta.seguito = domande);
+        if (inFondo) _giu();
+      }
+    } catch (_) {}
+    await _titoloMira(conv);
+  }
+
+  Future<void> _titoloMira(Conversazione? c) async {
+    final a = _surrexi;
+    if (a == null || c == null || a.prova || _titoliChiesti.contains(c.id)) return;
+    final domande = c.messaggi.where((m) => m.io).toList();
+    final risposte = c.messaggi.where((m) => !m.io).toList();
+    // Solo all'inizio, e solo se il titolo è ancora quello provvisorio.
+    if (domande.isEmpty || risposte.isEmpty || domande.length > 3) return;
+    final provvisorio = _titoloDa(domande.first.testo);
+    if (c.titolo != provvisorio) return;
+    _titoliChiesti.add(c.id);
+    try {
+      final t = AiutiChat.leggiTitolo(await a.modello.chiediMira(
+          AiutiChat.promptTitolo(domande.first.testo, risposte.first.testo), maxToken: 30, temperatura: 0.2));
+      if (t == null || c.titolo != provvisorio || !a.conversazioni.esisteAncora(c.id)) return;
+      c.titolo = t;
+      await a.conversazioni.salva(c);
+      if (mounted) setState(() {});
+    } catch (_) {
+      _titoliChiesti.remove(c.id); // si riprova alla prossima risposta
+    }
+  }
+
+  Widget _domandeSeguito(Msg x) {
+    final t = _t;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 4),
+      child: Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final q in x.seguito)
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: _occupata
+                  ? null
+                  : () {
+                      setState(() => x.seguito = const []);
+                      _invia(q);
+                    },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(border: Border.all(color: t.bordo), borderRadius: BorderRadius.circular(16)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.subdirectory_arrow_right_rounded, size: 15, color: t.testo3),
+                  const SizedBox(width: 4),
+                  Flexible(child: Text(q, style: TextStyle(fontSize: 13.5, color: t.testo2))),
+                ]),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  /// «Riassumi e continua»: Mira riassume questa chat e ne apre una nuova che
+  /// parte dal riassunto. La vecchia resta nello storico.
+  Future<void> _riassumiEContinua() async {
+    final a = _surrexi;
+    if (a == null || _occupata) return;
+    if (_modo != 'surrexi2') {
+      _avviso('«Riassumi e continua» funziona con Mira.');
+      return;
+    }
+    final turni = [for (final m in _msgs) if (!m.pensa && !m.inDiretta && m.testo.trim().isNotEmpty) Turno(m.io, m.testo)];
+    if (!turni.any((t) => !t.io)) {
+      _avviso('La chat è ancora vuota.');
+      return;
+    }
+    final titolo = (_conv?.titolo ?? '').trim().isEmpty ? 'Chat precedente' : _conv!.titolo.trim();
+    final sessione = _sessione;
+    _vibra();
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(false, 'Mira sta riassumendo la chat…', pensa: true));
+    });
+    _giu();
+    String riassunto = '';
+    try {
+      riassunto = (await a.modello.chiediMira(AiutiChat.promptRiassunto(AiutiChat.trascrizione(turni)),
+              maxToken: 600, temperatura: 0.3, attesa: const Duration(seconds: 60)))
+          .trim();
+    } catch (_) {}
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _occupata = false;
+    });
+    if (riassunto.isEmpty) {
+      _avviso('Non sono riuscita a riassumere la chat. Controlla la connessione e riprova.');
+      return;
+    }
+    await _salvaConversazione();
+    if (!mounted) return;
+    _nuovaChat();
+    final ora = DateTime.now().millisecondsSinceEpoch;
+    final corto = titolo.length > 48 ? '${titolo.substring(0, 48)}…' : titolo;
+    _conv = Conversazione(Conversazioni.nuovoId(), 'Seguito · $corto', ora, ora, [], personalita: 'surrexi2');
+    await _invia(AiutiChat.messaggioContinua(titolo, riassunto), null, false, false, true);
+  }
+
+  /// Esporta la chat: testo, PDF o Word (questi due costruiti sul telefono).
+  Future<void> _esporta() async {
+    final messaggi = [for (final m in _msgs) if (!m.pensa && !m.inDiretta) (io: m.io, testo: m.testo)];
+    if (messaggi.isEmpty) {
+      _avviso('La chat è ancora vuota.');
+      return;
+    }
+    final t = _t;
+    final scelta = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: t.barra,
+      showDragHandle: true,
+      builder: (s) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.notes), title: const Text('Testo'), subtitle: const Text('Da incollare o mandare in un messaggio'), onTap: () => Navigator.pop(s, 'testo')),
+          ListTile(leading: const Icon(Icons.picture_as_pdf_outlined), title: const Text('PDF'), onTap: () => Navigator.pop(s, 'pdf')),
+          ListTile(leading: const Icon(Icons.description_outlined), title: const Text('Word'), onTap: () => Navigator.pop(s, 'word')),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (!mounted || scelta == null) return;
+    if (scelta == 'testo') {
+      await _condividi(_testoChat());
+      return;
+    }
+    final formato = scelta == 'pdf' ? FormatoDocumento.pdf : FormatoDocumento.word;
+    final box = context.findRenderObject() as RenderBox?;
+    try {
+      final titolo = (_conv?.titolo ?? '').trim();
+      final file = await EsportaChat.genera(formato, titolo, _nomeModo, messaggi);
+      final chiave = await DocumentiChat.salva(file);
+      final f = await DocumentiChat.apri(chiave);
+      if (!mounted) return;
+      await Share.shareXFiles([XFile(f.path, mimeType: formato.mime, name: file.nome)],
+          sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size);
+    } catch (_) {
+      _avviso('Non sono riuscita a creare il file ${formato.etichetta}.');
+    }
+  }
+
+  // ── Coda dei messaggi senza rete (6/12/2026) ──
+
+  String get _idCoda => _conv?.id ?? '';
+  List<String> get _codaQui => [
+        for (final c in _coda)
+          if (c['conv'] == _idCoda && c['modo'] == _modo) c['testo']!
+      ];
+
+  static bool _senzaRete(String? motivo) => motivo != null && motivo.contains('non è connesso a internet');
+
+  void _caricaCoda() {
+    try {
+      final j = jsonDecode(_surrexi?.archivio.leggi(_chiaveCoda) ?? '[]') as List;
+      _coda
+        ..clear()
+        ..addAll([
+          for (final c in j)
+            if (c is Map && c['testo'] is String && c['conv'] is String && c['modo'] is String)
+              {'conv': c['conv'] as String, 'modo': c['modo'] as String, 'testo': c['testo'] as String}
+        ]);
+    } catch (_) {
+      _coda.clear();
+    }
+    if (_coda.isNotEmpty) {
+      if (mounted) setState(() {});
+      _avviaControlloCoda();
+    }
+  }
+
+  Future<void> _scriviCoda() async => _surrexi?.archivio.scrivi(_chiaveCoda, jsonEncode(_coda));
+
+  Future<void> _mettiInCoda(String q, {bool daCasella = false, bool inTesta = false}) async {
+    final voce = {'conv': _idCoda, 'modo': _modo, 'testo': q};
+    if (daCasella) {
+      _ctl.clear();
+      _imp?.salvaBozza('');
+    }
+    setState(() {
+      if (inTesta) {
+        _coda.insert(0, voce);
+      } else {
+        _coda.add(voce);
+      }
+    });
+    await _scriviCoda();
+    _vibra();
+    _giu();
+    _avviaControlloCoda();
+  }
+
+  void _avviaControlloCoda() {
+    _timerCoda ??= Timer.periodic(const Duration(seconds: 15), (_) => _provaCoda());
+  }
+
+  /// Ogni 15 secondi, finché c'è qualcosa in coda: se la rete è tornata, parte.
+  Future<void> _provaCoda() async {
+    if (_coda.isEmpty) {
+      _timerCoda?.cancel();
+      _timerCoda = null;
+      return;
+    }
+    if (_svuotando || _occupata || _codaQui.isEmpty) return;
+    await _controllaModello(silenzioso: true);
+    if (!mounted || _offline) return;
+    await _svuotaCoda();
+  }
+
+  Future<void> _svuotaCoda() async {
+    if (_svuotando) return;
+    _svuotando = true;
+    try {
+      while (mounted && !_offline && !_occupata) {
+        final i = _coda.indexWhere((c) => c['conv'] == _idCoda && c['modo'] == _modo);
+        if (i < 0) break;
+        final voce = _coda.removeAt(i);
+        final prima = _idCoda;
+        final sessione = _sessione;
+        setState(() {});
+        await _scriviCoda();
+        // Come se l'avesse appena scritto: vale anche per la memoria personale.
+        await _invia(voce['testo'], null, true);
+        if (!mounted || sessione != _sessione) break;
+        // Era una chat nuova: i messaggi rimasti seguono la conversazione appena creata.
+        final ora = _idCoda;
+        if (prima.isEmpty && ora.isNotEmpty) {
+          for (final c in _coda) {
+            if (c['conv'] == '' && c['modo'] == _modo) c['conv'] = ora;
+          }
+          await _scriviCoda();
+        }
+      }
+    } finally {
+      _svuotando = false;
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Messaggio in coda: tocco prolungato per modificarlo o toglierlo.
+  Widget _bollaInCoda(String testo, double scala) => GestureDetector(
+        onLongPress: () => _gestisciCoda(testo),
+        child: Opacity(
+          opacity: .75,
+          child: Bolla(Msg(true, testo, nota: '⏳ In coda: parte da solo quando torna la rete'), scala: scala),
+        ),
+      );
+
+  Future<void> _gestisciCoda(String testo) async {
+    _vibra('media');
+    final scelta = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Messaggio in coda'),
+        content: const Text('Partirà da solo appena torna la rete.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Lascia')),
+          TextButton(onPressed: () => Navigator.pop(c, 'modifica'), child: const Text('Modifica')),
+          TextButton(onPressed: () => Navigator.pop(c, 'togli'), style: TextButton.styleFrom(foregroundColor: Colors.redAccent), child: const Text('Togli')),
+        ],
+      ),
+    );
+    if (!mounted || scelta == null) return;
+    final i = _coda.indexWhere((c) => c['conv'] == _idCoda && c['modo'] == _modo && c['testo'] == testo);
+    if (i < 0) return; // nel frattempo è partito
+    setState(() => _coda.removeAt(i));
+    await _scriviCoda();
+    if (scelta == 'modifica') {
+      _ctl.text = testo;
+      _focus.requestFocus();
+    }
+  }
+
   String _testoChat() {
     final b = StringBuffer();
     for (final m in _msgs.where((m) => !m.pensa)) {
@@ -1103,13 +1441,8 @@ class _ChatPageState extends State<ChatPage> {
           _invia('Fammi un riepilogo di questa conversazione in pochi punti.');
         }
       },
-      esporta: () {
-        if (_msgs.isEmpty) {
-          _avviso('La chat è ancora vuota.');
-        } else {
-          _condividi(_testoChat());
-        }
-      },
+      esporta: _esporta,
+      riassumiContinua: _riassumiEContinua,
       cambiaVoce: _cambiaVoce,
       account: _apriAccount,
       piano: _apriPiano,
@@ -1231,7 +1564,8 @@ class _ChatPageState extends State<ChatPage> {
     final t = _t;
     final scala = _imp?.testo ?? 1.0;
     final ultimaRisposta = _msgs.lastIndexWhere((x) => !x.io && !x.pensa && !x.inDiretta);
-    final vuota = _msgs.isEmpty;
+    final coda = _codaQui;
+    final vuota = _msgs.isEmpty && coda.isEmpty;
     return Theme(
       data: _chiaro ? temaChiaro : temaSurrexi,
       child: Scaffold(
@@ -1316,9 +1650,10 @@ class _ChatPageState extends State<ChatPage> {
                 controller: _scroll,
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
-                itemCount: vuota ? 1 : _msgs.length,
+                itemCount: vuota ? 1 : _msgs.length + coda.length,
                 itemBuilder: (context, i) {
                   if (vuota) return _inizio(scala);
+                  if (i >= _msgs.length) return _bollaInCoda(coda[i - _msgs.length], scala);
                   final x = _msgs[i];
                   final bolla = Bolla(
                     x,
@@ -1330,8 +1665,11 @@ class _ChatPageState extends State<ChatPage> {
                         ? _azioni(x, i == ultimaRisposta, completa: identical(_azioniAperte, x))
                         : null,
                   );
+                  final conSeguito = i == ultimaRisposta && i == _msgs.length - 1 && x.seguito.isNotEmpty && !_occupata && coda.isEmpty
+                      ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [bolla, _domandeSeguito(x)])
+                      : bolla;
                   // La risposta più recente: serve a fermare lo scorrimento al suo inizio.
-                  return i == _msgs.length - 1 && !x.io ? KeyedSubtree(key: _chiaveRisposta, child: bolla) : bolla;
+                  return i == _msgs.length - 1 && !x.io ? KeyedSubtree(key: _chiaveRisposta, child: conSeguito) : conSeguito;
                 },
               ),
               ),
@@ -1477,8 +1815,12 @@ class _ChatPageState extends State<ChatPage> {
       child: Row(children: [
         const Icon(Icons.wifi_off_rounded, size: 18, color: Colors.orangeAccent),
         const SizedBox(width: 10),
-        Expanded(child: Text('Sei offline: controlla Wi-Fi o dati mobili.', style: TextStyle(fontSize: 13, color: t.testo2))),
-        TextButton(onPressed: () => _controllaModello(), child: const Text('Riprova')),
+        Expanded(child: Text(
+            _coda.isEmpty
+                ? 'Sei offline: controlla Wi-Fi o dati mobili.'
+                : 'Sei offline: ${_coda.length == 1 ? '1 messaggio in coda parte da solo' : '${_coda.length} messaggi in coda partono da soli'} quando torna la rete.',
+            style: TextStyle(fontSize: 13, color: t.testo2))),
+        TextButton(onPressed: () => _coda.isEmpty ? _controllaModello() : _provaCoda(), child: const Text('Riprova')),
       ]),
     );
   }
