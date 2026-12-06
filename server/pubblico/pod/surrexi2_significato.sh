@@ -3,6 +3,8 @@
 # sentence-transformers, modello BAAI/bge-m3, circa 2,5 GB in tutto) in una cartella
 # propria e tiene acceso il servizio su 127.0.0.1:8092. Non usa la GPU.
 set -uo pipefail
+# Tutto a priorità minima, anche l'installazione: la CPU serve prima a Mira.
+renice -n 19 $$ >/dev/null 2>&1 || true
 script_dir=$(cd "$(dirname "$0")" && pwd)
 dir=${MIRA_SIGNIFICATO_DIR:-/workspace/mira-significato}
 mkdir -p "$dir"
@@ -10,6 +12,7 @@ exec 8>"$dir/.servizio.lock"
 flock -n 8 || exit 0
 log="$dir/servizio.log"
 venv="$dir/venv"
+export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false
 export HF_HOME="$dir/hf" HF_HUB_ENABLE_HF_TRANSFER=0 MIRA_SIGNIFICATO_DIR="$dir"
 
 prepara() {

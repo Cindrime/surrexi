@@ -27,9 +27,11 @@ class Ricordo {
 /// parole diverse («il viaggio in Giappone» trova «le vacanze a Tokyo»).
 class MemoriaSignificato {
   static const _kAttiva = 'mira-significato';
-  /// Somiglianza minima (coseno) perché un ricordo entri nella risposta: misurata
-  /// sul pod con bge-m3 su frasi italiane (sotto 0,5 sono quasi sempre argomenti diversi).
-  static const sogliaChat = 0.55, sogliaVoci = 0.5, sogliaNote = 0.45;
+  /// Somiglianza minima (coseno) perché un ricordo entri nella risposta. Misurata
+  /// sul pod il 6/12/2026 con bge-m3 su frasi italiane: scambi di chat giusti 0,48-0,57,
+  /// sbagliati al massimo 0,39; voci brevi giuste 0,55-0,62, a caso fino a 0,50;
+  /// note del quaderno giuste 0,57-0,59, a caso fino a 0,45.
+  static const sogliaChat = 0.45, sogliaVoci = 0.53, sogliaNote = 0.5;
   static const maxRighe = 20000;
   static const maxRicordiChat = 3, maxVoci = 6;
   static const _lotto = 16;

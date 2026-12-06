@@ -21,8 +21,8 @@ from fastapi.responses import JSONResponse
 
 CARTELLA = os.environ.get("MIRA_SIGNIFICATO_DIR", "/workspace/mira-significato")
 MODELLO = os.environ.get("MIRA_SIGNIFICATO_MODELLO", "BAAI/bge-m3")
-# Pochi thread: la CPU del pod è condivisa con Allusive, FLUX e llama-server.
-torch.set_num_threads(int(os.environ.get("MIRA_SIGNIFICATO_THREAD", "8")))
+# Due thread a priorità bassa: il pod ha circa 7,65 core e llama-server ne usa 6.
+torch.set_num_threads(int(os.environ.get("MIRA_SIGNIFICATO_THREAD", "2")))
 MAX_TESTI = 32
 MAX_CARATTERI = 2000
 
