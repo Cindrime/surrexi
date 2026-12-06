@@ -28,6 +28,33 @@ revision=06c1bf24df22f0045948928730f4ac8169a81f30
 runtime=1579b02545274244eb159d204218d8dfab37baf0
 base="https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/$revision"
 verifica() { printf '%s  %s\n' "$1" "$2" | sha256sum --status -c -; }
+# File grandi in 8 pezzi scaricati insieme: un solo collegamento si fermava a 17-40 MB/s.
+# Ogni pezzo riprende da dove era arrivato; se qualcosa non torna si usa il download classico.
+scarica_parallelo() {
+  local url=$1 out=$2 size=$3 n=8 i inizio fine atteso pid
+  local pids=()
+  (( size >= ${SURREXI_PARALLELO_MIN:-1073741824} )) || return 2
+  for ((i = 0; i < n; i++)); do
+    inizio=$((size * i / n)); fine=$((size * (i + 1) / n - 1))
+    atteso=$((fine - inizio + 1))
+    local parte="$out.$i"
+    local gia; gia=$(stat -c %s -- "$parte" 2>/dev/null || echo 0)
+    # Più grande del previsto: il server ignora i pezzi (Range) → download classico.
+    if ((gia > atteso)); then rm -f -- "$out".[0-9]; return 2; fi
+    if ((gia < atteso)); then
+      curl -fsSL --connect-timeout 20 --retry 5 -r "$((inizio + gia))-$fine" "$url" >> "$parte" & pids+=($!)
+    fi
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || return 1; done
+  for ((i = 0; i < n; i++)); do
+    inizio=$((size * i / n)); fine=$((size * (i + 1) / n - 1))
+    local avuti; avuti=$(stat -c %s -- "$out.$i" 2>/dev/null || echo 0)
+    if ((avuti > fine - inizio + 1)); then rm -f -- "$out".[0-9]; return 2; fi
+    ((avuti == fine - inizio + 1)) || return 1
+  done
+  rm -f -- "$out"
+  for ((i = 0; i < n; i++)); do cat -- "$out.$i" >> "$out" && rm -f -- "$out.$i" || return 1; done
+}
 prepara() {
   local sha size nome partial needed=0 free
   local missing=()
@@ -36,7 +63,7 @@ prepara() {
     partial=$(stat -c %s -- "$nome.part" 2>/dev/null || echo 0)
     if ((partial > size)); then rm -f -- "$nome.part"; partial=0; fi
     needed=$((needed + size - partial))
-    missing+=("$sha $nome")
+    missing+=("$sha $nome $size")
   done < "$script_dir/qwen4-files.tsv"
   free=$(df -B1 --output=avail . | tail -1)
   if ((needed > free)); then
@@ -45,7 +72,15 @@ prepara() {
   fi
   local file
   for file in "${missing[@]}"; do
-    read -r sha nome <<< "$file"
+    read -r sha nome size <<< "$file"
+    local esito=0
+    scarica_parallelo "$base/$nome" "$nome.part" "$size" || esito=$?
+    if ((esito == 0)); then
+      if verifica "$sha" "$nome.part"; then mv -- "$nome.part" "$nome" || return 1; continue; fi
+      rm -f -- "$nome.part"; return 1
+    fi
+    # 1 = rete interrotta: i pezzi restano e al prossimo giro si riprende da lì.
+    ((esito == 1)) && return 1
     if ! curl -fL --connect-timeout 20 --retry 3 -C - -o "$nome.part" "$base/$nome"; then
       # Alcuni mirror non accettano Range (o il parziale era già completo).
       if [[ -f "$nome.part" ]] && verifica "$sha" "$nome.part"; then
@@ -83,6 +118,9 @@ prepara() {
     # Copia dei programmi già compilati fuori dai sorgenti: entra nel backup su Hugging Face,
     # così una macchina nuova la ripristina e non ricompila (20-40 minuti).
     local pronti="$root/llama-$runtime-$backend"
+    # Hugging Face non conserva i permessi: dopo il ripristino il programma non era
+    # più eseguibile e la macchina ricompilava tutto (10-40 minuti).
+    [[ -f "$pronti/llama-server" ]] && chmod +x -- "$pronti"/llama-* 2>/dev/null
     if [[ -x "$pronti/llama-server" ]] && LD_LIBRARY_PATH="$pronti" timeout 20 "$pronti/llama-server" --version >/dev/null 2>&1; then
       bin="$pronti/llama-server"; export LD_LIBRARY_PATH="$pronti${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
       layers=0; [[ "$backend" == cuda ]] && layers=$(strati_gpu)
