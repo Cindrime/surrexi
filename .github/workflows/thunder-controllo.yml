@@ -40,6 +40,7 @@ jobs:
           for u in http://127.0.0.1:8000/salute http://127.0.0.1:8086/health http://127.0.0.1:8086/slots http://127.0.0.1:8092/salute http://127.0.0.1:8020/stato http://127.0.0.1:8021/stato http://127.0.0.1:8765/; do
             printf '%s -> ' "$u"; curl -s -m 5 "$u" | head -c 400; echo; done
           echo "--- Profilo"; grep -a -o 'SURREXI_PROFILO=[a-z]*' /proc/$(pgrep -f 'uvicorn aehtra_server' | head -1)/environ 2>/dev/null
+          echo "--- llama"; pgrep -af llama-server | cut -c1-250; ls -la /workspace/surrexi2-qwen4 | cut -c1-150
           for f in /workspace/aehtra/surrexi2.log /workspace/aehtra/video.log /workspace/aehtra/immagini.log /workspace/aehtra/voce.log /workspace/mira-significato/servizio.log /workspace/video/log/servizio.log; do
             echo "--- $f"; tail -n 15 "$f" 2>/dev/null | cut -c1-300; done
           echo "--- montaggi"; lsblk 2>/dev/null | head; mount | grep -vE 'proc|sys|cgroup|tmpfs|devpts|mqueue' | head; ls / /home /home/ubuntu 2>&1 | head -30; ls -la /etc/systemd/system | grep -i surrexi
