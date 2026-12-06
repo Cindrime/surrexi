@@ -367,6 +367,31 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
+  // Risposta lunga (6/12/2026): si scorre solo finché l'inizio della risposta arriva in
+  // cima allo schermo, così si legge dall'inizio senza dover risalire. Se si scorre a
+  // mano durante la risposta, la chat smette di muoversi da sola.
+  final _chiaveLista = GlobalKey();
+  final _chiaveRisposta = GlobalKey();
+  bool _seguiRisposta = true;
+  void _giuRisposta() {
+    if (_giuInAttesa || !_seguiRisposta) return;
+    _giuInAttesa = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _giuInAttesa = false;
+      if (!_scroll.hasClients || !_seguiRisposta) return;
+      final pos = _scroll.position;
+      final bolla = _chiaveRisposta.currentContext?.findRenderObject() as RenderBox?;
+      final lista = _chiaveLista.currentContext?.findRenderObject() as RenderBox?;
+      if (bolla == null || lista == null || !bolla.attached || !lista.attached) {
+        pos.jumpTo(pos.maxScrollExtent);
+        return;
+      }
+      final cima = bolla.localToGlobal(Offset.zero, ancestor: lista).dy;
+      final meta = (pos.pixels + cima - 8).clamp(pos.minScrollExtent, pos.maxScrollExtent).toDouble();
+      if (meta > pos.pixels) pos.jumpTo(meta);
+    });
+  }
+
   // Streaming a scatti di ~100 ms invece che a ogni pezzo: stessa sensazione,
   // molti meno ridisegni dello schermo.
   Timer? _timerPezzo;
@@ -384,7 +409,7 @@ class _ChatPageState extends State<ChatPage> {
         _msgs.add(m);
       }
     });
-    _giu(anima: false);
+    _giuRisposta();
   }
 
   void _onPezzo(String finora, bool parla) {
@@ -479,6 +504,7 @@ class _ChatPageState extends State<ChatPage> {
     });
     // La tastiera resta aperta se lo era: si può scrivere subito il messaggio dopo.
     if (tastiera) _focus.requestFocus();
+    _seguiRisposta = true;
     _giu();
     // Parla solo se chi usa l'app l'ha chiesto: altoparlante acceso o
     // conversazione a voce in corso.
@@ -659,7 +685,7 @@ class _ChatPageState extends State<ChatPage> {
       _occupata = false;
       if (r.motivo != null && r.motivo!.contains('internet')) _offline = true;
     });
-    _giu();
+    _giuRisposta();
     _salvaConversazione();
     // Surrexi si sta accendendo: si aspetta e si avvisa quando è pronta.
     final m = (r.motivo ?? '').toLowerCase();
@@ -1150,8 +1176,15 @@ class _ChatPageState extends State<ChatPage> {
         child: Column(children: [
           if (_surrexi != null) _SondaggioBanner(surrexi: _surrexi!),
           Expanded(
+            key: _chiaveLista,
             child: RepaintBoundary(
-              child: ListView.builder(
+              child: NotificationListener<UserScrollNotification>(
+                onNotification: (n) {
+                  // Scorrimento a mano mentre arriva la risposta: la chat resta dov'è.
+                  if (_occupata) _seguiRisposta = false;
+                  return false;
+                },
+                child: ListView.builder(
                 controller: _scroll,
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
@@ -1159,7 +1192,7 @@ class _ChatPageState extends State<ChatPage> {
                 itemBuilder: (context, i) {
                   if (vuota) return _inizio(scala);
                   final x = _msgs[i];
-                  return Bolla(
+                  final bolla = Bolla(
                     x,
                     scala: scala,
                     mostraTempo: _admin,
@@ -1169,7 +1202,10 @@ class _ChatPageState extends State<ChatPage> {
                         ? _azioni(x, i == ultimaRisposta, completa: identical(_azioniAperte, x))
                         : null,
                   );
+                  // La risposta più recente: serve a fermare lo scorrimento al suo inizio.
+                  return i == _msgs.length - 1 && !x.io ? KeyedSubtree(key: _chiaveRisposta, child: bolla) : bolla;
                 },
+              ),
               ),
             ),
           ),
