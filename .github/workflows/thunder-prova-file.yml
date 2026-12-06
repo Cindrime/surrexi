@@ -29,7 +29,8 @@ jobs:
           scp $o -P "$porta" server/pubblico/pod/surrexi2_proxy_vision.py server/bootstrap/prova-file/prova.py ubuntu@"$ip":/tmp/prova-file/
           ssh $o -p "$porta" ubuntu@"$ip" 'sudo bash -s' <<'PROVA'
           pid=$(pgrep -f 'uvicorn aehtra_server' | head -1)
-          py=$(readlink /proc/$pid/exe); cwd=$(readlink /proc/$pid/cwd)
+          py=$(tr '\0' '\n' < /proc/$pid/cmdline | head -1); cwd=$(readlink /proc/$pid/cwd)
+          case "$py" in /*) ;; *) py=$(PATH=$(tr '\0' '\n' < /proc/$pid/environ | sed -n 's/^PATH=//p') command -v "$py");; esac
           echo "python: $py  cartella: $cwd"
           vecchio=$(ls $cwd/surrexi2_proxy_vision.py /workspace/aehtra/script/surrexi2_proxy_vision.py 2>/dev/null | head -1)
           echo "gateway in servizio: $vecchio"
