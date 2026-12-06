@@ -69,6 +69,14 @@ scarica_parallelo() {
   rm -f -- "$out"
   for ((i = 0; i < n; i++)); do cat -- "$out.$i" >> "$out" && rm -f -- "$out.$i" || return 1; done
 }
+installa_cuda() {
+  [[ -x /usr/local/cuda/bin/nvcc ]] && return 0
+  local v; v=$(. /etc/os-release && echo "${VERSION_ID//./}")
+  curl -fsSL --retry 3 -o /tmp/cuda-keyring.deb "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu$v/x86_64/cuda-keyring_1.1-1_all.deb" &&
+    dpkg -i /tmp/cuda-keyring.deb >/dev/null && apt-get update -qq &&
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cuda-nvcc-12-8 cuda-cudart-dev-12-8 libcublas-dev-12-8 >/dev/null &&
+    ln -sfn /usr/local/cuda-12.8 /usr/local/cuda && [[ -x /usr/local/cuda/bin/nvcc ]]
+}
 prepara() {
   local sha size nome partial needed=0 free
   local missing=()
@@ -117,6 +125,14 @@ prepara() {
       git -C "$src" checkout --detach FETCH_HEAD || return 1
   fi
   export PATH="/usr/local/cuda/bin:$PATH"
+  # Thunder (6/12/2026): l'immagine è Ubuntu 22.04 senza CUDA toolkit, e il programma compilato su
+  # RunPod (Ubuntu 24.04, CUDA 13) non parte. Si installa nvcc dal repository NVIDIA e si compila
+  # solo per la scheda presente (circa 15-20 minuti la prima volta; poi la copia entra nel backup).
+  local suffisso=""
+  if [[ -n ${SURREXI_THUNDER_PATH:-} ]] && command -v nvidia-smi >/dev/null; then
+    installa_cuda || return 1
+    suffisso="-sm$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -dc 0-9)"
+  fi
   if ! command -v cmake >/dev/null; then
     local tools="$root/build-tools"
     [[ -x "$tools/bin/cmake" ]] || {
@@ -126,12 +142,14 @@ prepara() {
   fi
   local backends=(cpu)
   if command -v nvcc >/dev/null && command -v nvidia-smi >/dev/null; then backends=(cuda cpu); fi
+  # Su Thunder con la GPU Mira non deve mai finire sulla CPU: meglio riprovare la compilazione.
+  if [[ -n $suffisso ]]; then backends=(cuda); fi
   local backend build
   for backend in "${backends[@]}"; do
     build="$src/build-$backend"
     # Copia dei programmi già compilati fuori dai sorgenti: entra nel backup su Hugging Face,
     # così una macchina nuova la ripristina e non ricompila (20-40 minuti).
-    local pronti="$root/llama-$runtime-$backend"
+    local pronti="$root/llama-$runtime-$backend$suffisso"
     # Hugging Face non conserva i permessi: dopo il ripristino il programma non era
     # più eseguibile e la macchina ricompilava tutto (10-40 minuti).
     [[ -f "$pronti/llama-server" ]] && chmod +x -- "$pronti"/llama-* 2>/dev/null
@@ -143,6 +161,7 @@ prepara() {
     local opts=(-DGGML_CUDA=OFF)
     # Architetture delle GPU usate (A100, A6000/A40/3090, L4/4090, H100): la copia vale su tutte.
     if [[ "$backend" == cuda ]]; then opts=(-DGGML_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=80;86;89;90"); fi
+    if [[ "$backend" == cuda && -n $suffisso ]]; then opts=(-DGGML_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=${suffisso#-sm}"); build="$build$suffisso"; fi
     if [[ ! -x "$build/bin/llama-server" ]]; then
       cmake -S "$src" -B "$build" -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF "${opts[@]}" &&
         cmake --build "$build" --target llama-server -j "$(nproc)" || continue
