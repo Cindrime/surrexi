@@ -127,7 +127,9 @@ export async function podUrlAggiornato(cx) {
     const r = await runpodFetch("https://api.runpod.io/v2/pods", { headers: intest(cx), signal: AbortSignal.timeout(8000) });
     if (!r.ok) return url;
     const j = await r.json();
-    const accesi = (j.pods || []).filter((p) => p.status === "RUNNING");
+    // Le macchine gestite (Mira o in preparazione) non diventano mai il pod di Surrexi per caso.
+    const gestite = await macchineGestite(st);
+    const accesi = (j.pods || []).filter((p) => p.status === "RUNNING" && !gestite.has(p.id));
     if (!accesi.length) return url;
     const idAttuale = idPodDaUrl(url);
     if (accesi.some((p) => p.id === idAttuale)) return url;
@@ -290,10 +292,21 @@ export async function inviaNotifichePush(cx, titolo, corpo) {
   } catch (e) { /* la notifica è un extra */ }
 }
 
+// Macchine registrate nel servizio di backup o assegnate a Mira.
+async function macchineGestite(st) {
+  const ids = new Set();
+  for (const v of (await st.list({ prefix: "volume:" })).values()) if (v?.id) ids.add(v.id);
+  for (const k of ["istanzaMira", "istanzaInAttesa"]) { const m = await st.get(k); if (m?.id) ids.add(m.id); }
+  return ids;
+}
+
 // Spegne il pod se è acceso da più di un'ora e non arrivano domande in chat.
 export async function spegniSeAcceso(cx) {
   const id = idPodDaUrl(await podUrlAggiornato(cx));
   if (!id) return;
+  // Mai spegnere la macchina che serve Mira: le sue domande non passano da questo contatore.
+  const mira = await cx.st.get("istanzaMira");
+  if (mira && !mira.spenta && mira.id === id) return;
   const r = await runpodFetch(`https://api.runpod.io/v2/pods/${id}`, { headers: intest(cx), signal: AbortSignal.timeout(15000) });
   if (!r.ok) return;
   const pod = await r.json();
