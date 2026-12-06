@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -20,15 +19,8 @@ void main() {
     expect(img.decodeJpg(jpg)!.width, 1280);
   });
 
-  test('Il limite del testo non spezza i caratteri Unicode', () {
-    final d = AllegatiSurrexi2.preparaFile('incassi.txt', List.filled(1500, '🧮').join());
-    expect(d.troncato, isTrue);
-    expect(utf8.encode(d.testo).length, AllegatiSurrexi2.byteTesto);
-    expect(d.testo.runes.last, '🧮'.runes.single);
-  });
-
   test('I file senza testo e le immagini non valide sono respinti', () {
-    expect(() => AllegatiSurrexi2.preparaFile('scansione.pdf', '  '), throwsFormatException);
+    expect(() => DocumentoLungo('scansione.pdf', '  '), throwsFormatException);
     expect(() => AllegatiSurrexi2.preparaFoto(Uint8List(20)), throwsFormatException);
   });
 }

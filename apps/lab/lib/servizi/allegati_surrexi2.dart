@@ -1,27 +1,13 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
 abstract final class AllegatiSurrexi2 {
   static const byteFile = 5 * 1024 * 1024;
-  static const byteTesto = 4400;
   static const byteFoto = 220 * 1024;
 
-  static ({String nome, String testo, bool troncato}) preparaFile(String nome, String testo) {
-    final s = testo.trim();
-    if (s.isEmpty) throw const FormatException('Il file non contiene testo estraibile. Se è una scansione, prova a inviare una foto.');
-    var n = 0;
-    final b = StringBuffer();
-    for (final codice in s.runes) {
-      final c = String.fromCharCode(codice);
-      final lung = utf8.encode(c).length;
-      if (n + lung > byteTesto) break;
-      n += lung;
-      b.write(c);
-    }
-    return (nome: nome.replaceAll(RegExp(r'[\r\n]'), ' '), testo: b.toString(), troncato: n < utf8.encode(s).length);
-  }
+  // Il testo dei file ora passa da DocumentoLungo (surrexi_core): diviso in
+  // parti, a Mira arrivano solo quelle utili alla domanda (6/12/2026).
 
   static Uint8List preparaFoto(Uint8List dati) {
     final dec = img.decodeImage(dati);

@@ -9,6 +9,7 @@ export 'src/surrexi.dart';
 export 'src/archivio.dart';
 export 'src/contenuti.dart';
 export 'src/conversazioni.dart';
+export 'src/documento_lungo.dart';
 export 'src/feedback.dart';
 export 'src/memoria.dart';
 export 'src/modello.dart';

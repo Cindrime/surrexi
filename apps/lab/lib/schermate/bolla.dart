@@ -213,13 +213,18 @@ class Bolla extends StatelessWidget {
       return Align(
         alignment: Alignment.centerRight,
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Container(
-            margin: const EdgeInsets.only(top: 8, bottom: 2),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .8),
-            decoration: BoxDecoration(color: t.miaBolla, borderRadius: BorderRadius.circular(20)),
-            child: contenuto,
+          // Tocco prolungato: «Modifica» e «Rigenera» compaiono sotto (6/12/2026).
+          GestureDetector(
+            onLongPress: onTieniPremuto,
+            child: Container(
+              margin: const EdgeInsets.only(top: 8, bottom: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .8),
+              decoration: BoxDecoration(color: t.miaBolla, borderRadius: BorderRadius.circular(20)),
+              child: contenuto,
+            ),
           ),
+          if (azioni != null) azioni!,
           // Foto: «ripeti con foto» rimette le stesse foto pronte da mandare.
           if (x.foto.isNotEmpty && onRipetiFoto != null)
             TextButton.icon(
