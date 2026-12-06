@@ -2540,12 +2540,26 @@ class _ChatPageState extends State<ChatPage> {
     _giu();
     String? trascrizione;
     String esito;
+    // La trascrizione si salva a parte: se il salvataggio non riesce, il verbale si scrive lo stesso.
     try {
       final ora = DateTime.now();
       String due(int v) => v.toString().padLeft(2, '0');
       trascrizione = await DocumentiChat.salva(DocumentoGenerato(
-          'Trascrizione riunione ${ora.year}-${due(ora.month)}-${due(ora.day)} ${due(ora.hour)}.${due(ora.minute)}.txt',
+          'Trascrizione_riunione_${ora.year}-${due(ora.month)}-${due(ora.day)}_${due(ora.hour)}${due(ora.minute)}.txt',
           Uint8List.fromList(utf8.encode(reg.testo))));
+    } catch (_) {}
+    // Se il modello è occupato (per esempio con i lavori di Allusive) si riprova dopo qualche secondo.
+    Future<String> chiedi(String testo, int maxToken) async {
+      for (var tentativo = 1;; tentativo++) {
+        try {
+          return await a.modello.chiedi([Turno(true, testo)], maxToken: maxToken, personalita: 'surrexi2');
+        } catch (e) {
+          if (tentativo >= 3 || !attiva() || (e is String && e.contains('supera'))) rethrow;
+          await Future<void>.delayed(Duration(seconds: 8 * tentativo));
+        }
+      }
+    }
+    try {
       final appunti = <String>[];
       for (var i = 0; i < parti.length; i++) {
         if (parti.length > 1 && attiva()) {
@@ -2554,21 +2568,21 @@ class _ChatPageState extends State<ChatPage> {
             if (k >= 0) _msgs[k] = Msg(false, '$_nomeModo sta leggendo la parte ${i + 1} di ${parti.length}…', pensa: true);
           });
         }
-        appunti.add(await a.modello.chiedi([Turno(true, Verbale.richiestaParte(parti[i], i, parti.length))],
-            maxToken: parti.length == 1 ? 2500 : 900, personalita: 'surrexi2'));
+        appunti.add(await chiedi(Verbale.richiestaParte(parti[i], i, parti.length), parti.length == 1 ? 2500 : 900));
         if (!attiva()) return;
       }
       esito = parti.length == 1
           ? appunti.single
-          : await a.modello.chiedi([Turno(true, Verbale.richiestaUnione(Verbale.accorcia(appunti)))], maxToken: 2500, personalita: 'surrexi2');
+          : await chiedi(Verbale.richiestaUnione(Verbale.accorcia(appunti)), 2500);
       // Il verbale entra nella storia della chat: si può chiedere «mettilo in un Word».
       a.storia
         ..add(Turno(true, titolo))
         ..add(Turno(false, esito));
     } catch (e) {
+      final motivo = e is String ? ': $e' : '.';
       esito = trascrizione == null
-          ? 'Non sono riuscita a salvare la trascrizione.'
-          : 'La trascrizione è salvata qui sotto, ma non sono riuscita a scrivere il verbale${e is String ? ': $e' : '.'} Riprova più tardi.';
+          ? 'Non sono riuscita a scrivere il verbale$motivo Ecco la trascrizione, così non va persa:\n\n${reg.testo}'
+          : 'La trascrizione è salvata qui sotto, ma non sono riuscita a scrivere il verbale$motivo Riprova più tardi.';
     }
     if (!attiva()) return;
     setState(() {

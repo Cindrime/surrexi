@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:surrexi/servizi/documenti_chat.dart';
 import 'package:surrexi/servizi/verbale.dart';
 
 void main() {
@@ -29,5 +30,21 @@ void main() {
     final appunti = Verbale.accorcia(List.filled(5, 'è ' * 4000));
     expect(utf8.encode(Verbale.richiestaUnione(appunti)).length, lessThan(12000));
     expect(Verbale.durata(const Duration(minutes: 23, seconds: 5)), '23 min');
+  });
+
+  test('I nomi con spazi e punti si salvano (trascrizione, immagini, scansioni)', () {
+    const id = '0123456789abcdef01234567';
+    for (final nome in [
+      'Trascrizione riunione 2026-12-06 19.20.txt',
+      'Immagine Mira 2026-12-06 19.20.jpg',
+      'Scansione 2026-12-06 19.20.pdf',
+    ]) {
+      final salvabile = DocumentiChat.nomeSalvabile(nome);
+      expect(salvabile, isNot(contains(' ')));
+      expect(DocumentiChat.chiaveValida('$id/$salvabile'), isTrue, reason: salvabile);
+    }
+    expect(DocumentiChat.nomeSalvabile('Trascrizione riunione 2026-12-06 19.20.txt'), 'Trascrizione_riunione_2026-12-06_19_20.txt');
+    expect(DocumentiChat.mime('foto.jpg'), 'image/jpeg');
+    expect(DocumentiChat.chiaveValida('$id/../segreto.txt'), isFalse);
   });
 }

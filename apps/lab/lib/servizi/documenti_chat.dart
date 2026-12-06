@@ -458,14 +458,28 @@ abstract final class DocumentiChat {
     return valore.trim();
   }
 
+  /// Immagini salvate in chat (FLUX di Mira): non sono formati che Mira scrive, ma si conservano.
+  static const _immagini = {'jpg': 'image/jpeg', 'png': 'image/png'};
+
   static String mime(String nome) {
     final punto = nome.lastIndexOf('.');
-    return (punto < 0 ? null : FormatoDocumento.perEstensione(nome.substring(punto + 1)))?.mime ?? 'application/octet-stream';
+    final est = punto < 0 ? '' : nome.substring(punto + 1).toLowerCase();
+    return _immagini[est] ?? FormatoDocumento.perEstensione(est)?.mime ?? 'application/octet-stream';
   }
 
   static bool chiaveValida(String chiave) {
     final m = _id.firstMatch(chiave);
-    return m != null && FormatoDocumento.values.any((f) => f != FormatoDocumento.auto && f.estensione == m.group(1));
+    return m != null &&
+        (_immagini.containsKey(m.group(1)) ||
+            FormatoDocumento.values.any((f) => f != FormatoDocumento.auto && f.estensione == m.group(1)));
+  }
+
+  /// Nome di file accettato da [chiaveValida]: niente spazi né punti nel nome (6/12/2026:
+  /// «Trascrizione riunione 2026-12-06 19.20.txt» veniva rifiutato e il verbale non partiva).
+  static String nomeSalvabile(String nome) {
+    final punto = nome.lastIndexOf('.');
+    final est = punto < 0 ? 'txt' : nome.substring(punto + 1).toLowerCase();
+    return '${_nomeFile(punto < 0 ? nome : nome.substring(0, punto), 'file')}.$est';
   }
 
   static Future<DocumentoGenerato> genera(FormatoDocumento formato, Map<String, dynamic> dati) async {
@@ -1361,7 +1375,7 @@ abstract final class DocumentiChat {
   static Future<String> salva(DocumentoGenerato file) async {
     final rand = Random.secure();
     final id = List.generate(12, (_) => rand.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-    final chiave = '$id/${file.nome}';
+    final chiave = '$id/${nomeSalvabile(file.nome)}';
     final f = await apri(chiave);
     await f.parent.create(recursive: true);
     await f.writeAsBytes(file.byte, flush: true);
