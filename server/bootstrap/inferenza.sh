@@ -5,7 +5,7 @@ export SURREXI_DUALE=1
 base=https://aehtra.giveme1m.it/bootstrap-duale/v1
 mkdir -p /workspace/aehtra/script
 cd /workspace/aehtra/script
-for f in aehtra_server.py aehtra_adattatore.py surrexi2_proxy_vision.py surrexi2_avvio.sh qwen4-files.tsv voce_avvia.sh aehtra_voce.py; do
+for f in aehtra_server.py aehtra_adattatore.py surrexi2_proxy_vision.py surrexi2_avvio.sh qwen4-files.tsv voce_avvia.sh aehtra_voce.py mira_immagini.py immagini_avvia.sh; do
   curl -fsSL --retry 5 --connect-timeout 20 "$base/$f" -o "$f.tmp"
   test -s "$f.tmp"
   mv "$f.tmp" "$f"
@@ -28,4 +28,6 @@ if [[ ${AEHTRA_VOCE:-1} == 1 && ${SURREXI_MODELLI:-entrambe} != mira ]]; then ba
 modelli=${SURREXI_MODELLI:-entrambe}
 if [[ $modelli == mira ]]; then export AEHTRA_SENZA_MODELLO=1; fi
 if [[ $modelli != surrexi ]]; then bash surrexi2_avvio.sh >>/workspace/aehtra/surrexi2.log 2>&1 & fi
+# Immagini di Mira (FLUX.1 schnell): processo separato, pesi in VRAM solo quando servono.
+if [[ $modelli != surrexi && ${MIRA_IMMAGINI:-1} == 1 ]]; then bash immagini_avvia.sh >>/workspace/aehtra/immagini.log 2>&1 & fi
 exec python3 -m uvicorn aehtra_server:app --host 0.0.0.0 --port 8000

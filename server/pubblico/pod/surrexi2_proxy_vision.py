@@ -172,15 +172,27 @@ def prepara(data):
     }
 
 @router.post("/v1/surrexi2/completions")
-async def chat_surrexi2(req: Request, x_surrexi2_token: str = Header(default="")):
+def _segreto():
     secret = os.environ.get("SURREXI2_TOKEN", "")
     if not secret and os.environ.get("RUNPOD_POD_ID") and os.environ.get("AFFINITY_TOKEN"):
         secret = hmac.new(os.environ["AFFINITY_TOKEN"].encode(),
                           ("surrexi2-pod:" + os.environ["RUNPOD_POD_ID"]).encode(), hashlib.sha256).hexdigest()
+    return secret
+
+
+def _accesso(token):
+    secret = _segreto()
     if not secret:
         return errore(503, "Mira non è attiva.")
-    if not hmac.compare_digest(x_surrexi2_token.encode(), secret.encode()):
+    if not hmac.compare_digest(token.encode(), secret.encode()):
         return errore(403, "Accesso negato.")
+    return None
+
+
+async def chat_surrexi2(req: Request, x_surrexi2_token: str = Header(default="")):
+    negato = _accesso(x_surrexi2_token)
+    if negato:
+        return negato
     try:
         raw = bytearray()
         async for part in req.stream():
@@ -228,3 +240,72 @@ async def chat_surrexi2(req: Request, x_surrexi2_token: str = Header(default="")
         return Response(corpo, media_type="application/json", headers=headers)
     finally:
         upstream.close()
+
+
+# Immagini (FLUX.1 schnell, servizio separato mira_immagini.py su 127.0.0.1:8020).
+IMMAGINI = os.environ.get("MIRA_IMMAGINI_URL", "http://127.0.0.1:8020")
+_ISTRUZIONI_IMMAGINE = (
+    "Trasforma la richiesta dell'utente in un prompt in inglese per un generatore di immagini: "
+    "una o due frasi descrittive con soggetto, ambiente, luce, stile e inquadratura. "
+    "Se la richiesta chiede una scritta, riportala tra virgolette. Rispondi SOLO con il prompt, senza commenti."
+)
+
+
+def _prompt_inglese(richiesta):
+    """Qwen4 riscrive la richiesta (spesso in italiano) come prompt in inglese; se non risponde si usa il testo così com'è."""
+    corpo = {
+        "model": MODEL, "stream": False, "max_tokens": 220, "temperature": 0.4,
+        "chat_template_kwargs": {"enable_thinking": False},
+        "messages": [{"role": "system", "content": _ISTRUZIONI_IMMAGINE}, {"role": "user", "content": richiesta}],
+    }
+    try:
+        r = urllib.request.Request(UPSTREAM, data=json.dumps(corpo).encode(),
+                                   headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(r, timeout=20) as risposta:
+            testo = json.load(risposta)["choices"][0]["message"]["content"] or ""
+        testo = solo_latino(testo).strip().strip('"').strip()
+        return testo[:1200] if len(testo) >= 8 else richiesta
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return richiesta
+
+
+async def immagine_surrexi2(req: Request, token: str):
+    """POST {"prompt": "...", "larghezza"?, "altezza"?, "seme"?, "riscrivi"?: true}
+    -> {"immagine": "<jpeg base64>", "prompt": "...", "seme": n, "ms": n}"""
+    negato = _accesso(token)
+    if negato:
+        return negato
+    try:
+        raw = await req.body()
+        if len(raw) > 16 * 1024:
+            return errore(413, "Richiesta troppo lunga.")
+        d = json.loads(raw)
+        richiesta = str(d.get("prompt") or "").strip()
+        if not 2 <= len(richiesta) <= 1500:
+            raise ValueError()
+        larghezza = int(d.get("larghezza") or 1024)
+        altezza = int(d.get("altezza") or 1024)
+        seme = d.get("seme")
+        seme = int(seme) if seme is not None else None
+    except (ValueError, TypeError, AttributeError):
+        return errore(400, "Scrivi cosa vuoi nell'immagine.")
+    prompt = await run_in_threadpool(_prompt_inglese, richiesta) if d.get("riscrivi", True) else richiesta
+    corpo = {"prompt": prompt, "larghezza": max(256, min(1536, larghezza)), "altezza": max(256, min(1536, altezza))}
+    if seme is not None:
+        corpo["seme"] = seme
+    r = urllib.request.Request(IMMAGINI + "/genera", data=json.dumps(corpo).encode(),
+                               headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        risposta = await run_in_threadpool(lambda: urllib.request.urlopen(r, timeout=170))
+        with risposta:
+            jpeg = await run_in_threadpool(risposta.read)
+            ms, seme = risposta.headers.get("x-mira-ms"), risposta.headers.get("x-mira-seme")
+    except urllib.error.HTTPError as ex:
+        messaggio = ex.read().decode("utf-8", "replace")[:200] if ex.code == 503 else ""
+        ex.close()
+        return errore(503, messaggio or "Le immagini non sono disponibili in questo momento.")
+    except OSError:
+        return errore(503, "Le immagini non sono attive sul pod.")
+    return JSONResponse({"immagine": base64.b64encode(jpeg).decode(), "prompt": prompt,
+                         "seme": int(seme) if seme else None, "ms": int(ms) if ms else None},
+                        headers={"X-Surrexi-Personalita": "surrexi2", "Cache-Control": "no-store"})
