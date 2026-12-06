@@ -135,6 +135,11 @@ jobs:
         run: flutter config --no-enable-swift-package-manager
       - name: Genera i file iOS
         run: flutter create --platforms=android,ios --org com.cindrime --project-name surrexi .
+      - name: Notifiche locali dei promemoria (AppDelegate)
+        run: |
+          F=ios/Runner/AppDelegate.swift
+          perl -0pi -e 's/import UIKit\n/import UIKit\nimport UserNotifications\n/; s/(\n(\s*)return super\.application\(application, didFinishLaunchingWithOptions)/\n$2UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate$1/' "$F"
+          grep -q 'UNUserNotificationCenter.current().delegate' "$F"
       - name: Nome app
         run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Surrexi" ios/Runner/Info.plist
       - name: Microfono e voce (parlare con Surrexi)

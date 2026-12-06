@@ -18,3 +18,4 @@ export 'src/server.dart';
 export 'src/stile.dart';
 
 export 'src/memoria_personale.dart';
+export 'src/promemoria.dart';

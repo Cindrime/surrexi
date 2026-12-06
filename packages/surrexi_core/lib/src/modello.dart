@@ -78,6 +78,24 @@ class Modello {
   Future<void> impostaNomeUtente(String nome) => _archivio.scrivi(_kNomeUtente, nome);
   Future<void> dimenticaNomeUtente() => _archivio.scrivi(_kNomeUtente, '');
 
+  /// Istruzioni personali fisse di Mira (menu ☰ › Istruzioni personali, 6/12/2026):
+  /// partono con ogni domanda a Mira e il gateway le aggiunge al messaggio di
+  /// sistema. Sono separate dalla memoria personale e restano solo su questo telefono.
+  static const maxIstruzioniPersonali = 1500;
+  String get istruzioniPersonali => _archivio.leggi('mira-istruzioni-personali') ?? '';
+  Future<void> impostaIstruzioniPersonali(String testo) {
+    var t = testo.trim();
+    if (t.length > maxIstruzioniPersonali) t = t.substring(0, maxIstruzioniPersonali).trim();
+    return _archivio.scrivi('mira-istruzioni-personali', t);
+  }
+
+  /// Data, ora e fuso del telefono per il gateway di Mira (vedi data_ora in
+  /// surrexi2_proxy_vision.py): il gateway usa l'ora del server spostata di questo fuso.
+  static Map<String, Object> contestoOrario([DateTime? adesso]) {
+    final ora = adesso ?? DateTime.now();
+    return {'ora': ora.toIso8601String(), 'fusoMinuti': ora.timeZoneOffset.inMinutes, 'fuso': ora.timeZoneName};
+  }
+
   /// Sessione dell'account Surrexi Lab (vedi account.dart): senza, si resta
   /// anonimi e si può comunque chattare se il pod è già acceso, ma solo chi
   /// ha questa sessione può far partire l'accensione da una chat (decisione
@@ -322,6 +340,8 @@ class Modello {
       'max_tokens': maxToken,
       // Intensità di pensiero (basso, medio, alto, max): la legge solo il gateway di Mira.
       if (personalita == 'surrexi2' && pensiero != null) 'intensita': pensiero,
+      if (personalita == 'surrexi2') 'contesto': contestoOrario(),
+      if (personalita == 'surrexi2' && istruzioniPersonali.isNotEmpty) 'istruzioniUtente': istruzioniPersonali,
     };
     if (manuale && personalita == 'surrexi') {
       try {
@@ -385,7 +405,7 @@ class Modello {
     final r = await _http.post(Uri.parse('$serverBase${_rottaChat("surrexi2")}'),
       headers: {..._intestazioniChat('surrexi2'), 'x-surrexi-ricerca':'0'},
       body: jsonEncode({'personalita':'surrexi2','model':'surrexi','stream':false,
-        'max_tokens':300,'temperature':0,'messages':[{'role':'user','content':
+        'contesto':contestoOrario(),'max_tokens':300,'temperature':0,'messages':[{'role':'user','content':
           '$regole\n${jsonEncode(dati)}'}]}))
         .timeout(const Duration(seconds:25));
     _verificaPersonalita('surrexi2', r);

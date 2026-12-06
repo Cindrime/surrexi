@@ -15,6 +15,7 @@ import '../servizi/allegati_surrexi2.dart';
 import '../servizi/documenti_chat.dart';
 import '../servizi/impostazioni.dart';
 import '../servizi/lettore_file.dart';
+import '../servizi/promemoria.dart';
 import '../servizi/voce.dart';
 import '../tema.dart';
 import 'account.dart';
@@ -491,6 +492,12 @@ class _ChatPageState extends State<ChatPage> {
     final personale = _modo == 'surrexi2' && !a.prova && file == null && foto.isEmpty;
     if (personale && await _comandoPersonale(a.personale, q)) return;
     if (!mounted || _occupata || _troppoVeloce()) return;
+    // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
+    final promemoria = _modo == 'surrexi2' && file == null && foto.isEmpty ? RichiestaPromemoria.leggi(q) : null;
+    if (promemoria != null) {
+      await _creaPromemoria(promemoria, q, testo == null);
+      return;
+    }
     final formato = _modo == 'allusive' || foto.isNotEmpty || file != null ? null : FormatoDocumento.richiesto(q);
     if (formato != null) {
       await _creaDocumento(a, q, formato);
@@ -584,6 +591,28 @@ class _ChatPageState extends State<ChatPage> {
             azione:SnackBarAction(label:'Annulla',onPressed:()=>a.personale.annulla(cambi)));
       } catch (_) { /* La risposta della chat è già stata consegnata. */ }
     }
+  }
+
+  Future<void> _creaPromemoria(RichiestaPromemoria r, String domanda, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    _vibra();
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(true, domanda));
+    });
+    _giu();
+    final errore = await PromemoriaLocali.programma(r);
+    if (!mounted) return;
+    setState(() {
+      _occupata = false;
+      if (sessione == _sessione) _msgs.add(Msg(false, errore ?? r.conferma(DateTime.now())));
+    });
+    if (sessione != _sessione) return;
+    _salvaConversazione();
+    _giu();
   }
 
   /// Messaggio in basso dopo un cambiamento della memoria personale.
