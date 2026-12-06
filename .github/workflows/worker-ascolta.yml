@@ -1,0 +1,27 @@
+name: worker-ascolta
+# Ascolta per 10 minuti i log del Worker surrexi (wrangler tail) e mostra solo le richieste
+# di video e immagini: stato, esito, eccezioni. Sola lettura. Avvio: push di server/bootstrap/avvia-ascolta.txt.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-ascolta.txt']
+permissions:
+  contents: read
+jobs:
+  ascolta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ac313585f77a3d757ee05cbec826482c
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: |
+          timeout 600 npx --yes wrangler@4 tail surrexi --format json > coda.jsonl 2> errori.txt || true
+          tail -5 errori.txt
+          jq -c 'select((.event.request.url // "") | test("video|immagine")) |
+            {t: (.eventTimestamp/1000|todate), url: (.event.request.url|split("?")[0]), metodo: .event.request.method,
+             stato: .event.response.status, esito: .outcome, eccezioni: .exceptions, log: [.logs[]?.message]}' coda.jsonl | tail -60
+          echo "richieste totali: $(wc -l < coda.jsonl)"
