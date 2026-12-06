@@ -8,7 +8,7 @@ rm -rf /workspace/video/modelli/ltxv-13b-distilled/vae/{scheduler,text_encoder,t
 curl -fsSL "https://raw.githubusercontent.com/Cindrime/surrexi/67cfd2a68a0f3984b040d5de984bdd3800a191aa/server/pubblico/pod/mira_video.py" -o /tmp/mv.py &&
   python3 -m py_compile /tmp/mv.py && cp -f /tmp/mv.py /workspace/video/app/mira_video.py
 p=$(ss -ltnp | sed -n 's/.*:8021 .*pid=\([0-9]*\).*/\1/p' | head -1); [[ -n $p ]] && kill "$p" && sleep 8
-(cd /workspace/video/app && HF_HUB_OFFLINE=1 nohup setsid nice -n 19 ../venv/bin/python3 -m uvicorn mira_video:app --host 127.0.0.1 --port 8021 \
+(cd /workspace/video/app && nohup setsid nice -n 19 ../venv/bin/python3 -m uvicorn mira_video:app --host 127.0.0.1 --port 8021 \
   >> /workspace/video/log/servizio.log 2>&1 < /dev/null &)
 sleep 20; curl -s -m 5 127.0.0.1:8021/stato; echo
 pid=$(pgrep -f 'uvicorn aehtra_server' | head -1)

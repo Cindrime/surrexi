@@ -38,6 +38,7 @@ PY
 cp -f "$qui/mira_video.py" app/mira_video.py
 if ! ss -ltn | grep -q ':8021 '; then
   cd app
-  HF_HUB_OFFLINE=1 nohup setsid nice -n 19 ../venv/bin/python3 -m uvicorn mira_video:app --host 127.0.0.1 --port 8021 \
+  # Niente HF_HUB_OFFLINE: transformers scarica la prima volta un kernel (kernels-community/activation).
+  nohup setsid nice -n 19 ../venv/bin/python3 -m uvicorn mira_video:app --host 127.0.0.1 --port 8021 \
     >> "$dir/log/servizio.log" 2>&1 < /dev/null &
 fi
