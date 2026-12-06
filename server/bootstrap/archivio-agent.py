@@ -58,16 +58,40 @@ def salva(p):
     return commit.oid
 
 
+# Su Thunder il ripristino salta ambienti Python e cache: sono decine di migliaia di file piccoli
+# (Hugging Face blocca oltre 5000 richieste ogni 5 minuti, visto il 6/12/2026) e gli script li
+# ricreano da soli. I download restano in una cartella fissa, così dopo un blocco si riprende.
+RIPRISTINO_SALTA = ["*/venv/*", "*/venv-*/*", "*/venv*/*", "*/__pycache__/*", "*/site-packages/*",
+                    "*/cache-huggingface/*", "*/mira-significato/hf/*"]
+CARTELLA_RIPRISTINO = Path(os.environ.get("SURREXI_RIPRISTINO", "/var/lib/surrexi/ripristino"))
+
+
 def ripristina(p):
     if p["snapshot"]:
         from huggingface_hub import snapshot_download
         cartella = p.get("copiaCartella") or p["hf"]["cartella"]
-        with tempfile.TemporaryDirectory(dir=str(ROOT.parent) if ROOT.parent.exists() else None) as tmp:
-            snapshot_download(p["hf"]["repo"], repo_type="dataset", revision=p["snapshot"], token=p["hf"]["token"],
-                              allow_patterns=[cartella + "/**"], local_dir=tmp)
-            sorgente = Path(tmp) / cartella
+        if THUNDER:
+            dest = CARTELLA_RIPRISTINO / p["snapshot"]
+            dest.mkdir(parents=True, exist_ok=True)
+            try:
+                snapshot_download(p["hf"]["repo"], repo_type="dataset", revision=p["snapshot"], token=p["hf"]["token"],
+                                  allow_patterns=[cartella + "/**"], ignore_patterns=RIPRISTINO_SALTA,
+                                  local_dir=str(dest), max_workers=4)
+            except Exception as errore:
+                if "429" in str(errore):
+                    time.sleep(300)  # finestra di Hugging Face: si riprende dopo, senza perdere i file già scaricati
+                raise
+            sorgente = dest / cartella
             if sorgente.is_dir():
                 shutil.copytree(sorgente, ROOT, dirs_exist_ok=True)
+            shutil.rmtree(dest, ignore_errors=True)
+        else:
+            with tempfile.TemporaryDirectory(dir=str(ROOT.parent) if ROOT.parent.exists() else None) as tmp:
+                snapshot_download(p["hf"]["repo"], repo_type="dataset", revision=p["snapshot"], token=p["hf"]["token"],
+                                  allow_patterns=[cartella + "/**"], local_dir=tmp)
+                sorgente = Path(tmp) / cartella
+                if sorgente.is_dir():
+                    shutil.copytree(sorgente, ROOT, dirs_exist_ok=True)
     tmp = STATO.with_suffix(".tmp")
     tmp.write_text(json.dumps({"id": p["id"], "snapshot": p["snapshot"]}))
     tmp.replace(STATO)
