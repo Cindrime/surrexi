@@ -24,6 +24,7 @@ import 'admin.dart';
 import 'bolla.dart';
 import 'collegamento.dart';
 import 'foto_ritaglio.dart';
+import 'grafico.dart';
 import 'menu_chat.dart';
 import 'memoria_personale.dart';
 import 'piano.dart';
@@ -434,7 +435,7 @@ class _ChatPageState extends State<ChatPage> {
     } else {
       _timerPezzo ??= Timer(const Duration(milliseconds: 100), _mostraPezzo);
     }
-    if (parla) _lettore?.aggiungi(finora);
+    if (parla) _lettore?.aggiungi(Grafici.senza(finora));
   }
 
   // Foto scelte col tasto +, in attesa di partire con il prossimo messaggio
@@ -490,7 +491,9 @@ class _ChatPageState extends State<ChatPage> {
       return;
     }
     final domanda = q;
-    final domandaModello = AllegatiSurrexi2.domandaConFile(domanda, file);
+    // Grafici (6/12/2026): con Mira, se si chiede un grafico, si chiede anche il blocco di dati da disegnare.
+    final grafico = _modo == 'surrexi2' && Grafici.richiesto(domanda);
+    final domandaModello = AllegatiSurrexi2.domandaConFile(grafico ? '$domanda${Grafici.istruzione}' : domanda, file);
     final domandaVisibile = file.isEmpty ? domanda : '${file.map((f) => '📎 ${f.nome}').join('\n')}\n$domanda';
     final sessione = _sessione;
     // Tempi visti dall'iPhone: dal tocco su Invia alla prima parola e alla fine.
@@ -742,7 +745,7 @@ class _ChatPageState extends State<ChatPage> {
     }
     String? errore;
     if (parla && r.fonte == Fonte.modello) {
-      errore = await _lettore?.concludi(r.testo);
+      errore = await _lettore?.concludi(Grafici.senza(r.testo));
     } else if (parla) {
       await _lettore?.ferma();
     }
@@ -925,10 +928,10 @@ class _ChatPageState extends State<ChatPage> {
     setState(() => _inLettura = x);
     // Senza la voce del pod (spento o solo Mira): la voce del telefono, con la velocità scelta.
     final telefono = !a.modello.voceDisponibile;
-    final errore = await l.leggi(x.testo, frasiIntere: _modo == 'surrexi2', telefono: telefono);
+    final errore = await l.leggi(Grafici.senza(x.testo), frasiIntere: _modo == 'surrexi2', telefono: telefono);
     if (errore != null && !telefono) {
       a.modello.voceDisponibile = false;
-      if (identical(_inLettura, x)) await l.leggi(x.testo, frasiIntere: _modo == 'surrexi2', telefono: true);
+      if (identical(_inLettura, x)) await l.leggi(Grafici.senza(x.testo), frasiIntere: _modo == 'surrexi2', telefono: true);
     }
     if (identical(_inLettura, x) && mounted) setState(() => _inLettura = null);
   }

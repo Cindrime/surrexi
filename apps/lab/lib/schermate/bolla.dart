@@ -3,6 +3,7 @@ import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../tema.dart';
+import 'grafico.dart';
 
 /// Un messaggio della chat.
 class Msg {
@@ -80,16 +81,20 @@ String tempiRisposta(int ms, int? msPrima) {
 class _Pezzo {
   final String testo;
   final bool codice;
-  const _Pezzo(this.testo, this.codice);
+  /// Linguaggio scritto dopo ``` («grafico» = dati da disegnare, vedi grafico.dart).
+  final String lingua;
+  /// Il blocco è chiuso dalle ``` finali (durante lo streaming può non esserlo ancora).
+  final bool chiuso;
+  const _Pezzo(this.testo, this.codice, [this.lingua = '', this.chiuso = true]);
 }
 
 List<_Pezzo> _pezzi(String t) {
   final out = <_Pezzo>[];
-  final re = RegExp(r'```[a-zA-Z0-9_+-]*\n?([\s\S]*?)(```|$)');
+  final re = RegExp(r'```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)(```|$)');
   var da = 0;
   for (final m in re.allMatches(t)) {
     if (m.start > da) out.add(_Pezzo(t.substring(da, m.start).trim(), false));
-    out.add(_Pezzo((m.group(1) ?? '').trimRight(), true));
+    out.add(_Pezzo((m.group(2) ?? '').trimRight(), true, (m.group(1) ?? '').toLowerCase(), m.group(3) == '```'));
     da = m.end;
   }
   if (da < t.length) out.add(_Pezzo(t.substring(da).trim(), false));
@@ -172,6 +177,13 @@ class Bolla extends StatelessWidget {
       for (final p in _pezzi(x.testo))
         if (!p.codice)
           Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text.rich(testoFormattato(p.testo, stile)))
+        else if (p.lingua == 'grafico' && DatiGrafico.leggi(p.testo) != null)
+          GraficoRisposta(DatiGrafico.leggi(p.testo)!, scala: scala)
+        else if (p.lingua == 'grafico' && (x.inDiretta || !p.chiuso))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text('📊 Sto disegnando il grafico…', style: stile.copyWith(color: t.testo3, fontStyle: FontStyle.italic)),
+          )
         else
           _BloccoCodice(p.testo, scala: scala),
     ]);
