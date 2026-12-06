@@ -4,7 +4,8 @@
 set -uo pipefail
 exec >>/workspace/video/log/prova-video.log 2>&1
 echo "=== prova $(date -u)"
-curl -fsSL "https://raw.githubusercontent.com/Cindrime/surrexi/1df688a2c4561fabd6d7446cf2028657a31d034a/server/pubblico/pod/mira_video.py" -o /tmp/mv.py &&
+rm -rf /workspace/video/modelli/ltxv-13b-distilled/vae/{scheduler,text_encoder,tokenizer,transformer,model_index.json}
+curl -fsSL "https://raw.githubusercontent.com/Cindrime/surrexi/67cfd2a68a0f3984b040d5de984bdd3800a191aa/server/pubblico/pod/mira_video.py" -o /tmp/mv.py &&
   python3 -m py_compile /tmp/mv.py && cp -f /tmp/mv.py /workspace/video/app/mira_video.py
 p=$(ss -ltnp | sed -n 's/.*:8021 .*pid=\([0-9]*\).*/\1/p' | head -1); [[ -n $p ]] && kill "$p" && sleep 8
 (cd /workspace/video/app && HF_HUB_OFFLINE=1 nohup setsid nice -n 19 ../venv/bin/python3 -m uvicorn mira_video:app --host 127.0.0.1 --port 8021 \
