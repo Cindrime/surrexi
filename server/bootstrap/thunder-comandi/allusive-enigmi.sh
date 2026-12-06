@@ -13,9 +13,10 @@ echo "=== avvio $(date -u) gruppo $DA-$A"
 cd /workspace/allusive/lavoro || exit 0
 if pgrep -f 'enigmi_v2.py parole_nuove' >/dev/null; then echo "già in corso, esco"; exit 0; fi
 R=https://raw.githubusercontent.com/Cindrime/Affinity/$COMMIT
-for f in strumenti/mira/enigmi_v2.py strumenti/mira/enigmi_v2_resoconto.py strumenti/mira/lotti/v2_pilota.json strumenti/enigmi_nuovi/parole_nuove.json; do
+for f in strumenti/mira/enigmi_v2.py strumenti/mira/enigmi_v2_resoconto.py strumenti/mira/lotti/v2_pilota.json; do
   b=$(basename "$f"); curl -sfL -o "$b.nuovo" "$R/$f" && mv "$b.nuovo" "$b" || echo "download fallito: $f"
 done
+curl -sfL -o parole_nuove.json.nuovo "https://raw.githubusercontent.com/Cindrime/Affinity/main/strumenti/enigmi_nuovi/parole_nuove.json" && mv parole_nuove.json.nuovo parole_nuove.json || echo "download fallito: parole_nuove.json"
 md5sum enigmi_v2.py v2_pilota.json parole_nuove.json
 pid=$(pgrep -f 'uvicorn aehtra_server' | head -1)
 export AFFINITY_TOKEN=$(tr '\0' '\n' < /proc/$pid/environ | sed -n 's/^AFFINITY_TOKEN=//p')
