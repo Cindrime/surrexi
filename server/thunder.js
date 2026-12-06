@@ -1,6 +1,14 @@
 const api = 'https://api.thundercompute.com:8443';
-export const uuidThunder = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const pathIstanza = id => '/v1/instances/'+encodeURIComponent(id);
+// L'«uuid» di Thunder è un codice corto (es. «ijvg2vqh», verificato il 6/12/2026), non un UUID standard.
+// Va nell'indirizzo pubblico (https://<uuid>-<porta>.thundercompute.net); porte e cancellazione invece
+// vogliono l'indice della macchina (la chiave di /v1/instances/list), che si ricava dall'uuid.
+export const uuidThunder = /^[a-z0-9](?:[a-z0-9-]{4,38}[a-z0-9])$/i;
+const pathIstanza = indice => '/v1/instances/'+encodeURIComponent(indice);
+async function indiceThunder(env,uuid,lista) {
+  lista=lista || await richiesta(env,'/v1/instances/list');
+  for (const [indice,vm] of Object.entries(lista)) if (vm?.uuid===uuid) return indice;
+  return null;
+}
 export const configurato = env => Boolean(env.THUNDER_API_TOKEN && env.THUNDER_SNAPSHOT);
 async function richiesta(env, path, method='GET', data) {
   const headers = {'content-type':'application/json'};
@@ -59,9 +67,10 @@ export async function ritrovaThunder(env,ordine) {
 }
 export async function configuraThunder(env,p) {
   const lista=await richiesta(env,'/v1/instances/list');
-  const vm=lista[String(p.numero)];
-  if (vm?.uuid !== p.id) return false;
-  const port = pathIstanza(p.id)+'/ports';
+  const indice=await indiceThunder(env,p.id,lista);
+  if (indice===null) return false;
+  const vm=lista[indice];
+  const port = pathIstanza(indice)+'/ports';
   if (!vm.httpPorts?.includes(8000)) await richiesta(env,port,'PATCH',{add_ports:[8111,8000]});
   const base='https://'+p.id+'-8111.thundercompute.net';
   const payload=JSON.stringify({AFFINITY_TOKEN:await env.VERIFICA.tokenPod(),SURREXI2_TOKEN:p.token,SURREXI_THUNDER_PATH:p.accesso});
@@ -72,9 +81,12 @@ export async function configuraThunder(env,p) {
   return r.status===204;
 }
 export async function chiudiAvvioThunder(env,id) {
-  await richiesta(env,pathIstanza(id)+'/ports','PATCH',{remove_ports:[8111]});
+  const indice=await indiceThunder(env,id);
+  if (indice!==null) await richiesta(env,pathIstanza(indice)+'/ports','PATCH',{remove_ports:[8111]});
 }
 export async function eliminaThunder(env,id) {
   if (!uuidThunder.test(id)) throw Error('Identificativo non valido.');
-  return richiesta(env,pathIstanza(id)+'/delete','POST',{});
+  const indice=await indiceThunder(env,id);
+  if (indice===null) return {}; // già cancellata
+  return richiesta(env,pathIstanza(indice)+'/delete','POST',{});
 }

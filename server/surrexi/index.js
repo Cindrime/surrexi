@@ -352,7 +352,7 @@ export default {
       try{
         const pod = await env.CHAT_POD.attuale();
         if (!pod) return errore('Le chatbot sono in preparazione.',503);
-        const thunder = pod.provider === 'thunder' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pod.id);
+        const thunder = pod.provider === 'thunder' && /^[a-z0-9](?:[a-z0-9-]{4,38}[a-z0-9])$/i.test(pod.id);
         if (!thunder && !/^[a-z0-9]{1,40}$/.test(pod.id)) return errore('Istanza non valida.',503);
         const host = thunder ? pod.id+'-8000.thundercompute.net' : pod.id+'-'+(pod.legacy?8888:8000)+'.proxy.runpod.net';
         const token = pod.legacy ? env.SURREXI2_TOKEN : pod.token;
@@ -409,7 +409,7 @@ export default {
           return rispostaRicerca('Per cercare sul web, invia una domanda breve, senza estratti di documenti.',domanda.stream===true);
         const pod = await env.CHAT_POD.attuale();
         if (!pod) return errore('Le chatbot sono in preparazione.',503);
-        const thunder = pod.provider === 'thunder' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pod.id);
+        const thunder = pod.provider === 'thunder' && /^[a-z0-9](?:[a-z0-9-]{4,38}[a-z0-9])$/i.test(pod.id);
         if (!thunder && !/^[a-z0-9]{1,40}$/.test(pod.id)) return errore('Istanza non valida.',503);
         const host = thunder ? pod.id+'-8000.thundercompute.net' : pod.id+'-'+(pod.legacy?8888:8000)+'.proxy.runpod.net';
         const token = pod.legacy ? env.SURREXI2_TOKEN : pod.token;
@@ -512,7 +512,7 @@ export default {
       try{
         const pod = await env.CHAT_POD.attuale();
         if (!pod) return errore('Le chatbot sono in preparazione.',503);
-        const thunder = pod.provider === 'thunder' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pod.id);
+        const thunder = pod.provider === 'thunder' && /^[a-z0-9](?:[a-z0-9-]{4,38}[a-z0-9])$/i.test(pod.id);
         if (!thunder && !/^[a-z0-9]{1,40}$/.test(pod.id)) return errore('Istanza non valida.',503);
         const host = thunder ? pod.id+'-8000.thundercompute.net' : pod.id+'-'+(pod.legacy?8888:8000)+'.proxy.runpod.net';
         const token = pod.legacy ? env.SURREXI2_TOKEN : pod.token;

@@ -97,5 +97,9 @@ jobs:
         if: always() && steps.crea.outputs.uuid != ''
         env: { UUID: "${{ steps.crea.outputs.uuid }}" }
         run: |
+          set -euo pipefail
+          # La cancellazione vuole l'indice della macchina (chiave di /v1/instances/list), non l'uuid.
+          indice=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list" | jq -r --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | .key')
+          [ -n "$indice" ] || { echo "Macchina $UUID già cancellata."; exit 0; }
           curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{}' \
-            "$API/v1/instances/$UUID/delete" && echo "Macchina $UUID cancellata."
+            "$API/v1/instances/$indice/delete" && echo "Macchina $UUID cancellata."
