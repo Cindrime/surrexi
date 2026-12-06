@@ -139,5 +139,26 @@ class ArchivioHF(unittest.TestCase):
         self.assertIn(conferma[0]["snapshot"], self.hub.commit)
 
 
+class Intestazioni(unittest.TestCase):
+    def test_piano_non_usa_lo_user_agent_bloccato_da_cloudflare(self):
+        volume = Path(tempfile.mkdtemp())
+        try:
+            a = carica_agente(volume)
+            inviate = []
+            class Risposta:
+                def __enter__(self): return self
+                def __exit__(self, *e): return False
+                def read(self, *a): return b'{"ok": true}'
+            def urlopen(req, timeout):
+                inviate.append(req)
+                return Risposta()
+            with mock.patch.object(a.urllib.request, "urlopen", urlopen):
+                self.assertEqual(a.piano("leggi"), {"ok": True})
+            ua = inviate[0].get_header("User-agent")
+            self.assertTrue(ua and "Python-urllib" not in ua)
+        finally:
+            shutil.rmtree(volume)
+
+
 if __name__ == "__main__":
     unittest.main()

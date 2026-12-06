@@ -26,7 +26,9 @@ ESCLUSI = [STATO.name, "cache-huggingface/*", "*.part", "*.tmp", "*.lock", "*__p
 
 def piano(azione, **dati):
     richiesta = urllib.request.Request(BASE + "piano", data=json.dumps(dict(azione=azione, **dati)).encode(),
-        headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
+        # Cloudflare rifiuta lo user-agent predefinito di urllib (errore 1010): come gli altri script del pod.
+        headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json",
+                 "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AehtraPod/1.0"})
     with urllib.request.urlopen(richiesta, timeout=30) as r:
         return json.load(r)
 
