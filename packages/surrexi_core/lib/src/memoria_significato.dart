@@ -8,6 +8,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'archivio.dart';
 import 'conversazioni.dart';
+import 'quaderno.dart';
 
 /// Un ricordo ritrovato per significato: da un'altra chat o dalla memoria personale.
 class Ricordo {
@@ -28,7 +29,7 @@ class MemoriaSignificato {
   static const _kAttiva = 'mira-significato';
   /// Somiglianza minima (coseno) perché un ricordo entri nella risposta: misurata
   /// sul pod con bge-m3 su frasi italiane (sotto 0,5 sono quasi sempre argomenti diversi).
-  static const sogliaChat = 0.55, sogliaVoci = 0.5;
+  static const sogliaChat = 0.55, sogliaVoci = 0.5, sogliaNote = 0.45;
   static const maxRighe = 20000;
   static const maxRicordiChat = 3, maxVoci = 6;
   static const _lotto = 16;
@@ -196,10 +197,28 @@ class MemoriaSignificato {
 
   /// Allinea i vettori alle voci della memoria personale: nuove e corrette entrano,
   /// quelle cancellate escono subito.
-  Future<void> sincronizzaVoci(List<String> voci) => _inOrdine(() async {
-        final volute = {for (final v in voci) if (v.trim().isNotEmpty) 'voce:${v.trim()}': v.trim()};
+  Future<void> sincronizzaVoci(List<String> voci) =>
+      _sincronizza('voce:', {for (final v in voci) if (v.trim().isNotEmpty) 'voce:${v.trim()}': (v.trim(), v.trim())});
+
+  /// Allinea i vettori alle note del quaderno di Mira (si salva solo l'argomento).
+  Future<void> sincronizzaNote(List<NotaQuaderno> note) => _sincronizza('nota:', {
+        for (final n in note)
+          'nota:${n.argomento}:${_fnv(n.perSignificato)}': (n.perSignificato, n.argomento)
+      });
+
+  static int _fnv(String t) {
+    var h = 0x811c9dc5;
+    for (final u in utf8.encode(t)) {
+      h = ((h ^ u) * 0x01000193) & 0xffffffff;
+    }
+    return h;
+  }
+
+  Future<void> _sincronizza(String prefisso, Map<String, (String, String)> volute) => _inOrdine(() async {
         final presenti = {
-          for (final r in _db.select("SELECT chiave FROM pezzi WHERE chiave LIKE 'voce:%'")) r['chiave'] as String
+          for (final r in _db.select('SELECT chiave FROM pezzi WHERE chat IS NULL AND substr(chiave,1,?)=?',
+              [prefisso.length, prefisso]))
+            r['chiave'] as String
         };
         for (final k in presenti.difference(volute.keys.toSet())) {
           _db.execute('DELETE FROM pezzi WHERE chiave=?', [k]);
@@ -208,12 +227,12 @@ class MemoriaSignificato {
         final mancanti = volute.keys.where((k) => !presenti.contains(k)).toList();
         for (var p = 0; p < mancanti.length; p += _lotto) {
           final parte = mancanti.sublist(p, min(p + _lotto, mancanti.length));
-          final v = await vettori([for (final k in parte) volute[k]!]);
+          final v = await vettori([for (final k in parte) volute[k]!.$1]);
           if (v.length != parte.length) return;
           final ora = DateTime.now().millisecondsSinceEpoch;
           for (var i = 0; i < parte.length; i++) {
             _db.execute('INSERT OR REPLACE INTO pezzi(chiave,chat,testo,vettore,quando) VALUES (?,NULL,?,?,?)',
-                [parte[i], volute[parte[i]]!, _blob(v[i]), ora]);
+                [parte[i], volute[parte[i]]!.$2, _blob(v[i]), ora]);
           }
           _cache = null;
         }
@@ -221,17 +240,18 @@ class MemoriaSignificato {
 
   /// I ricordi più vicini per significato alla [domanda]: dalle altre chat di Mira
   /// (mai da quella aperta, che è già nel contesto) e dalle voci personali.
-  Future<({List<Ricordo> chat, List<Ricordo> voci})> cerca(String domanda,
-      {String? chatAperta, bool conVoci = true}) async {
-    const vuoto = (chat: <Ricordo>[], voci: <Ricordo>[]);
+  Future<({List<Ricordo> chat, List<Ricordo> voci, List<Ricordo> note})> cerca(String domanda,
+      {String? chatAperta, bool conVoci = true, bool conNote = true}) async {
+    const vuoto = (chat: <Ricordo>[], voci: <Ricordo>[], note: <Ricordo>[]);
     if (!attiva || domanda.trim().length < 3) return vuoto;
     if (_righe.isEmpty) return vuoto;
     final q = (await vettori([domanda.trim()])).single;
-    final chat = <Ricordo>[], voci = <Ricordo>[];
+    final chat = <Ricordo>[], voci = <Ricordo>[], note = <Ricordo>[];
     for (final (_, chiave, idChat, testo, v) in _righe) {
       final s = somiglianza(q, v);
       if (idChat == null) {
         if (conVoci && chiave.startsWith('voce:') && s >= sogliaVoci) voci.add(Ricordo(testo, s));
+        if (conNote && chiave.startsWith('nota:') && s >= sogliaNote) note.add(Ricordo(testo, s));
       } else if (idChat != chatAperta && s >= sogliaChat) {
         chat.add(Ricordo(testo, s, chat: idChat));
       }
@@ -246,7 +266,8 @@ class MemoriaSignificato {
       scelti.add(r);
       if (scelti.length == maxRicordiChat) break;
     }
-    return (chat: scelti, voci: voci.take(maxVoci).toList());
+    note.sort((a, b) => b.somiglianza.compareTo(a.somiglianza));
+    return (chat: scelti, voci: voci.take(maxVoci).toList(), note: note.take(Quaderno.maxNoteAperte).toList());
   }
 
   /// Decodifica la risposta di /api/surrexi/significato-qwen4.

@@ -12,6 +12,8 @@ class NotaContesto {
   static const _maxVociLocali = 128;
   static const _maxByteLocali = 16 * 1024;
   static const _ricevuto = 'Contesto ricevuto.';
+  static const _etichettaQuaderno =
+      'Il quaderno di Mira contiene note che hai scritto tu nelle chat precedenti: l’indice di tutti gli argomenti e il testo di quelli aperti. ';
   static const _etichettaRicordi =
       'I ricordi dalle chat passate sono scambi di altre conversazioni, con data e titolo: usali solo se servono alla domanda. ';
   static const _etichetta =
@@ -312,6 +314,7 @@ class NotaContesto {
   static List<Turno> prepara(Conversazione c, List<Turno> turni,
       {List<String> personali = const [],
       List<String> ricordi = const [],
+      Map<String, Object>? quaderno,
       ArchivioFatti? archivio,
       bool usaNota = true,
       String? formato,
@@ -349,6 +352,7 @@ class NotaContesto {
     var cursore = min(nota.finoA, fine);
     final selezionate = List.of(personali);
     final passati = List.of(ricordi);
+    var appunti = quaderno == null ? null : Map.of(quaderno);
     var peso = recenti.fold<int>(
         0,
         (n, i) =>
@@ -431,22 +435,28 @@ class NotaContesto {
         byteVisibili -= utf8.encode(jsonEncode(rimossa)).length;
         if (visibili.isNotEmpty) byteVisibili--;
       }
-      String dati() => visibili.isEmpty && selezionate.isEmpty && passati.isEmpty
+      String dati() => visibili.isEmpty && selezionate.isEmpty && passati.isEmpty && appunti == null
           ? ''
           : _etichetta +
               (passati.isEmpty ? '' : _etichettaRicordi) +
+              (appunti == null ? '' : _etichettaQuaderno) +
               jsonEncode({
                 'citazioni_utente': visibili.values.toList(),
                 if (selezionate.isNotEmpty) 'voci_personali': selezionate,
-                if (passati.isNotEmpty) 'ricordi_chat_passate': passati
+                if (passati.isNotEmpty) 'ricordi_chat_passate': passati,
+                if (appunti != null) 'quaderno_di_mira': appunti
               });
       var testo = dati();
       int costo() =>
           testo.isEmpty ? 0 : utf8.encode(testo).length + _ricevuto.length;
       if (primo < recenti.length && peso + costo() > spazio) {
-        // I ricordi di altre chat cedono il posto agli scambi recenti di questa.
+        // Ricordi di altre chat e note aperte del quaderno cedono il posto agli scambi recenti.
         if (passati.isNotEmpty) {
           passati.removeLast();
+          continue;
+        }
+        if (appunti != null) {
+          if (appunti.remove('note_aperte') == null) appunti = null;
           continue;
         }
         final i = recenti[primo++];
@@ -457,6 +467,8 @@ class NotaContesto {
       while (testo.isNotEmpty && costo() > spazio) {
         if (passati.isNotEmpty) {
           passati.removeLast();
+        } else if (appunti != null) {
+          if (appunti.remove('note_aperte') == null) appunti = null;
         } else if (selezionate.isNotEmpty) {
           selezionate.removeLast();
         } else {

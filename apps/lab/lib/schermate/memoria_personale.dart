@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:surrexi_core/surrexi_core.dart';
 
+import 'quaderno_mira.dart';
+
 class PaginaMemoriaPersonale extends StatefulWidget {
   final MemoriaPersonale memoria;
   final MemoriaSignificato? significato;
-  const PaginaMemoriaPersonale(this.memoria, {this.significato, super.key});
+  final Quaderno? quaderno;
+  const PaginaMemoriaPersonale(this.memoria, {this.significato, this.quaderno, super.key});
   @override
   State<PaginaMemoriaPersonale> createState() => _PaginaMemoriaPersonaleState();
 }
@@ -61,6 +64,16 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
                 await memoria.attivaMemoria(v);
                 if (mounted) setState(() {});
               }),
+          if (widget.quaderno case final q?)
+            ListTile(
+                leading: const Icon(Icons.menu_book_outlined),
+                title: const Text('Quaderno di Mira'),
+                subtitle: Text(q.attivo ? '${q.note.length} note' : 'Spento'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaQuaderno(q)));
+                  if (mounted) setState(() {});
+                }),
           if (widget.significato case final sig?)
             SwitchListTile(
                 title: const Text('Ritrova le chat passate'),

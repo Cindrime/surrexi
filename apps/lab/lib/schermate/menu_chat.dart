@@ -305,7 +305,7 @@ Future<void> apriMenuChat(
     case 'tutorial':
       await mostraTutorial(context, imp);
     case 'personale':
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(surrexi.personale, significato: surrexi.modello.significato)));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(surrexi.personale, significato: surrexi.modello.significato, quaderno: surrexi.quaderno)));
     case 'risposte':
     case 'aspetto':
     case 'dati':

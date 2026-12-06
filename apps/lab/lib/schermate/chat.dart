@@ -176,6 +176,10 @@ class _ChatPageState extends State<ChatPage> {
     surrexiGlobale = a;
     if (!mounted) return;
     final imp = Impostazioni(a.archivio);
+    // Quaderno di Mira: un avviso quando annota qualcosa da sola.
+    a.onQuaderno = (titoli) {
+      if (mounted) _avviso('Quaderno di Mira · ${titoli.join(" · ")}');
+    };
     setState(() {
       _surrexi = a;
       a.personalita = normalizzaPersonalitaChat(a.archivio.leggi('chat-personalita'));
@@ -453,7 +457,7 @@ class _ChatPageState extends State<ChatPage> {
       _ultimaVoce = null;
       _avviso('Voce personale cancellata.');
     } else {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(memoria)));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(memoria, significato: _surrexi?.modello.significato, quaderno: _surrexi?.quaderno)));
     }
     return true;
   }
