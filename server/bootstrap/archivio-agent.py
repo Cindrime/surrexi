@@ -87,19 +87,19 @@ def avvia(p):
 
 def giro(processo):
     p = piano("leggi")
-    if p["attendi"]:
+    if p.get("attendi"):
         return processo
     locale = json.loads(STATO.read_text()) if STATO.exists() else {}
-    if locale.get("id") != p["id"] or locale.get("snapshot") != p["snapshot"]:
+    if locale.get("id") != p["id"] or locale.get("snapshot") != p.get("snapshot"):
         ripristina(p)
-    if not p["pronto"]:
-        piano("ripristinato", snapshot=p["snapshot"])
-    if p["fermo"]:
+    if not p.get("pronto"):
+        piano("ripristinato", snapshot=p.get("snapshot"))
+    if p.get("fermo"):
         ferma(processo)
         processo = None
     elif processo is None or processo.poll() is not None:
         processo = avvia(p)
-    if p["lavoro"]:
+    if p.get("lavoro"):
         snapshot = salva(p)
         piano("conferma", job=p["lavoro"]["id"], snapshot=snapshot)
     return processo
@@ -111,7 +111,7 @@ def esegui():
         try:
             processo = giro(processo)
         except Exception as errore:
-            print("Archivio in attesa:", type(errore).__name__, flush=True)
+            print("Archivio in attesa:", type(errore).__name__, errore, flush=True)
             try:
                 piano("errore")
             except Exception:

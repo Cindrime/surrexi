@@ -97,7 +97,8 @@ export async function pianoDisco(st,env,key,msg) {
     const d=await tx.get('fileElimina');
     const fonte=v.copia ? await tx.get('fileCopia:'+v.copia) : null;
     return J({id:v.id,attendi:Boolean(v.attendi),snapshot:v.copia,copiaCartella:fonte?.cartella || null,
-      pronto:v.pronto,lavoro:v.lavoro,fermo:d?.ref===ref,modelli:modelliValidi(v.modelli),
+      // «lavoro» c'è sempre (null se non c'è nulla da salvare): il supervisore lo legge a ogni giro.
+      pronto:Boolean(v.pronto),lavoro:v.lavoro || null,fermo:d?.ref===ref,modelli:modelliValidi(v.modelli),
       hf:{repo:String(env.HF_ARCHIVIO_REPO || ''),token:tokenMacchine(env),cartella:cartellaMacchina(v)}});
   });
 }

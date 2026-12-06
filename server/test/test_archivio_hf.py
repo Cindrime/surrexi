@@ -139,6 +139,29 @@ class ArchivioHF(unittest.TestCase):
         self.assertIn(conferma[0]["snapshot"], self.hub.commit)
 
 
+class PianoSenzaLavoro(unittest.TestCase):
+    def test_giro_non_riavvia_il_server_se_manca_il_campo_lavoro(self):
+        volume = Path(tempfile.mkdtemp())
+        try:
+            (volume / ".surrexi-volume.json").write_text(json.dumps({"id": "m", "snapshot": None}))
+            a = carica_agente(volume)
+            avvii = []
+            class Processo:
+                def poll(self):
+                    return None
+            def popen(cmd, start_new_session, env):
+                avvii.append(1)
+                return Processo()
+            p = {"id": "m", "attendi": False, "snapshot": None, "pronto": True, "fermo": False, "modelli": "mira", "hf": {}}
+            with mock.patch.object(a, "piano", lambda azione, **d: p), mock.patch.object(a.subprocess, "Popen", popen):
+                processo = a.giro(None)
+                processo = a.giro(processo)
+                a.giro(processo)
+            self.assertEqual(len(avvii), 1)
+        finally:
+            shutil.rmtree(volume)
+
+
 class Intestazioni(unittest.TestCase):
     def test_piano_non_usa_lo_user_agent_bloccato_da_cloudflare(self):
         volume = Path(tempfile.mkdtemp())
