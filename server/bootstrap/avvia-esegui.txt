@@ -1,1 +1,1 @@
-5qbvdn14 allusive-fasttext-vec.sh 2896322648
+5qbvdn14 allusive-detective.sh 2711630013
