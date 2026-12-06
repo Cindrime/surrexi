@@ -965,6 +965,14 @@ class _ChatPageState extends State<ChatPage> {
     final c = _conv ??= Conversazione(Conversazioni.nuovoId(), '', ora, ora, [], personalita: _modo);
     if (c.titolo.isEmpty) c.titolo = primo.length > 60 ? '${primo.substring(0, 60)}…' : primo;
     c.aggiornata = ora;
+    // Fissata, cartella e archivio si cambiano dallo storico su un'altra copia: si tengono quelli salvati.
+    final salvata = a.conversazioni.leggi(c.id);
+    if (salvata != null) {
+      c
+        ..fissata = salvata.fissata
+        ..cartella = salvata.cartella
+        ..archiviata = salvata.archiviata;
+    }
     c.messaggi
       ..clear()
       ..addAll(salvabili.map((m) => m.salvato()));

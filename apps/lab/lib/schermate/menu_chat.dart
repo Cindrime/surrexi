@@ -62,6 +62,8 @@ class StoricoChat extends StatefulWidget {
 class _StoricoChatState extends State<StoricoChat> {
   final _cerca = TextEditingController();
   bool _archiviate = false;
+  /// Cartella mostrata (null = tutte le recenti).
+  String? _cartella;
 
   @override
   void dispose() {
@@ -74,7 +76,44 @@ class _StoricoChatState extends State<StoricoChat> {
   List<Conversazione> get _lista {
     final q = _cerca.text.trim();
     if (q.isNotEmpty) return _c.cerca(q);
-    return _c.elenco(archiviate: _archiviate);
+    return _c.elenco(archiviate: _archiviate, cartella: _archiviate ? null : _cartella);
+  }
+
+  /// Sceglie la cartella della conversazione: una di quelle usate, una nuova o nessuna.
+  Future<String?> _chiediCartella(Conversazione c) async {
+    final ctl = TextEditingController();
+    final esistenti = _c.cartelle;
+    final scelta = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Sposta in una cartella'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (esistenti.isNotEmpty)
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final n in esistenti)
+                  ChoiceChip(label: Text(n), selected: c.cartella == n, onSelected: (_) => Navigator.pop(d, n)),
+              ]),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctl,
+              autofocus: esistenti.isEmpty,
+              maxLength: 30,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(hintText: 'Nuova cartella (es. Lavoro, Viaggi)'),
+              onSubmitted: (v) => Navigator.pop(d, v),
+            ),
+          ]),
+        ),
+        actions: [
+          if (c.cartella.isNotEmpty) TextButton(onPressed: () => Navigator.pop(d, ''), child: const Text('Togli dalla cartella')),
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Annulla')),
+          FilledButton(onPressed: () => Navigator.pop(d, ctl.text), child: const Text('Sposta')),
+        ],
+      ),
+    );
+    ctl.dispose();
+    return scelta;
   }
 
   Future<void> _azioni(Conversazione c) async {
@@ -87,6 +126,16 @@ class _StoricoChatState extends State<StoricoChat> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
             child: Text(c.titolo, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: t.testo, fontWeight: FontWeight.w600)),
+          ),
+          ListTile(
+            leading: Icon(c.fissata ? Icons.push_pin : Icons.push_pin_outlined),
+            title: Text(c.fissata ? 'Togli dalla cima' : 'Fissa in cima'),
+            onTap: () => Navigator.pop(s, 'fissa'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(c.cartella.isEmpty ? 'Sposta in una cartella' : 'Cartella: ${c.cartella}'),
+            onTap: () => Navigator.pop(s, 'cartella'),
           ),
           ListTile(
             leading: Icon(c.archiviata ? Icons.unarchive_outlined : Icons.archive_outlined),
@@ -108,7 +157,18 @@ class _StoricoChatState extends State<StoricoChat> {
       ),
     );
     if (!mounted || scelta == null) return;
-    if (scelta == 'archivia') {
+    if (scelta == 'fissa') {
+      c.fissata = !c.fissata;
+      await _c.salva(c);
+    } else if (scelta == 'cartella') {
+      final nuova = await _chiediCartella(c);
+      if (!mounted || nuova == null) return;
+      final nome = Conversazioni.nomeCartella(nuova);
+      if (nome.isEmpty && c.cartella.isEmpty) return;
+      c.cartella = nome;
+      await _c.salva(c);
+      if (_cartella != null && !_c.cartelle.contains(_cartella)) _cartella = null;
+    } else if (scelta == 'archivia') {
       c.archiviata = !c.archiviata;
       await _c.salva(c);
     } else if (scelta == 'esporta') {
@@ -164,12 +224,37 @@ class _StoricoChatState extends State<StoricoChat> {
             ),
           ),
           if (_cerca.text.isEmpty)
-            Padding(
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(children: [
-                ChoiceChip(label: const Text('Recenti'), selected: !_archiviate, onSelected: (_) => setState(() => _archiviate = false)),
+                ChoiceChip(
+                    label: const Text('Recenti'),
+                    selected: !_archiviate && _cartella == null,
+                    onSelected: (_) => setState(() {
+                          _archiviate = false;
+                          _cartella = null;
+                        })),
+                // Le cartelle stanno tra Recenti e Archiviate (6/12/2026).
+                for (final n in _c.cartelle) ...[
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                      avatar: const Icon(Icons.folder_outlined, size: 16),
+                      label: Text(n),
+                      selected: !_archiviate && _cartella == n,
+                      onSelected: (_) => setState(() {
+                            _archiviate = false;
+                            _cartella = n;
+                          })),
+                ],
                 const SizedBox(width: 8),
-                ChoiceChip(label: const Text('Archiviate'), selected: _archiviate, onSelected: (_) => setState(() => _archiviate = true)),
+                ChoiceChip(
+                    label: const Text('Archiviate'),
+                    selected: _archiviate,
+                    onSelected: (_) => setState(() {
+                          _archiviate = true;
+                          _cartella = null;
+                        })),
               ]),
             ),
           Expanded(
@@ -189,8 +274,15 @@ class _StoricoChatState extends State<StoricoChat> {
                       return ListTile(
                         selected: aperta,
                         selectedTileColor: t.barra,
-                        title: Text(c.titolo, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: t.testo, fontSize: 14.5)),
-                        subtitle: Text('${_quando(c.aggiornata)} · ${c.messaggi.length} messaggi', style: TextStyle(color: t.testo3, fontSize: 12)),
+                        title: Row(children: [
+                          if (c.fissata) Padding(padding: const EdgeInsets.only(right: 4), child: Icon(Icons.push_pin, size: 14, color: t.testo3)),
+                          Expanded(child: Text(c.titolo, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: t.testo, fontSize: 14.5))),
+                        ]),
+                        subtitle: Text(
+                            '${_quando(c.aggiornata)} · ${c.messaggi.length} messaggi${c.cartella.isNotEmpty && _cartella == null ? ' · ${c.cartella}' : ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: t.testo3, fontSize: 12)),
                         trailing: IconButton(icon: Icon(Icons.more_horiz, color: t.testo3), onPressed: () => _azioni(c)),
                         onLongPress: () => _azioni(c),
                         onTap: () {
