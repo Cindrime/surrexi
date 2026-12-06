@@ -25,7 +25,7 @@ prova() {  # $1 base url, $2 etichetta
 }
 prova http://127.0.0.1:8000 locale
 prova https://5qbvdn14-8000.thundercompute.net pubblico
-ls -la /workspace/video/uscite/ 2>&1 | tail -3
+ls -la /workspace/video/uscite/ 2>&1 | tail -3; du -sh /workspace/video/modelli/ltxv-13b-distilled/* | sort -h | tail -8; df -h /workspace | tail -1
 grep -a -iE 'LTX|video [0-9]|memoria|Error|Traceback' /workspace/video/log/servizio.log | tail -n 15 | cut -c1-300
 nvidia-smi --query-gpu=memory.used --format=csv,noheader; free -g | sed -n 2p
 echo "=== fine $(date -u)"
