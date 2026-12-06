@@ -10,7 +10,8 @@ MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/n
 pgrep -f 'aehtra_voce.py' > /dev/null && { echo "$(date +%H:%M:%S) voce già accesa"; exit 0; }
 # Prima si aspetta che Surrexi sia pronta (porta 8000): così l'installazione
 # della voce non le ruba banda e CPU mentre scarica e carica il modello.
-for i in $(seq 1 360); do curl -fs -m 5 http://127.0.0.1:8000/salute | grep -q '"pronto":true' && break; sleep 10; done
+# Su una macchina solo per Mira Surrexi risulta «disattivata»: si parte subito.
+for i in $(seq 1 360); do curl -fs -m 5 http://127.0.0.1:8000/salute | grep -Eq '"(pronto|disattivata)": ?true' && break; sleep 10; done
 command -v sox >/dev/null 2>&1 || (apt-get update -qq && apt-get install -y -qq sox libsox-fmt-all) >/dev/null 2>&1
 # Prima scelta: faster-qwen3-tts (grafi CUDA, ~5 volte più rapido, 1/12/2026).
 V=/workspace/aehtra/venv-voce-veloce

@@ -31,6 +31,9 @@ String dataOra(String? iso) {
   return '${due(d.day)}/${due(d.month)}/${d.year} ${due(d.hour)}:${due(d.minute)}';
 }
 
+/// Spegnimento automatico delle macchine Thunder senza lavoro (salva i file, poi cancella).
+const minutiSpegnimento = {0: 'Mai', 15: 'Dopo 15 minuti', 30: 'Dopo 30 minuti', 60: 'Dopo un’ora', 120: 'Dopo 2 ore'};
+
 const intervalliBackup = {0: 'Spento', 30: 'Ogni 30 minuti', 60: 'Ogni ora', 180: 'Ogni 3 ore', 360: 'Ogni 6 ore', 720: 'Ogni 12 ore', 1440: 'Ogni giorno'};
 
 class IstanzeThunder extends StatefulWidget {
@@ -200,6 +203,22 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
                     }),
           ),
         ]),
+        Row(children: [
+          const Text('Spegni Thunder senza lavoro: '),
+          DropdownButton<int>(
+            value: minutiSpegnimento.containsKey(s['spegnimentoMin']) ? s['spegnimentoMin'] as int : 30,
+            items: [
+              for (final e in minutiSpegnimento.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: occupato
+                ? null
+                : (v) => esegui(() async {
+                      final (_, r) = await widget.invia('/api/surrexi/istanze-spegnimento', {'minuti': v});
+                      if (r['ok'] != true) avviso('${r['errore']}');
+                    }),
+          ),
+        ]),
       ],
       if (s['cancellazione'] case final Map d)
         Text("Cancellazione di ${d['id']} · ${d['fase']}"),
@@ -240,7 +259,11 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
                     : () => esegui(() => elimina(p)))),
       OutlinedButton.icon(
           icon: const Icon(Icons.add_shopping_cart),
-          label: const Text('Acquista su Thunder Compute'),
+          // Dopo uno spegnimento automatico non c'è nessuna istanza: comprarne una la «riaccende»
+          // con i file dell'ultimo backup.
+          label: Text((s['istanze'] as List? ?? []).isEmpty && (s['copie'] as List? ?? []).isNotEmpty
+              ? 'Riaccendi su Thunder (ripristina i file)'
+              : 'Acquista su Thunder Compute'),
           onPressed: s['configurato'] == true &&
                   s['cancellazione'] == null &&
                   !occupato &&

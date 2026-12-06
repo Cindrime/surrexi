@@ -43,6 +43,12 @@ PENSIERO = {
 }
 # Contesto di llama-server (-c 16384) meno lo spazio per la domanda (al massimo 12 kB di testo).
 TOKEN_TOTALI = 11500
+STORIA_BYTE = 12000
+# Scheda grande di Thunder (inferenza.sh): ogni posto di llama-server ha 32k token, quindi Mira
+# ricorda una chat circa quattro volte più lunga (48 kB di testo, ~14k token) e può scrivere di più.
+if os.environ.get("SURREXI_SCHEDA_GRANDE") == "1":
+    TOKEN_TOTALI = 16000
+    STORIA_BYTE = 48000
 FINE_PENSIERO = "\nHo ragionato abbastanza: ora rispondo.\n"
 
 
@@ -303,7 +309,7 @@ def prepara(data):
     ultimo = puliti[-1]["content"]
     if isinstance(ultimo, str) and not ultimo.strip():
         raise ValueError()
-    budget = 6000 if isinstance(ultimo, list) and len(ultimo) > 2 else 12000
+    budget = 6000 if isinstance(ultimo, list) and len(ultimo) > 2 else STORIA_BYTE
     while testo_bytes > budget and len(puliti) > 1:
         testo_bytes -= len(puliti.pop(0)["content"].encode())
     while puliti and puliti[0]["role"] == "assistant":
@@ -540,6 +546,71 @@ async def _immagine_dal_servizio(r, prompt):
         return errore(503, "Le immagini non sono attive sul pod.")
     return JSONResponse({"immagine": base64.b64encode(jpeg).decode(), "prompt": prompt,
                          "seme": int(seme) if seme else None, "ms": int(ms) if ms else None},
+                        headers={"X-Surrexi-Personalita": "surrexi2", "Cache-Control": "no-store"})
+
+
+# Video (Wan 2.2 TI2V-5B, servizio mira_video.py su 127.0.0.1:8021): esiste solo sulla scheda
+# grande di Thunder. Un video richiede minuti, quindi si lavora sempre a lavori: la prima chiamata
+# mette in coda e restituisce l'id, le successive con {"lavoro": id} chiedono a che punto è.
+VIDEO = os.environ.get("MIRA_VIDEO_URL", "http://127.0.0.1:8021")
+
+
+async def video_surrexi2(req: Request, token: str):
+    """POST {"prompt": "...", "immagine"?: "<base64>", "larghezza"?, "altezza"?, "secondi"?, "seme"?, "riscrivi"?: true}
+    -> 202 {"lavoro": id, "davanti": n, "passo": n, "di": n}
+    POST {"lavoro": id} -> 200 {"video": "<mp4 base64>", "ms": n, "seme": n} oppure di nuovo 202"""
+    negato = _accesso(token)
+    if negato:
+        return negato
+    if os.environ.get("SURREXI_SCHEDA_GRANDE") != "1":
+        return errore(503, "I video ci sono solo sulla macchina Thunder con la scheda grande.")
+    try:
+        raw = await req.body()
+        if len(raw) > 12 * 1024 * 1024:
+            return errore(413, "Immagine troppo grande per il video.")
+        d = json.loads(raw)
+        if isinstance(d.get("lavoro"), str):
+            if not re.fullmatch(r"[0-9a-f]{12}", d["lavoro"]):
+                raise ValueError()
+            r = urllib.request.Request(VIDEO + "/lavori/" + d["lavoro"], method="GET")
+            return await _video_dal_servizio(r)
+        richiesta = str(d.get("prompt") or "").strip()
+        if not 2 <= len(richiesta) <= 1500:
+            raise ValueError()
+        corpo = {"larghezza": int(d.get("larghezza") or 1280), "altezza": int(d.get("altezza") or 704),
+                 "secondi": float(d.get("secondi") or 5)}
+        if d.get("seme") is not None:
+            corpo["seme"] = int(d["seme"])
+        if d.get("immagine"):
+            base64.b64decode(str(d["immagine"]), validate=True)
+            corpo["immagine"] = str(d["immagine"])
+    except (ValueError, TypeError, AttributeError):
+        return errore(400, "Scrivi cosa vuoi nel video.")
+    corpo["prompt"] = await run_in_threadpool(_prompt_inglese, richiesta) if d.get("riscrivi", True) else richiesta
+    r = urllib.request.Request(VIDEO + "/lavori", data=json.dumps(corpo).encode(),
+                               headers={"Content-Type": "application/json"}, method="POST")
+    return await _video_dal_servizio(r)
+
+
+async def _video_dal_servizio(r):
+    try:
+        risposta = await run_in_threadpool(lambda: urllib.request.urlopen(r, timeout=30))
+        with risposta:
+            dati = await run_in_threadpool(risposta.read)
+            if risposta.status == 202:
+                return JSONResponse(json.loads(dati), status_code=202,
+                                    headers={"Cache-Control": "no-store", "Retry-After": "30"})
+            ms, seme = risposta.headers.get("x-mira-ms"), risposta.headers.get("x-mira-seme")
+    except urllib.error.HTTPError as ex:
+        messaggio = ex.read().decode("utf-8", "replace")[:200] if ex.code == 503 else ""
+        ex.close()
+        if ex.code == 404:
+            return errore(404, "Video non trovato: richiedilo di nuovo.")
+        return errore(503, messaggio or "I video non sono disponibili in questo momento.")
+    except (OSError, ValueError):
+        return errore(503, "I video non sono attivi su questa macchina.")
+    return JSONResponse({"video": base64.b64encode(dati).decode(), "ms": int(ms) if ms else None,
+                         "seme": int(seme) if seme else None},
                         headers={"X-Surrexi-Personalita": "surrexi2", "Cache-Control": "no-store"})
 
 

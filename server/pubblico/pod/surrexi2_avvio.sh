@@ -10,7 +10,8 @@ flock -n 9 || exit 0
 
 # Memoria per significato (CPU, cartella /workspace/mira-significato): parte da sola in
 # sottofondo e non aspetta Qwen4. Se manca lo script, Mira funziona come prima.
-if [[ -f "$script_dir/surrexi2_significato.sh" ]]; then
+# Spenta nel profilo «lavori» di Thunder (solo Mira per enigmi e casi): MIRA_SIGNIFICATO=0.
+if [[ ${MIRA_SIGNIFICATO:-1} == 1 && -f "$script_dir/surrexi2_significato.sh" ]]; then
   nohup bash "$script_dir/surrexi2_significato.sh" >/dev/null 2>&1 &
 fi
 
@@ -156,8 +157,17 @@ prepara() {
 }
 until prepara; do echo "Preparazione Qwen4 incompleta. Riprovo tra 60 secondi." >&2; sleep 60; done
 
+# Su RunPod: un posto solo da 16k (come sempre). Sulla scheda grande di Thunder
+# (profilo «grande», deciso da inferenza.sh) più posti, così Mira non aspetta dietro
+# Detective ed enigmi, e un contesto più lungo per ciascuno. llama-server divide -c tra i posti.
+# Nel profilo «lavori» (Thunder con scheda da 48 GB, solo Mira) tre posti da 16k.
+posti=1; contesto=16384
+case ${SURREXI_PROFILO:-normale} in
+  grande) posti=${MIRA_POSTI:-4}; contesto=$(( ${MIRA_CONTESTO_POSTO:-32768} * posti )) ;;
+  lavori) posti=${MIRA_POSTI:-3}; contesto=$(( ${MIRA_CONTESTO_POSTO:-16384} * posti )) ;;
+esac
 args=(-m Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf --mmproj mmproj-Qwen4-35B-A3B-Q8_0.gguf
-      --host 127.0.0.1 --port 8086 --alias Qwen4-35B-A3B -c 16384 -t 6 --parallel 1)
+      --host 127.0.0.1 --port 8086 --alias Qwen4-35B-A3B -c "$contesto" -t 6 --parallel "$posti")
 # Una sola istanza per testo e visione, per lasciare memoria a Surrexi.
 while true; do
   if (( layers > 0 )); then
