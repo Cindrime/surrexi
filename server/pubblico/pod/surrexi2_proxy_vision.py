@@ -167,7 +167,7 @@ def data_ora(contesto, adesso=None):
 def capacita():
     """Cosa sa fare l'app di Mira. Senza questa frase Mira diceva «non posso creare file,
     ti do solo il codice» e negava il file appena creato (screenshot di Andrei, 6/12/2026)."""
-    video = (" e video brevi (ci vogliono alcuni minuti)"
+    video = (" e video brevi (pochi secondi, senza audio)"
              if os.environ.get("SURREXI_SCHEDA_GRANDE") == "1" else "")
     return ("Nell’app puoi creare file veri (Word, PDF, Excel, PowerPoint, CSV, calendario, contatti, codice): "
             "l’app li costruisce col contenuto che prepari e li mette in chat con il tasto «Salva o condividi». "
