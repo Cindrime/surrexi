@@ -69,7 +69,7 @@ f = Image.new("RGB", o.size, (11, 10, 28)); f.paste(o, mask=o.split()[-1])
 buf = io.BytesIO(); f.save(buf, "PNG"); base = base64.b64encode(buf.getvalue()).decode()
 o.thumbnail((320, 320)); b2 = io.BytesIO(); o.save(b2, "PNG", optimize=True)
 print("IMG originale", base64.b64encode(b2.getvalue()).decode(), flush=True)
-for forza in (0.45, 0.6):
+for forza in (0.75, 0.85):
     chiedi({"prompt": "Nyx, the same character with the same face, hair and pose, now: wearing a red Christmas hood trimmed with white fur, snowflakes",
             "riscrivi": False, "larghezza": 1024, "altezza": 1024, "trasparente": True, "base": base, "forza": forza}, f"skin_{forza}")
 PY
