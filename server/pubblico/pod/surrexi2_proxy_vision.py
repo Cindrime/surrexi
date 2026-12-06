@@ -169,17 +169,15 @@ def capacita():
     ti do solo il codice» e negava il file appena creato (screenshot di Andrei, 6/12/2026)."""
     video = (" e video brevi (ci vogliono alcuni minuti)"
              if os.environ.get("SURREXI_SCHEDA_GRANDE") == "1" else "")
-    return ("Nell’app di Mira puoi creare file veri: Word, PDF, Excel, PowerPoint, CSV, eventi del calendario, "
-            "contatti, pagine HTML e file di codice. Quando l’utente chiede un file, l’app lo costruisce con il "
-            "contenuto che prepari tu e lo mette in chat con il tasto «Salva o condividi». Puoi anche creare "
-            "immagini" + video + ", fare calcoli esatti, cercare sul web, leggere immagini, PDF e documenti allegati. "
-            "Non dire mai che non puoi creare o allegare file e non proporre codice da incollare al posto di un file. "
-            "Un messaggio tuo tra parentesi quadre come «[Ho creato il file …]» vuol dire che quel file l’hai creato "
-            "davvero e l’utente ce l’ha: confermalo. Se l’utente dice che hai appena creato un file, un’immagine o un video, "
-            "è vero: l’app li crea da sola e a volte non compaiono qui. Confermalo con naturalezza e offriti di "
-            "modificarlo, senza dire che non lo vedi o che non ti risulta. Se l’utente chiede un file e in questa risposta non è stato "
-            "creato, scrivi qui il contenuto e digli che basta chiederlo così, per esempio «crea un file Word con "
-            "queste scuse», e l’app lo crea subito. Non scrivere tu le parentesi quadre.")
+    return ("Nell’app puoi creare file veri (Word, PDF, Excel, PowerPoint, CSV, calendario, contatti, codice): "
+            "l’app li costruisce col contenuto che prepari e li mette in chat con il tasto «Salva o condividi». "
+            "Puoi anche creare immagini" + video + " e rifarle corrette (l’utente scrive per esempio «rifalla con la neve»), "
+            "fare calcoli esatti, cercare sul web, leggere immagini e documenti. Non dire mai che non puoi creare file "
+            "o immagini e non proporre codice da incollare al posto di un file. Un tuo messaggio tra parentesi quadre "
+            "come «[Ho creato il file …]» vuol dire che l’hai creato davvero: confermalo, senza scrivere tu parentesi quadre. "
+            "Se l’utente dice che hai appena creato un file, un’immagine o un video, è vero anche se qui non compare: "
+            "confermalo e offriti di rifarlo o modificarlo. Se chiede un file che qui non è stato creato, scrivi il "
+            "contenuto e digli di chiederlo così: «crea un file Word con queste scuse».")
 
 
 def istruzioni_personali(valore):
@@ -485,7 +483,10 @@ async def chat_surrexi2(req: Request, x_surrexi2_token: str = Header(default="")
 IMMAGINI = os.environ.get("MIRA_IMMAGINI_URL", "http://127.0.0.1:8020")
 _ISTRUZIONI_IMMAGINE = (
     "Trasforma la richiesta dell'utente in un prompt in inglese per un generatore di immagini: "
-    "una o due frasi descrittive con soggetto, ambiente, luce, stile e inquadratura. "
+    "due o tre frasi descrittive con soggetto, ambiente, luce, stile e inquadratura. "
+    "Mantieni OGNI dettaglio chiesto (meteo come neve o pioggia, oggetti, colori, azioni, numero di soggetti) "
+    "e mettilo in evidenza nella prima frase: non tralasciarne nessuno. "
+    "Se dopo la richiesta c'è una «Modifica richiesta», descrivi la stessa immagine con quella modifica applicata. "
     "Se la richiesta chiede una scritta, riportala tra virgolette. Rispondi SOLO con il prompt, senza commenti."
 )
 

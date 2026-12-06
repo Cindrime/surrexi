@@ -72,6 +72,7 @@ class CapacitaTest(unittest.TestCase):
         import os
         sistema = prepara(domanda())["messages"][0]["content"]
         self.assertIn("puoi creare file veri", sistema)
+        self.assertIn("rifalla con la neve", sistema)
         self.assertIn("Salva o condividi", sistema)
         self.assertIn("[Ho creato il file", sistema)
         os.environ["SURREXI_SCHEDA_GRANDE"] = "1"

@@ -7,6 +7,24 @@ abstract final class ImmaginiMira {
       caseSensitive: false);
   static final _disegna = RegExp(r'^(?:(?:mi\s+)?(?:puoi|potresti)\s+)?disegna(?:mi)?\s+\S', caseSensitive: false);
 
+  // «Rifalla con la neve», «rifai l'immagine più scura»: vale solo dopo un'immagine
+  // creata in questa chat, che il telefono rimanda al pod insieme alla correzione.
+  static final _rifai = RegExp(
+      r"^(?:(?:ok|no|ma|e|dai|allora|però|invece)[,!]?\s+)*(?:(?:mi\s+)?(?:puoi|potresti|riesci\s+a)\s+)?"
+      r"(?:rifa(?:i|mmi|lla|mmela|rla|rmela|re)|rigenera(?:la|mela|re|rla)?|ridisegna(?:la|mela|re|rla)?|correggi(?:la|mela)?|modifica(?:la|mela)?|cambia(?:la|mela)?)"
+      r"(?:\s+(?:l'|la\s+|questa\s+)?(?:immagine|foto|disegno))?(?=[\s,.!?]|$)",
+      caseSensitive: false);
+
+  /// Correzione dell'ultima immagine («rifalla con la neve»): da mandare con [conCorrezione].
+  static bool rifai(String testo) {
+    final t = testo.trim().replaceAll('’', "'");
+    return t.length <= 1000 && _rifai.hasMatch(t);
+  }
+
+  /// Richiesta per il pod: l'immagine di prima più la modifica chiesta ora.
+  static String conCorrezione(String precedente, String correzione) =>
+      '$precedente\nModifica richiesta: $correzione';
+
   static bool richiesta(String testo) {
     final t = testo.trim().replaceAll('’', "'");
     return t.length <= 1500 && (_richiesta.hasMatch(t) || _disegna.hasMatch(t));
