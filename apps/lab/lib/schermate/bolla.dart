@@ -2,7 +2,9 @@ import 'dart:typed_data';
 import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../tema.dart';
+import 'grafico.dart';
 
 /// Un messaggio della chat.
 class Msg {
@@ -14,10 +16,12 @@ class Msg {
   final String? domanda;
   /// Risposta che Surrexi sta ancora scrivendo (streaming).
   final bool inDiretta;
-  /// Foto mandate con il messaggio (al massimo 3, solo per mostrarle).
+  /// Foto mandate con il messaggio (fino a 10 con Mira, solo per mostrarle).
   final List<Uint8List> foto;
   /// Millisecondi impiegati a rispondere (si vedono solo da admin).
   final int? ms;
+  /// Millisecondi fino alla prima parola visibile (si vedono solo da admin).
+  final int? msPrima;
   /// La risposta è stata fermata a metà.
   final bool fermata;
   /// Risposta di riserva (senza modello): si può riprovare.
@@ -27,7 +31,11 @@ class Msg {
   /// Foto che il messaggio aveva quando è stato salvato (ma non più in memoria).
   final int fotoSalvate;
   final String? documento;
+  /// Pagine web usate per la risposta: si vedono come link sotto la bolla.
+  final List<FonteWeb> fonti;
   List<int> partiPersonali;
+  /// Domande di approfondimento proposte da Mira sotto la risposta (6/12/2026).
+  List<String> seguito = const [];
   Msg(this.io, this.testo,
       {this.nota,
       this.pensa = false,
@@ -35,21 +43,25 @@ class Msg {
       this.inDiretta = false,
       this.foto = const [],
       this.ms,
+      this.msPrima,
       this.fermata = false,
       this.riprova = false,
       this.voto,
-      this.fotoSalvate = 0, this.partiPersonali = const [], this.documento});
+      this.fotoSalvate = 0, this.partiPersonali = const [], this.documento, this.fonti = const []});
 
   /// Messaggio di Surrexi con la nota giusta secondo da dove arriva la risposta.
   /// 2/12/2026: perché la risposta arriva dalla memoria o dalla piccola rete (pod spento,
   /// errori del server) lo vede solo l'admin; gli altri vedono solo la risposta.
-  factory Msg.daRisposta(Risposta r, String domanda, {bool admin = false}) {
+  /// [ms] e [msPrima], se misurati dalla chat, contano dal tocco su Invia.
+  factory Msg.daRisposta(Risposta r, String domanda, {bool admin = false, int? ms, int? msPrima}) {
     final perche = r.motivo == null ? '' : '${r.motivo} ';
     return Msg(false, r.testo,
         domanda: domanda,
-        ms: r.ms,
+        ms: r.fonte == Fonte.modello ? (ms ?? r.ms) : r.ms,
+        msPrima: r.fonte == Fonte.modello ? msPrima : null,
         fermata: r.fermata,
         riprova: r.fonte != Fonte.modello,
+        fonti: r.fonti,
         nota: switch (r.fonte) {
           Fonte.memoria => admin ? '📴 $perche\nIntanto ti dico ciò che ricordo:' : null,
           Fonte.rete => admin ? '📴 $perche\nIntanto una frase della mia piccola rete:' : null,
@@ -59,29 +71,122 @@ class Msg {
   }
 
   MessaggioSalvato salvato() =>
-      MessaggioSalvato(io, testo, partiPersonali:partiPersonali, domanda: domanda, ms: ms, foto: foto.isNotEmpty ? foto.length : fotoSalvate, documento: documento);
+      MessaggioSalvato(io, testo, partiPersonali:partiPersonali, domanda: domanda, ms: ms, foto: foto.isNotEmpty ? foto.length : fotoSalvate, documento: documento, fonti: fonti, msPrima: msPrima);
 
-  static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, fotoSalvate: m.foto, documento: m.documento);
+  static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, fotoSalvate: m.foto, documento: m.documento, fonti: m.fonti, msPrima: m.msPrima);
 }
 
-/// Pezzo di testo: normale o blocco di codice (tra ```), che ha il tasto copia.
+/// Riga dei tempi sotto la risposta: prima parola visibile e risposta completa,
+/// entrambe dal tocco su Invia (misura chiesta in STATO.md).
+String tempiRisposta(int ms, int? msPrima) {
+  String s(int v) => '${(v / 1000).toStringAsFixed(1).replaceAll('.', ',')} s';
+  return msPrima == null ? '⏱ ${s(ms)}' : '⏱ prima parola ${s(msPrima)} · completa ${s(ms)}';
+}
+
+/// Pezzo di testo: normale, blocco di codice (tra ```), che ha il tasto copia,
+/// oppure tabella Markdown (6/12/2026).
 class _Pezzo {
   final String testo;
   final bool codice;
-  const _Pezzo(this.testo, this.codice);
+  final TabellaMd? tabella;
+  /// Linguaggio scritto dopo ``` («grafico» = dati da disegnare, vedi grafico.dart).
+  final String lingua;
+  /// Il blocco è chiuso dalle ``` finali (durante lo streaming può non esserlo ancora).
+  final bool chiuso;
+  const _Pezzo(this.testo, this.codice, {this.tabella, this.lingua = '', this.chiuso = true});
 }
 
 List<_Pezzo> _pezzi(String t) {
   final out = <_Pezzo>[];
-  final re = RegExp(r'```[a-zA-Z0-9_+-]*\n?([\s\S]*?)(```|$)');
+  final re = RegExp(r'```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)(```|$)');
   var da = 0;
   for (final m in re.allMatches(t)) {
-    if (m.start > da) out.add(_Pezzo(t.substring(da, m.start).trim(), false));
-    out.add(_Pezzo((m.group(1) ?? '').trimRight(), true));
+    if (m.start > da) out.addAll(_conTabelle(t.substring(da, m.start)));
+    out.add(_Pezzo((m.group(2) ?? '').trimRight(), true, lingua: (m.group(1) ?? '').toLowerCase(), chiuso: m.group(3) == '```'));
     da = m.end;
   }
-  if (da < t.length) out.add(_Pezzo(t.substring(da).trim(), false));
-  return out.where((p) => p.testo.isNotEmpty).toList();
+  if (da < t.length) out.addAll(_conTabelle(t.substring(da)));
+  return out.where((p) => p.tabella != null || p.testo.isNotEmpty).toList();
+}
+
+/// Tabella Markdown: intestazione, allineamento delle colonne e righe.
+class TabellaMd {
+  final List<String> intestazione;
+  /// -1 sinistra, 0 centro, 1 destra.
+  final List<int> allineamento;
+  final List<List<String>> righe;
+  const TabellaMd(this.intestazione, this.allineamento, this.righe);
+}
+
+final _separatoreTabella = RegExp(r'^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$');
+
+/// Celle di una riga «| a | b |» (il \| scritto dal modello resta una barra).
+List<String> _celle(String riga) {
+  var r = riga.trim();
+  if (r.startsWith('|')) r = r.substring(1);
+  if (r.endsWith('|') && !r.endsWith(r'\|')) r = r.substring(0, r.length - 1);
+  final out = <String>[];
+  final b = StringBuffer();
+  for (var i = 0; i < r.length; i++) {
+    if (r[i] == r'\' && i + 1 < r.length && r[i + 1] == '|') {
+      b.write('|');
+      i++;
+    } else if (r[i] == '|') {
+      out.add(b.toString().trim());
+      b.clear();
+    } else {
+      b.write(r[i]);
+    }
+  }
+  out.add(b.toString().trim());
+  return out;
+}
+
+/// Separa le tabelle Markdown dal resto del testo. Una tabella comincia con una
+/// riga con «|» seguita dalla riga di separazione («|---|:--:|»); mentre la
+/// risposta arriva, finché manca la separazione, resta testo normale.
+List<_Pezzo> _conTabelle(String t) {
+  if (!t.contains('|')) return [_Pezzo(t.trim(), false)];
+  final linee = t.split('\n');
+  final out = <_Pezzo>[];
+  final testo = <String>[];
+  void chiudi() {
+    final s = testo.join('\n').trim();
+    if (s.isNotEmpty) out.add(_Pezzo(s, false));
+    testo.clear();
+  }
+  var i = 0;
+  while (i < linee.length) {
+    final riga = linee[i];
+    if (riga.contains('|') && i + 1 < linee.length && _separatoreTabella.hasMatch(linee[i + 1]) && linee[i + 1].contains('-')) {
+      final intestazione = _celle(riga);
+      final sep = _celle(linee[i + 1]);
+      if ((intestazione.length >= 2 && sep.length >= 2) || (riga.trim().startsWith('|') && linee[i + 1].contains('|'))) {
+        final n = intestazione.length;
+        final allineamento = [
+          for (var j = 0; j < n; j++)
+            if (j >= sep.length) -1
+            else if (sep[j].startsWith(':') && sep[j].endsWith(':')) 0
+            else if (sep[j].endsWith(':')) 1
+            else -1,
+        ];
+        final righe = <List<String>>[];
+        i += 2;
+        while (i < linee.length && linee[i].contains('|') && linee[i].trim().isNotEmpty) {
+          final c = _celle(linee[i]);
+          righe.add([for (var j = 0; j < n; j++) j < c.length ? c[j] : '']);
+          i++;
+        }
+        chiudi();
+        out.add(_Pezzo('', false, tabella: TabellaMd(intestazione, allineamento, righe)));
+        continue;
+      }
+    }
+    testo.add(riga);
+    i++;
+  }
+  chiudi();
+  return out;
 }
 
 /// Markdown semplice delle risposte (6/12/2026): **grassetto**, *corsivo*, `codice`,
@@ -139,8 +244,13 @@ class Bolla extends StatelessWidget {
   final double scala;
   /// Mostra il tempo di risposta (solo admin).
   final bool mostraTempo;
+  /// Tasto altoparlante sotto la risposta: legge solo questa (6/12/2026).
+  final VoidCallback? onAscolta;
+  /// Questa risposta si sta leggendo: il tasto diventa «ferma».
+  final bool inLettura;
   const Bolla(this.msg,
-      {super.key, this.onTieniPremuto, this.azioni, this.onRipetiFoto, this.scala = 1.0, this.mostraTempo = false});
+      {super.key, this.onTieniPremuto, this.azioni, this.onRipetiFoto, this.scala = 1.0, this.mostraTempo = false,
+      this.onAscolta, this.inLettura = false});
 
   Widget _testo(BuildContext context, Tinte t) {
     final x = msg;
@@ -150,11 +260,22 @@ class Bolla extends StatelessWidget {
         fontStyle: x.pensa ? FontStyle.italic : FontStyle.normal,
         color: x.pensa ? t.testo3 : t.testo);
     if (x.pensa || x.io) return Text(x.testo, style: stile);
-    if (!x.testo.contains('```')) return Text.rich(testoFormattato(x.testo, stile));
+    if (!x.testo.contains('```') && !x.testo.contains('|')) return Text.rich(testoFormattato(x.testo, stile));
+    final pezzi = _pezzi(x.testo);
+    if (pezzi.length == 1 && !pezzi.first.codice && pezzi.first.tabella == null) return Text.rich(testoFormattato(x.testo, stile));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (final p in _pezzi(x.testo))
-        if (!p.codice)
+      for (final p in pezzi)
+        if (p.tabella != null)
+          _Tabella(p.tabella!, stile: stile)
+        else if (!p.codice)
           Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text.rich(testoFormattato(p.testo, stile)))
+        else if (p.lingua == 'grafico' && DatiGrafico.leggi(p.testo) != null)
+          GraficoRisposta(DatiGrafico.leggi(p.testo)!, scala: scala)
+        else if (p.lingua == 'grafico' && (x.inDiretta || !p.chiuso))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text('📊 Sto disegnando il grafico…', style: stile.copyWith(color: t.testo3, fontStyle: FontStyle.italic)),
+          )
         else
           _BloccoCodice(p.testo, scala: scala),
     ]);
@@ -171,7 +292,11 @@ class Bolla extends StatelessWidget {
           child: Wrap(spacing: 6, runSpacing: 6, children: [
             for (final f in x.foto)
               // Tocca la foto per vederla a tutto schermo e ingrandirla.
-              GestureDetector(
+              Semantics(
+                button: true,
+                label: 'Foto. Tocca per ingrandirla',
+                excludeSemantics: true,
+                child: GestureDetector(
                 onTap: () => apriFoto(context, f),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(14),
@@ -181,7 +306,7 @@ class Bolla extends StatelessWidget {
                       fit: BoxFit.cover,
                       cacheWidth: 400),
                 ),
-              ),
+              )),
           ]),
         ),
       if (x.foto.isEmpty && x.fotoSalvate > 0)
@@ -196,11 +321,24 @@ class Bolla extends StatelessWidget {
           child: Text(x.nota!, style: TextStyle(fontSize: 12.5 * scala, color: t.testo3)),
         ),
       _testo(context, t),
-      if (mostraTempo && x.ms != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text('⏱ ${(x.ms! / 1000).toStringAsFixed(1)} s', style: TextStyle(fontSize: 11, color: t.testo3)),
-        ),
+      if (!x.io && x.fonti.isNotEmpty) _Fonti(x.fonti, scala: scala),
+      if ((mostraTempo && x.ms != null) || (!x.io && onAscolta != null))
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          if (!x.io && onAscolta != null)
+            IconButton(
+              icon: Icon(inLettura ? Icons.stop_circle_outlined : Icons.volume_up_outlined, size: 18, color: inLettura ? kOro : t.testo3),
+              tooltip: inLettura ? 'Ferma la lettura' : 'Ascolta questa risposta',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              onPressed: onAscolta,
+            ),
+          if (mostraTempo && x.ms != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(tempiRisposta(x.ms!, x.msPrima), style: TextStyle(fontSize: 11, color: t.testo3)),
+            ),
+        ]),
     ]);
     // Stile minimale: i tuoi messaggi in una bolla discreta a destra, le
     // risposte di Surrexi come semplice testo a tutta larghezza.
@@ -208,13 +346,18 @@ class Bolla extends StatelessWidget {
       return Align(
         alignment: Alignment.centerRight,
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Container(
-            margin: const EdgeInsets.only(top: 8, bottom: 2),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .8),
-            decoration: BoxDecoration(color: t.miaBolla, borderRadius: BorderRadius.circular(20)),
-            child: contenuto,
+          // Tocco prolungato: «Modifica» e «Rigenera» compaiono sotto (6/12/2026).
+          GestureDetector(
+            onLongPress: onTieniPremuto,
+            child: Container(
+              margin: const EdgeInsets.only(top: 8, bottom: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .8),
+              decoration: BoxDecoration(color: t.miaBolla, borderRadius: BorderRadius.circular(20)),
+              child: contenuto,
+            ),
           ),
+          if (azioni != null) azioni!,
           // Foto: «ripeti con foto» rimette le stesse foto pronte da mandare.
           if (x.foto.isNotEmpty && onRipetiFoto != null)
             TextButton.icon(
@@ -226,12 +369,122 @@ class Bolla extends StatelessWidget {
         ]),
       );
     }
-    return GestureDetector(
+    // VoiceOver (6/12/2026): la risposta si annuncia come tale e il tocco prolungato
+    // ha un suggerimento («mostra le azioni»).
+    return Semantics(
+      container: true,
+      onLongPressHint: onTieniPremuto == null ? null : 'mostra o nascondi le azioni',
+      child: GestureDetector(
       onLongPress: onTieniPremuto,
       behavior: HitTestBehavior.opaque,
       child: Padding(
         padding: const EdgeInsets.only(top: 8, bottom: 2),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [contenuto, if (azioni != null) azioni!]),
+      ),
+    ));
+  }
+}
+
+/// Link alle fonti sotto la risposta (6/12/2026): un tocco apre la pagina in
+/// Safari, tenendo premuto si copia l'indirizzo.
+class _Fonti extends StatelessWidget {
+  final List<FonteWeb> fonti;
+  final double scala;
+  const _Fonti(this.fonti, {this.scala = 1.0});
+
+  static String _sito(String url) {
+    final h = Uri.tryParse(url)?.host ?? url;
+    return h.startsWith('www.') ? h.substring(4) : h;
+  }
+
+  Future<void> _apri(BuildContext context, String url) async {
+    final u = Uri.tryParse(url);
+    final ok = u != null && await launchUrl(u, mode: LaunchMode.externalApplication);
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Non riesco ad aprire il link')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tinte.di(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Fonti', style: TextStyle(fontSize: 12 * scala, fontWeight: FontWeight.w600, color: t.testo3)),
+        for (var i = 0; i < fonti.length; i++)
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => _apri(context, fonti[i].url),
+            onLongPress: () {
+              Clipboard.setData(ClipboardData(text: fonti[i].url));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copiato'), duration: Duration(seconds: 1)));
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, right: 8),
+                  child: Text('${i + 1}', style: TextStyle(fontSize: 11.5 * scala, color: t.testo3)),
+                ),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(fonti[i].titolo,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13.5 * scala, color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline,
+                            decorationColor: Theme.of(context).colorScheme.primary.withValues(alpha: .4))),
+                    Text(_sito(fonti[i].url), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5 * scala, color: t.testo3)),
+                  ]),
+                ),
+                Icon(Icons.open_in_new_rounded, size: 14 * scala, color: t.testo3),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Tabella Markdown dentro la risposta: bordi sottili, intestazione in
+/// grassetto, celle con **grassetto** e `codice`. Se è larga si scorre di lato.
+class _Tabella extends StatelessWidget {
+  final TabellaMd tabella;
+  final TextStyle stile;
+  const _Tabella(this.tabella, {required this.stile});
+
+  Widget _cella(String testo, TextStyle s, int allineamento) => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 240),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Text.rich(TextSpan(style: s, children: _inline(testo, s)),
+              textAlign: switch (allineamento) { 0 => TextAlign.center, 1 => TextAlign.right, _ => TextAlign.left }),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tinte.di(context);
+    final s = stile.copyWith(fontSize: (stile.fontSize ?? 16) * .9, height: 1.3);
+    final grassetto = s.copyWith(fontWeight: FontWeight.w700);
+    final n = tabella.intestazione.length;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          defaultVerticalAlignment: TableCellVerticalAlignment.top,
+          border: TableBorder.all(color: t.bordo, width: 1, borderRadius: BorderRadius.circular(8)),
+          children: [
+            TableRow(
+              decoration: BoxDecoration(color: t.barra, borderRadius: const BorderRadius.vertical(top: Radius.circular(8))),
+              children: [for (var j = 0; j < n; j++) _cella(tabella.intestazione[j], grassetto, tabella.allineamento[j])],
+            ),
+            for (final r in tabella.righe)
+              TableRow(children: [for (var j = 0; j < n; j++) _cella(r[j], s, tabella.allineamento[j])]),
+          ],
+        ),
       ),
     );
   }
@@ -333,6 +586,7 @@ class _FotoGrandeState extends State<_FotoGrande> {
           child: Align(
             alignment: Alignment.topRight,
             child: IconButton(
+              tooltip: 'Chiudi',
               icon: const Icon(Icons.close, color: Colors.white, size: 30),
               onPressed: () => Navigator.of(context).pop(),
             ),

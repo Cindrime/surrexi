@@ -17,6 +17,9 @@ workflows:
       branch_patterns:
         - pattern: main
           include: true
+        # build unica di prova delle PR 12-20 di Mira (6/12/2026)
+        - pattern: claude/project-thread-bp77ks
+          include: true
       cancel_previous_builds: true
     scripts:
       - name: Prove del cervello (surrexi_core)
@@ -39,6 +42,13 @@ workflows:
           # come su GitHub: dipendenze iOS con CocoaPods (con Swift Package Manager la compilazione senza firma fallisce)
           flutter config --no-enable-swift-package-manager
           flutter create --platforms=android,ios --org com.cindrime --project-name surrexi .
+      - name: Notifiche locali dei promemoria (AppDelegate)
+        working_directory: apps/lab
+        script: |
+          set -e
+          F=ios/Runner/AppDelegate.swift
+          perl -0pi -e 's/import UIKit\n/import UIKit\nimport UserNotifications\n/; s/(\n(\s*)return super\.application\(application, didFinishLaunchingWithOptions)/\n$2UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate$1/' "$F"
+          grep -q 'UNUserNotificationCenter.current().delegate' "$F"
       - name: Nome app, permessi, Firebase e accesso Google
         working_directory: apps/lab
         script: |
@@ -57,6 +67,27 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" $P
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REVERSED" $P
           /usr/libexec/PlistBuddy -c "Add :GIDClientID string $CLIENTID" $P
+          # Strumenti di Mira (6/12/2026): calendario, voce a schermo bloccato, indirizzo surrexi://
+          /usr/libexec/PlistBuddy -c "Add :NSCalendarsUsageDescription string 'Mira legge i tuoi eventi solo quando le chiedi cosa hai in programma.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSCalendarsFullAccessUsageDescription string 'Mira legge i tuoi eventi solo quando le chiedi cosa hai in programma.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P
+          /usr/libexec/PlistBuddy -c "Add :FlutterDeepLinkingEnabled bool false" $P || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1 dict" $P
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1:CFBundleURLName string com.cindrime.surrexi.condividi" $P
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1:CFBundleURLSchemes array" $P
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1:CFBundleURLSchemes:0 string surrexi" $P
+      - name: Estensione «Condividi con Mira»
+        working_directory: apps/lab
+        script: |
+          set -e
+          # Per una build senza l'estensione: variabile SENZA_CONDIVIDI=1 all'avvio della build.
+          if [ "${SENZA_CONDIVIDI:-0}" = "1" ]; then echo "Estensione Condividi saltata"; exit 0; fi
+          V=$(grep '^version:' pubspec.yaml | sed 's/version: *//')
+          rm -rf ios/CondividiConMira && cp -R ios_extra/CondividiConMira ios/CondividiConMira
+          sed -i '' "s/VERSIONE_APP/${V%%+*}/; s/BUILD_APP/${V##*+}/" ios/CondividiConMira/Info.plist
+          gem list -i xcodeproj >/dev/null 2>&1 || gem install xcodeproj --no-document
+          ruby ios_extra/aggiungi_condividi.rb
       - name: Dipendenze, icona e avvio
         working_directory: apps/lab
         script: |

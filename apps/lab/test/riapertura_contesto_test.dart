@@ -86,7 +86,10 @@ void main() {
         final dati =
             jsonDecode(await corpo.bytesToString()) as Map<String, dynamic>;
         // La memoria libera chiede a Mira cosa ricordare dopo ogni risposta: qui non conta.
-        if ('${dati['messages'].last['content']}'.startsWith('Sei la memoria personale di Mira')) {
+        // Anche domande di approfondimento e titolo della chat sono richieste a parte.
+        final contenuto = '${dati['messages'].last['content']}';
+        if (contenuto.startsWith('Sei la memoria personale di Mira') ||
+            contenuto.startsWith('Proponi 3 domande') || contenuto.startsWith('Scrivi il titolo')) {
           return http.StreamedResponse(
               Stream.value(utf8.encode('{"choices":[{"message":{"content":"[]"}}]}')), 200,
               headers: {'content-type': 'application/json', 'x-surrexi-personalita': 'surrexi2'});

@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'archivio.dart';
 import 'archivio_fatti.dart';
+import 'documento_lungo.dart';
 import 'contenuti.dart';
 import 'conversazioni.dart';
 import 'feedback.dart';
@@ -43,7 +44,9 @@ class Risposta {
   /// Perché non ha risposto il modello (rete assente, pod spento…): l'app lo
   /// mostra sopra la risposta di riserva, con il tasto «riprova».
   final String? motivo;
-  const Risposta(this.testo, this.fonte, {this.ms, this.fermata = false, this.motivo});
+  /// Pagine web usate per la risposta (ricerca o link incollato): l'app le mostra come link.
+  final List<FonteWeb> fonti;
+  const Risposta(this.testo, this.fonte, {this.ms, this.fermata = false, this.motivo, this.fonti = const []});
 }
 
 /// Surrexi, la IA centrale: è l'unico punto da cui le app passano.
@@ -200,7 +203,7 @@ class Surrexi {
   String personalita = 'surrexi';
 
   Future<Risposta> rispondi(String domanda,
-      {void Function(String testoFinora)? onPezzo, List<String> foto = const [], String? lunghezza, String? domandaPersonale, bool rigenerata = false, Conversazione? conversazione}) async {
+      {void Function(String testoFinora)? onPezzo, void Function(int caratteri)? onPensiero, List<String> foto = const [], String? lunghezza, String? domandaPersonale, bool rigenerata = false, Conversazione? conversazione}) async {
     final sessione = _sessioneChat;
     final q = domanda.trim();
     if (q.isEmpty) return const Risposta('', Fonte.nessuna);
@@ -228,6 +231,8 @@ class Surrexi {
             domandaPersonale: domandaPersonale, rigenerata: rigenerata,
             personale: prova || personalita != 'surrexi2' ? null : personale,
             onPezzo: onPezzo,
+            onPensiero: onPensiero,
+            pensiero: personalita == 'surrexi2' ? stile.pensiero : null,
             stile: stile.istruzione(lunghezzaForzata: lung),
             // Mira (Qwen4 tutta sulla GPU) scrive circa 90 parole al secondo: può dare risposte
             // molto più lunghe, entro il minuto concesso dal server per ogni richiesta.
@@ -247,7 +252,7 @@ class Surrexi {
         // le foto non restano nella cronologia: si riattaccano solo all'ultima domanda
         _togliFoto();
         _ricordaTurno(Turno(false, a));
-        if (prova || personalita != 'surrexi') return Risposta(a, Fonte.modello, ms: cronometro.elapsedMilliseconds, fermata: fermata);
+        if (prova || personalita != 'surrexi') return Risposta(a, Fonte.modello, ms: cronometro.elapsedMilliseconds, fermata: fermata, fonti: modello.ultimeFonti);
         if (!fermata) await memoria.impara(q, a);
         // Qualche scambio precedente (idea "replay conversazione intera"): dà
         // un minimo di contesto al pannello admin oltre alla domanda/risposta
@@ -262,7 +267,7 @@ class Surrexi {
           if (cronologia.isNotEmpty) 'cronologia': cronologia.map((t) => {'io': t.io, 'testo': senzaNome(t.testo)}).toList(),
           if (fotoDaMandare.isNotEmpty) 'foto': fotoDaMandare.length,
         });
-        return Risposta(a, Fonte.modello, ms: cronometro.elapsedMilliseconds, fermata: fermata);
+        return Risposta(a, Fonte.modello, ms: cronometro.elapsedMilliseconds, fermata: fermata, fonti: modello.ultimeFonti);
       } catch (e) {
         if (sessione != _sessioneChat) return const Risposta('', Fonte.nessuna);
         _togliFoto();
@@ -305,12 +310,12 @@ class Surrexi {
 
   /// Rifà l'ultima domanda per avere una risposta diversa («chiedi di nuovo»).
   /// Toglie dalla cronologia l'ultima domanda e la sua risposta, poi richiede.
-  Future<Risposta> rigenera(String domanda, {void Function(String testoFinora)? onPezzo, Conversazione? conversazione}) async {
+  Future<Risposta> rigenera(String domanda, {void Function(String testoFinora)? onPezzo, void Function(int caratteri)? onPensiero, Conversazione? conversazione}) async {
     if (storia.isNotEmpty && !storia.last.io) storia.removeLast();
     if (storia.isNotEmpty && storia.last.io && storia.last.testo == domanda.trim()) storia.removeLast();
     // la domanda rifatta riusa le stesse foto senza contare come domanda nuova
     if (_domandeDopoFoto > 0) _domandeDopoFoto--;
-    final r = await rispondi(domanda, onPezzo: onPezzo, conversazione: conversazione, rigenerata: true);
+    final r = await rispondi(domanda, onPezzo: onPezzo, onPensiero: onPensiero, conversazione: conversazione, rigenerata: true);
     if (!prova && personalita == 'surrexi' && r.fonte == Fonte.modello) {
       await feedback.aggiungi({'tipo': 'rigenera', 'domanda': senzaNome(domanda), 'risposta': senzaNome(r.testo)});
     }
@@ -323,12 +328,82 @@ class Surrexi {
     storia.clear();
     _fotoRecenti = const [];
     _domandeDopoFoto = 0;
+    documento = null;
+    _documentoDaSalvare = false;
+  }
+
+  /// Modifica o rigenera (6/12/2026): la chat riparte dal messaggio scelto.
+  /// [restanti] sono i messaggi che restano prima di quel punto: tornano la
+  /// cronologia, e la memoria della chat dimentica quanto estratto dai messaggi
+  /// tolti. Il documento allegato resta attivo.
+  void tornaA(List<MessaggioSalvato> restanti, {Conversazione? conversazione}) {
+    storia.clear();
+    _fotoRecenti = const [];
+    _domandeDopoFoto = 0;
+    for (final m in personalita == 'surrexi2' && restanti.length > 17 ? restanti.skip(restanti.length - 17) : restanti) {
+      if (m.testo.trim().isEmpty) continue;
+      _ricordaTurno(Turno(m.io, m.testoContesto));
+    }
+    final c = conversazione;
+    if (c == null) return;
+    c.messaggi
+      ..clear()
+      ..addAll(restanti);
+    final n = restanti.length;
+    if (c.nota.finoA > n) c.nota = NotaContesto.vuota;
+    final db = fattiChat;
+    if (db == null || prova) return;
+    try {
+      if ((db.cursore(c.id) ?? 0) > n || (db.valutato(c.id) ?? 0) > n) db.azzera(c.id);
+    } catch (_) {
+      // Se l'archivio non si apre, prepara() lavora comunque sul registro.
+    }
+  }
+
+  // ── Documento lungo allegato alla chat di Mira ──
+
+  /// Documento attivo nella chat in corso: Mira ne riceve le parti pertinenti
+  /// a ogni domanda che lo riguarda, finché non lo si toglie.
+  DocumentoLungo? documento;
+  bool _documentoDaSalvare = false;
+
+  void allegaDocumento(DocumentoLungo d) {
+    documento = d;
+    _documentoDaSalvare = true;
+  }
+
+  void togliDocumento({Conversazione? conversazione}) {
+    documento = null;
+    _documentoDaSalvare = false;
+    final c = conversazione;
+    if (c == null) return;
+    try {
+      fattiChat?.togliDocumento(c.id);
+    } catch (_) {}
+  }
+
+  /// Salva sul telefono il documento della chat appena questa ha un id.
+  void conservaDocumento(Conversazione c) {
+    final d = documento;
+    if (!_documentoDaSalvare || d == null || prova || !conversazioni.esisteAncora(c.id)) return;
+    try {
+      fattiChat?.salvaDocumento(c.id, d.nome, d.testo, d.troncato);
+      _documentoDaSalvare = false;
+    } catch (_) {
+      // Spazio finito o archivio non disponibile: resta attivo finché la chat è aperta.
+    }
   }
 
   /// Riapre una conversazione salvata: gli ultimi turni tornano nella cronologia.
   void riprendi(Conversazione c) {
     nuovaChat();
     personalita = c.personalita;
+    if (c.personalita == 'surrexi2') {
+      try {
+        final d = fattiChat?.documento(c.id);
+        if (d != null) documento = DocumentoLungo(d.nome, d.testo, troncato: d.troncato);
+      } catch (_) {}
+    }
     for (final m in c.personalita == 'surrexi2' && c.messaggi.length > 17 ? c.messaggi.skip(c.messaggi.length - 17) : c.messaggi) {
       if (m.testo.trim().isEmpty) continue;
       _ricordaTurno(Turno(m.io, m.testoContesto));

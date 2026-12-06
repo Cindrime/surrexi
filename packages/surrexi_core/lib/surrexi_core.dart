@@ -5,10 +5,12 @@
 library surrexi_core;
 
 export 'src/account.dart';
+export 'src/aiuti_chat.dart';
 export 'src/surrexi.dart';
 export 'src/archivio.dart';
 export 'src/contenuti.dart';
 export 'src/conversazioni.dart';
+export 'src/documento_lungo.dart';
 export 'src/feedback.dart';
 export 'src/memoria.dart';
 export 'src/modello.dart';
@@ -20,3 +22,4 @@ export 'src/stile.dart';
 export 'src/memoria_personale.dart';
 export 'src/memoria_significato.dart';
 export 'src/quaderno.dart';
+export 'src/promemoria.dart';
