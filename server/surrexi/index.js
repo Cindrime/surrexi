@@ -528,6 +528,50 @@ export default {
         return new Response(res.body,{status:res.status,headers});
       }catch(e){return errore('Connessione tra il server e il pod non riuscita.',503);}
     }
+    if (url.pathname === '/api/surrexi/video-qwen4') {
+      // Video di Mira (Wan 2.2 sul pod, 6/12/2026): solo amministratore, come le immagini, e solo sulla
+      // macchina Thunder con la scheda grande. Su RunPod non si contatta nemmeno il pod.
+      const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
+      if(request.method!=='POST')return errore('Metodo non consentito.',405);
+      const admin=request.headers.get('x-surrexi-admin')||'';
+      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare i video di Mira.',403);
+      try{
+        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('I video di Mira sono in prova per l’amministratore.',403);
+      }catch(e){return errore('Impossibile verificare l’accesso admin.',503);}
+      let d;
+      try{
+        const s=await request.text();
+        if(s.length>12*1024*1024)return errore('La foto è troppo grande per il video.',413);
+        d=JSON.parse(s);
+      }catch{return errore('Richiesta non valida.',400);}
+      const prompt=typeof d?.prompt==='string'?d.prompt.trim():'';
+      const lavoro=typeof d?.lavoro==='string'&&/^[0-9a-f]{12}$/.test(d.lavoro)?d.lavoro:null;
+      if(!lavoro&&(prompt.length<2||prompt.length>1500))return errore('Scrivi cosa vuoi nel video.',400);
+      // Con «lavoro» si chiede a che punto è un video già in coda (risposta 202 della prima chiamata).
+      const corpo=lavoro?{lavoro}:{prompt};
+      if(!lavoro){
+        for(const k of ['larghezza','altezza','seme'])if(Number.isInteger(d[k]))corpo[k]=d[k];
+        if(typeof d.secondi==='number'&&d.secondi>=1&&d.secondi<=5)corpo.secondi=d.secondi;
+        if(typeof d.immagine==='string'&&d.immagine)corpo.immagine=d.immagine;
+        if(d.riscrivi===false)corpo.riscrivi=false;
+      }
+      try{
+        const pod = await env.CHAT_POD.attuale();
+        if (!pod) return errore('Le chatbot sono in preparazione.',503);
+        const thunder = pod.provider === 'thunder' && /^[a-z0-9](?:[a-z0-9-]{4,38}[a-z0-9])$/i.test(pod.id);
+        if (!thunder) return errore('I video si possono fare solo quando Mira gira sulla macchina Thunder con la scheda grande. Adesso non sono disponibili.',503);
+        if (!pod.token) return errore('Manca la configurazione del modello.',503);
+        const res=await fetch('https://'+pod.id+'-8000.thundercompute.net/v1/surrexi2/video',{
+          method:'POST',redirect:'manual',body:JSON.stringify(corpo),
+          headers:{'content-type':'application/json','x-surrexi2-token':pod.token},
+          signal:AbortSignal.timeout(180000),
+        });
+        if(res.status===404&&!lavoro)return errore('I video non sono ancora attivi su questa macchina.',503);
+        const headers={'cache-control':'no-store','content-type':res.headers.get('content-type')||'application/json'};
+        if(res.status===202)headers['retry-after']=res.headers.get('retry-after')||'30';
+        return new Response(res.body,{status:res.status,headers});
+      }catch(e){return errore('Connessione tra il server e la macchina non riuscita.',503);}
+    }
     if (url.pathname === '/') {
       return new Response('Surrexi · server', {headers: {'content-type': 'text/plain; charset=utf-8'}});
     }

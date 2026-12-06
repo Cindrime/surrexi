@@ -530,6 +530,42 @@ class Modello {
     throw 'L’immagine è ancora in coda: riprova tra poco.';
   }
 
+  /// Video di Mira (Wan 2.2 sul pod, 6/12/2026): esiste solo sulla macchina Thunder con la
+  /// scheda grande; altrove il server risponde subito che non è disponibile. Un video richiede
+  /// minuti e aspetta che Mira sia libera: si richiama con il numero del lavoro finché è pronto.
+  Future<Uint8List> videoMira(String richiesta,
+      {Uint8List? foto, bool verticale = false, void Function(int davanti, int passo, int di)? avanzamento}) async {
+    Map<String, Object> corpo = {
+      'prompt': richiesta,
+      'larghezza': verticale ? 704 : 1280,
+      'altezza': verticale ? 1280 : 704,
+      'secondi': 5,
+      if (foto != null) 'immagine': base64Encode(foto),
+    };
+    for (var giro = 0; giro < 150; giro++) {
+      final r = await _http
+          .post(Uri.parse('$serverBase/api/surrexi/video-qwen4'), headers: _intestazioniAutomatiche, body: jsonEncode(corpo))
+          .timeout(const Duration(seconds: 190));
+      Map<String, dynamic> j;
+      try {
+        j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+      } catch (_) {
+        throw 'I video non sono disponibili in questo momento.';
+      }
+      final video = j['video'];
+      if (r.statusCode == 200 && video is String) return base64Decode(video);
+      final lavoro = j['lavoro'];
+      if (r.statusCode == 202 && lavoro is String) {
+        avanzamento?.call((j['davanti'] as num?)?.toInt() ?? 0, (j['passo'] as num?)?.toInt() ?? 0, (j['di'] as num?)?.toInt() ?? 0);
+        corpo = {'lavoro': lavoro};
+        await Future<void>.delayed(const Duration(seconds: 20));
+        continue;
+      }
+      throw '${j['errore'] ?? 'I video non sono disponibili in questo momento.'}';
+    }
+    throw 'Il video è ancora in preparazione da troppo tempo: riprova più tardi.';
+  }
+
   Map<String, String> _intestazioniChat(String modo) {
     final headers = _intestazioniAutomatiche;
     if (modo == 'surrexi2') {
