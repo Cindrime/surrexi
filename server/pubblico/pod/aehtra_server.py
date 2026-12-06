@@ -122,7 +122,7 @@ if os.environ.get("RUNPOD_POD_ID") or os.environ.get("SURREXI_DUALE") == "1":
 
     @app.post("/v1/surrexi2/video")
     async def video_mira(req: Request):
-        # Wan 2.2 (mira_video.py, porta 8021): solo sulla scheda grande di Thunder.
+        # LTX-Video 13B (mira_video.py, porta 8021): solo sulla scheda grande di Thunder.
         try:
             from surrexi2_proxy_vision import video_surrexi2
         except ImportError:

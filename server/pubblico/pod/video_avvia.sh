@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Video di Mira (Wan 2.2 TI2V-5B, Apache 2.0) in un ambiente separato: /workspace/video.
+# Video di Mira (LTX-Video 0.9.8 13B distilled, licenza LTXV Open Weights 0.X) in un ambiente separato: /workspace/video.
 # SOLO sulla scheda grande di Thunder: inferenza.sh lo lancia con SURREXI_SCHEDA_GRANDE=1 e qui
 # si ricontrolla, così su RunPod non si scarica nulla nemmeno lanciandolo a mano.
-# Idempotente: ambiente e pesi (circa 32 GB) solo se mancano; i pesi entrano in VRAM alla prima richiesta.
+# Idempotente: ambiente e pesi (circa 38 GB) solo se mancano; i pesi entrano in VRAM alla prima richiesta.
 set -euo pipefail
 qui=$(cd "$(dirname "$0")" && pwd)
 if [[ ${SURREXI_SCHEDA_GRANDE:-0} != 1 || -z ${SURREXI_THUNDER_PATH:-} || -n ${RUNPOD_POD_ID:-} ]]; then
@@ -19,15 +19,19 @@ for _ in $(seq 240); do
   sleep 10
 done
 libero=$(df -Pk "$dir" | awk 'NR==2 {print int($4/1024/1024)}')
-if [[ ! -s modelli/wan22-ti2v-5b/model_index.json && $libero -lt 40 ]]; then
+# Wan 2.2 è stato tolto il 6/12/2026 (Andrei): i suoi pesi liberano 33 GB.
+rm -rf modelli/wan22-ti2v-5b
+libero=$(df -Pk "$dir" | awk 'NR==2 {print int($4/1024/1024)}')
+if [[ ! -s modelli/ltxv-13b-distilled/model_index.json && $libero -lt 45 ]]; then
   echo "Spazio insufficiente per il video (${libero} GB liberi)"; exit 0
 fi
 [[ -x venv/bin/python3 ]] || python3 -m venv --system-site-packages venv
-venv/bin/python3 -c 'import diffusers, transformers, accelerate, ftfy, imageio_ffmpeg, fastapi, uvicorn; from diffusers import WanPipeline, WanImageToVideoPipeline' 2>/dev/null ||
+venv/bin/python3 -c 'import diffusers, transformers, accelerate, ftfy, imageio_ffmpeg, fastapi, uvicorn; from diffusers import LTXConditionPipeline' 2>/dev/null ||
   venv/bin/pip install -q 'diffusers>=0.35' 'transformers>=4.46' accelerate sentencepiece protobuf ftfy imageio imageio-ffmpeg fastapi uvicorn huggingface_hub pillow
 venv/bin/python3 - <<'PY'
 from huggingface_hub import snapshot_download
-snapshot_download("Wan-AI/Wan2.2-TI2V-5B-Diffusers", local_dir="/workspace/video/modelli/wan22-ti2v-5b")
+snapshot_download("Lightricks/LTX-Video-0.9.8-13B-distilled", local_dir="/workspace/video/modelli/ltxv-13b-distilled",
+                  ignore_patterns=["media/*", "*.gif", "*.mp4"])
 PY
 cp -f "$qui/mira_video.py" app/mira_video.py
 if ! ss -ltn | grep -q ':8021 '; then

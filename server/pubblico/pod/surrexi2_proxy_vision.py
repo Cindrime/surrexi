@@ -549,7 +549,7 @@ async def _immagine_dal_servizio(r, prompt):
                         headers={"X-Surrexi-Personalita": "surrexi2", "Cache-Control": "no-store"})
 
 
-# Video (Wan 2.2 TI2V-5B, servizio mira_video.py su 127.0.0.1:8021): esiste solo sulla scheda
+# Video (LTX-Video 13B distilled, servizio mira_video.py su 127.0.0.1:8021): esiste solo sulla scheda
 # grande di Thunder. Un video richiede minuti, quindi si lavora sempre a lavori: la prima chiamata
 # mette in coda e restituisce l'id, le successive con {"lavoro": id} chiedono a che punto è.
 VIDEO = os.environ.get("MIRA_VIDEO_URL", "http://127.0.0.1:8021")

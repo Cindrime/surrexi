@@ -530,7 +530,7 @@ class Modello {
     throw 'L’immagine è ancora in coda: riprova tra poco.';
   }
 
-  /// Video di Mira (Wan 2.2 sul pod, 6/12/2026): esiste solo sulla macchina Thunder con la
+  /// Video di Mira (LTX-Video 13B, 6/12/2026): esiste solo sulla macchina Thunder con la
   /// scheda grande; altrove il server risponde subito che non è disponibile. Un video richiede
   /// minuti e aspetta che Mira sia libera: si richiama con il numero del lavoro finché è pronto.
   Future<Uint8List> videoMira(String richiesta,
