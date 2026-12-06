@@ -529,7 +529,7 @@ export default {
       }catch(e){return errore('Connessione tra il server e il pod non riuscita.',503);}
     }
     if (url.pathname === '/api/surrexi/video-qwen4') {
-      // Video di Mira (Wan 2.2 sul pod, 6/12/2026): solo amministratore, come le immagini, e solo sulla
+      // Video di Mira (LTX-Video 13B sulla macchina Thunder, 6/12/2026): solo amministratore, come le immagini, e solo sulla
       // macchina Thunder con la scheda grande. Su RunPod non si contatta nemmeno il pod.
       const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
       if(request.method!=='POST')return errore('Metodo non consentito.',405);

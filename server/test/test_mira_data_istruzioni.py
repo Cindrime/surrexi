@@ -64,5 +64,28 @@ class IstruzioniPersonaliTest(unittest.TestCase):
         self.assertLess(sistema.index("Sii breve."), sistema.index("FONTI"))
 
 
+
+class CapacitaTest(unittest.TestCase):
+    """Mira negava i file creati dall'app (6/12/2026): ora sa cosa sa fare."""
+
+    def test_nella_chat_normale(self):
+        import os
+        sistema = prepara(domanda())["messages"][0]["content"]
+        self.assertIn("puoi creare file veri", sistema)
+        self.assertIn("rifalla con la neve", sistema)
+        self.assertIn("Salva o condividi", sistema)
+        self.assertIn("[Ho creato il file", sistema)
+        os.environ["SURREXI_SCHEDA_GRANDE"] = "1"
+        try:
+            self.assertIn("video brevi", prepara(domanda())["messages"][0]["content"])
+        finally:
+            del os.environ["SURREXI_SCHEDA_GRANDE"]
+        self.assertNotIn("video brevi", prepara(domanda())["messages"][0]["content"])
+
+    def test_non_nell_interprete(self):
+        sistema = prepara(domanda(interprete={"lingua": "en"}))["messages"][0]["content"]
+        self.assertNotIn("puoi creare file", sistema)
+
+
 if __name__ == "__main__":
     unittest.main()

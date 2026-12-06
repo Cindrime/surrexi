@@ -4,7 +4,7 @@
 set -uo pipefail
 exec >>/workspace/video/log/riavvio.log 2>&1
 echo "inizio $(date -u)"
-rev=4e43d2d24e74a6285ae620af5d18f12104f126c8
+rev=1df688a2c4561fabd6d7446cf2028657a31d034a
 curl -fsSL "https://raw.githubusercontent.com/Cindrime/surrexi/$rev/server/pubblico/pod/mira_video.py" -o /tmp/mira_video.py || exit 1
 python3 -m py_compile /tmp/mira_video.py || exit 1
 for d in /workspace/video/app; do

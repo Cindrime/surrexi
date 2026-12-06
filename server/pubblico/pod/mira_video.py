@@ -1,5 +1,8 @@
 """
-Video di Mira con Wan 2.2 TI2V-5B (licenza Apache 2.0), 6/12/2026.
+Video di Mira con LTX-Video 0.9.8 13B distilled (Lightricks), dal 6/12/2026 al posto di Wan 2.2.
+Licenza: LTXV Open Weights License 0.X (gratis per chi fattura meno di 10 milioni di dollari l'anno;
+vieta tra l'altro di diffondere i contenuti senza dire che sono generati da una macchina).
+Andrei ha approvato questa eccezione alla regola Apache/MIT solo per i video.
 
 Gira SOLO sulla scheda grande di Thunder (A100 80 GB): lo avvia video_avvia.sh, che inferenza.sh
 lancia soltanto con SURREXI_SCHEDA_GRANDE=1. Su RunPod non viene né installato né avviato, e il
@@ -8,13 +11,14 @@ servizio stesso si rifiuta di partire se la scheda ha meno di VIDEO_VRAM_MIN_GB.
 Ascolta solo su 127.0.0.1:8021: dall'esterno si passa dal gateway (/v1/surrexi2/video).
 
 Bassa priorità, sempre:
-- i pesi entrano in RAM e in VRAM solo alla prima richiesta e escono dopo SCARICA_DOPO secondi;
+- i pesi (~36 GB) vanno direttamente in VRAM alla prima richiesta e si tolgono dopo SCARICA_DOPO secondi;
 - un video parte solo se in VRAM ci sono almeno SERVE_GB liberi, altrimenti resta in coda;
-- tra un passo e l'altro del calcolo, se Mira sta scrivendo una risposta (llama-server 8086
-  ha uno slot al lavoro), il video si mette in pausa finché lei non ha finito.
+- tra un passo e l'altro, se Mira sta scrivendo (llama-server 8086 ha uno slot al lavoro), il video
+  si mette in pausa finché lei non ha finito;
+- ogni video finito si salva anche in USCITE, così non si perde se il servizio si riavvia.
 
   POST /lavori {"prompt": "...", "immagine": "<jpeg/png base64>"?, "larghezza": 1280, "altezza": 704,
-                "secondi": 5, "passi": 40, "seme": 1}  -> 202 {"lavoro": id, "davanti": n}
+                "secondi": 5, "seme": 1}  -> 202 {"lavoro": id, "davanti": n}
   GET  /lavori/{id}  -> video/mp4 quando è pronto, altrimenti 202 {"stato": ..., "passo": n, "di": n}
   GET  /stato
 """
@@ -43,16 +47,20 @@ from fastapi import FastAPI, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-MODELLO = os.environ.get("VIDEO_MODELLO", "/workspace/video/modelli/wan22-ti2v-5b")
-SCARICA_DOPO = int(os.environ.get("VIDEO_SCARICA_DOPO", "300"))
-SERVE_GB = float(os.environ.get("VIDEO_SERVE_GB", "30"))
+MODELLO = os.environ.get("VIDEO_MODELLO", "/workspace/video/modelli/ltxv-13b-distilled")
+USCITE = os.environ.get("VIDEO_USCITE", "/workspace/video/uscite")
+TIENI_FILE = 20
+SCARICA_DOPO = int(os.environ.get("VIDEO_SCARICA_DOPO", "120"))  # poi la VRAM torna alle immagini
+SERVE_GB = float(os.environ.get("VIDEO_SERVE_GB", "40"))
 VRAM_MIN_GB = float(os.environ.get("VIDEO_VRAM_MIN_GB", "70"))
 MIRA_SLOTS = os.environ.get("VIDEO_MIRA_SLOTS", "http://127.0.0.1:8086/slots")
+PAUSA_SLOT = max(1, int(os.environ.get("VIDEO_PAUSA_SLOT", "2")))
 ATTESA_PASSO = float(os.environ.get("VIDEO_ATTESA_PASSO", "3"))
 FPS = 24
 GB = 1024 ** 3
-NEGATIVO = ("blurry, low quality, distorted, deformed, static, overexposed, watermark, subtitles, text, "
-            "worst quality, jpeg artifacts, extra fingers, bad anatomy")
+NEGATIVO = "worst quality, inconsistent motion, blurry, jittery, distorted, watermark, text"
+# Passi fissi del modello distillato (documentazione diffusers per LTX-Video 0.9.7/0.9.8 distilled).
+PASSI = [1000, 993, 987, 981, 975, 909, 725, 0.03]
 
 app = FastAPI()
 _blocco = threading.Lock()
@@ -72,57 +80,80 @@ def _libera_gb():
     return libera / GB
 
 
-def mira_occupata(url=MIRA_SLOTS):
-    """True se llama-server di Mira sta generando. Se non risponde si considera libera."""
+def mira_occupata(url=MIRA_SLOTS, soglia=None):
+    """True se almeno PAUSA_SLOT posti di llama-server stanno generando. Se non risponde si considera libera.
+    Su Thunder Mira ha 4 posti e i lavori di Allusive ne tengono occupato spesso uno: con la soglia a 1
+    il video resterebbe in pausa per ore."""
     try:
         with urllib.request.urlopen(url, timeout=2) as r:
             slots = json.load(r)
-        return any(s.get("is_processing") for s in slots if isinstance(s, dict))
+        occupati = sum(1 for s in slots if isinstance(s, dict) and s.get("is_processing"))
+        return occupati >= (soglia or PAUSA_SLOT)
     except (OSError, ValueError, TypeError):
         return False
 
 
 def _carica():
+    """Carica i pesi direttamente in VRAM (~36 GB in bf16), senza passare dalla RAM: la macchina ha 64 GB
+    in comune con Mira e le immagini, e il caricamento in RAM faceva intervenire l'OOM killer (6/12/2026)."""
     if _stato["caricato"]:
-        return
-    from diffusers import AutoencoderKLWan, WanImageToVideoPipeline, WanPipeline
-    t0 = time.time()
-    vae = AutoencoderKLWan.from_pretrained(MODELLO, subfolder="vae", torch_dtype=torch.float32)
-    testo = WanPipeline.from_pretrained(MODELLO, vae=vae, torch_dtype=torch.bfloat16)
-    try:
-        testo.vae.enable_tiling()
-    except (AttributeError, NotImplementedError):
-        pass
-    _m.update(testo=testo, immagine=WanImageToVideoPipeline.from_pipe(testo))
-    _stato["caricato"] = True
-    print(f"Wan 2.2 in RAM in {time.time() - t0:.1f}s", flush=True)
-
-
-def _su_gpu():
-    if _stato["sulla_gpu"]:
         return True
     if _libera_gb() < SERVE_GB:
         return False
-    _m["testo"].to("cuda")
-    _stato["sulla_gpu"] = True
+    from diffusers import AutoencoderKLLTXVideo, LTXConditionPipeline, LTXVideoTransformer3DModel
+    from transformers import T5EncoderModel
+    t0 = time.time()
+    su = {"": "cuda"}
+    transformer = LTXVideoTransformer3DModel.from_pretrained(MODELLO, subfolder="transformer",
+                                                             torch_dtype=torch.bfloat16, device_map=su)
+    testo = T5EncoderModel.from_pretrained(MODELLO, subfolder="text_encoder", torch_dtype=torch.bfloat16, device_map=su)
+    vae = AutoencoderKLLTXVideo.from_pretrained(MODELLO, subfolder="vae", torch_dtype=torch.bfloat16, device_map=su)
+    pipe = LTXConditionPipeline.from_pretrained(MODELLO, transformer=transformer, text_encoder=testo, vae=vae,
+                                                torch_dtype=torch.bfloat16)
+    pipe.vae.enable_tiling()
+    _m["pipe"] = pipe
+    _stato["caricato"] = _stato["sulla_gpu"] = True
+    print(f"LTX-Video in VRAM in {time.time() - t0:.1f}s ({_libera_gb():.1f} GB liberi)", flush=True)
     return True
 
 
 def _scarica_gpu():
-    if _stato["sulla_gpu"]:
-        _m["testo"].to("cpu")
-        _stato["sulla_gpu"] = False
+    # Si toglie tutto, anche dalla RAM: la macchina ha 64 GB in comune con Mira e le immagini.
+    _m.clear()
+    _stato["caricato"] = _stato["sulla_gpu"] = False
+    import gc
+    gc.collect()
     torch.cuda.empty_cache()
 
 
 def _sorvegliante():
     while True:
         time.sleep(15)
-        if _stato["sulla_gpu"] and time.time() - _stato["ultimo_uso"] > SCARICA_DOPO:
+        if _stato["caricato"] and time.time() - _stato["ultimo_uso"] > SCARICA_DOPO:
             with _blocco:
-                if time.time() - _stato["ultimo_uso"] > SCARICA_DOPO:
+                if _stato["caricato"] and time.time() - _stato["ultimo_uso"] > SCARICA_DOPO:
                     _scarica_gpu()
-                    print("Wan scaricato dalla VRAM dopo inattività", flush=True)
+                    print("LTX-Video tolto da RAM e VRAM dopo inattività", flush=True)
+
+
+def _salva(id, mp4):
+    try:
+        os.makedirs(USCITE, exist_ok=True)
+        with open(os.path.join(USCITE, id + ".mp4"), "wb") as f:
+            f.write(mp4)
+        vecchi = sorted((os.path.join(USCITE, n) for n in os.listdir(USCITE) if n.endswith(".mp4")), key=os.path.getmtime)
+        for v in vecchi[:-TIENI_FILE]:
+            os.remove(v)
+    except OSError as e:
+        print("video non salvato su disco:", e, flush=True)
+
+
+def _dal_disco(id):
+    try:
+        with open(os.path.join(USCITE, id + ".mp4"), "rb") as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 class Richiesta(BaseModel):
@@ -131,18 +162,18 @@ class Richiesta(BaseModel):
     larghezza: int = Field(1280, ge=256, le=1280)
     altezza: int = Field(704, ge=256, le=1280)
     secondi: float = Field(5, ge=1, le=5)
-    passi: int = Field(40, ge=8, le=50)
+    passi: int = Field(len(PASSI), ge=1, le=50)  # ignorato: il modello distillato ha passi fissi
     seme: int | None = None
 
 
 def fotogrammi(secondi):
-    """Wan vuole 4k+1 fotogrammi."""
+    """LTX-Video vuole 8k+1 fotogrammi."""
     n = int(round(secondi * FPS))
-    return max(5, (n - 1) // 4 * 4 + 1)
+    return max(9, n // 8 * 8 + 1)
 
 
 def misura(larghezza, altezza):
-    """Il VAE di Wan 2.2 comprime 16×16 e il transformer lavora a blocchi di 2: multipli di 32."""
+    """LTX-Video vuole lati multipli di 32."""
     return max(256, larghezza // 32 * 32), max(256, altezza // 32 * 32)
 
 
@@ -167,10 +198,9 @@ class _Occupata(Exception):
 def _produci(lav):
     r = lav.r
     t0 = time.time()
-    _carica()
-    _stato["ultimo_uso"] = time.time()
-    if not _su_gpu():
+    if not _carica():
         raise _Occupata()
+    _stato["ultimo_uso"] = time.time()
     seme = r.seme if r.seme is not None else int.from_bytes(os.urandom(4), "little")
     w, h = misura(r.larghezza, r.altezza)
     # Dopo una memoria esaurita si riprova una volta a 832x480 (anche il transformer lavora meno).
@@ -188,26 +218,28 @@ def _produci(lav):
         return kw
 
     comuni = dict(prompt=r.prompt, negative_prompt=NEGATIVO, height=h, width=w, num_frames=fotogrammi(r.secondi),
-                  num_inference_steps=r.passi, guidance_scale=5.0,
-                  generator=torch.Generator("cuda").manual_seed(seme), callback_on_step_end=passo)
+                  timesteps=PASSI, decode_timestep=0.05, decode_noise_scale=0.025, image_cond_noise_scale=0.0,
+                  guidance_scale=1.0, guidance_rescale=0.7, frame_rate=FPS,
+                  generator=torch.Generator("cpu").manual_seed(seme), callback_on_step_end=passo)
     try:
         with torch.inference_mode():
             if r.immagine:
                 from PIL import Image
+                from diffusers.pipelines.ltx.pipeline_ltx_condition import LTXVideoCondition
                 foto = Image.open(io.BytesIO(base64.b64decode(r.immagine))).convert("RGB").resize((w, h))
-                frames = _m["immagine"](image=foto, **comuni).frames[0]
-            else:
-                frames = _m["testo"](**comuni).frames[0]
+                comuni["conditions"] = [LTXVideoCondition(image=foto, frame_index=0)]
+            frames = _m["pipe"](**comuni).frames[0]
     except torch.cuda.OutOfMemoryError as e:
         print(f"memoria GPU esaurita a {w}x{h} ({_libera_gb():.1f} GB liberi): {str(e)[:300]}", flush=True)
         _scarica_gpu()
         if getattr(lav, "ridotto", False):
-            raise RuntimeError("memoria GPU esaurita anche a 832x480")
+            raise RuntimeError("memoria GPU esaurita anche a misura ridotta")
         lav.ridotto = True
         raise _Occupata()
     from diffusers.utils import export_to_video
     with tempfile.NamedTemporaryFile(suffix=".mp4") as f:
-        export_to_video(frames, f.name, fps=FPS)
+        # Qualità 6 su 10: file più piccolo (~1-2 MB per 5 secondi), viaggia meglio fino al telefono.
+        export_to_video(frames, f.name, fps=FPS, quality=6)
         mp4 = open(f.name, "rb").read()
     torch.cuda.empty_cache()
     _stato["ultimo_uso"] = time.time()
@@ -224,13 +256,16 @@ def _esecutore():
             with _blocco:
                 try:
                     lav.mp4, lav.ms, lav.seme = _produci(lav)
+                    _salva(lav.id, lav.mp4)
                     lav.stato = "pronto"
                     _stato["errore"] = None
                     break
                 except _Occupata:
                     _stato["in_attesa_gpu"] = True
                 except Exception as e:
-                    lav.stato, lav.errore = "errore", "Il generatore video non è pronto."
+                    import traceback
+                    traceback.print_exc()
+                    lav.stato, lav.errore = "errore", "Non sono riuscita a creare il video: riprova con una richiesta diversa."
                     _stato["errore"] = repr(e)[:500]
                     break
             time.sleep(10)
@@ -259,7 +294,7 @@ def _risposta(lav):
     if lav.stato == "errore":
         return Response(lav.errore, status_code=503)
     return JSONResponse({"lavoro": lav.id, "stato": lav.stato, "davanti": _davanti(lav),
-                         "passo": lav.passo, "di": lav.r.passi}, status_code=202,
+                         "passo": lav.passo, "di": len(PASSI)}, status_code=202,
                         headers={"x-mira-lavoro": lav.id, "retry-after": "30"})
 
 
@@ -279,6 +314,10 @@ def nuovo_lavoro(r: Richiesta):
 def lavoro(id: str):
     lav = _lavori.get(id)
     if not lav:
+        # Dopo un riavvio del servizio il video finito è ancora su disco.
+        mp4 = _dal_disco(id) if len(id) == 12 and all(c in "0123456789abcdef" for c in id) else None
+        if mp4:
+            return Response(mp4, media_type="video/mp4", headers={"x-mira-lavoro": id})
         return Response(status_code=404)
     return _risposta(lav)
 
