@@ -420,7 +420,18 @@ export default {
             if(esplicitaWeb)return rispostaRicerca('La ricerca web non è disponibile al momento. Riprova più tardi.',domanda.stream===true);
           }
         }
-        const res=await chiamaPod(domanda,60000);
+        // 60 secondi per la risposta del pod, poi lo streaming continua senza limite:
+        // con l'intensità di pensiero alta Mira può ragionare per più di un minuto.
+        const attesa=new AbortController();
+        const timer=setTimeout(()=>attesa.abort(),60000);
+        let res;
+        try {
+          res=await fetch('https://'+host+'/v1/surrexi2/completions',{
+            method:'POST',redirect:'manual',body:JSON.stringify(domanda),
+            headers:{'content-type':'application/json','x-surrexi2-token':token},
+            signal:attesa.signal,
+          });
+        } finally { clearTimeout(timer); }
         if(res.ok&&res.headers.get('x-surrexi-personalita')!=='surrexi2')return errore('Il pod non ha confermato il modello Qwen4.',503);
         if(!res.ok&&(res.status>=500||res.status<400||res.status===403))return errore('Qwen4 non è ancora raggiungibile sul pod.',503);
         const headers=new Headers({'cache-control':'no-store','content-type':res.headers.get('content-type')||'application/json'});

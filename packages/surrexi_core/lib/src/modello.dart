@@ -265,7 +265,7 @@ class Modello {
   /// riceve il testo scritto finora a ogni nuovo pezzo, e il Future restituisce
   /// la risposta completa alla fine.
   Future<String> chiedi(List<Turno> storia,
-      {void Function(String testoFinora)? onPezzo, String stile = '', int maxToken = 400, String personalita = 'surrexi', Conversazione? conversazione, ArchivioFatti? fattiChat, MemoriaPersonale? personale, String? domandaPersonale, bool rigenerata = false}) async {
+      {void Function(String testoFinora)? onPezzo, void Function(int caratteri)? onPensiero, String? pensiero, String stile = '', int maxToken = 400, String personalita = 'surrexi', Conversazione? conversazione, ArchivioFatti? fattiChat, MemoriaPersonale? personale, String? domandaPersonale, bool rigenerata = false}) async {
     _interrotta = false;
     ultimeFonti = const [];
     if (personalita == 'surrexi2' && storia.isNotEmpty) {
@@ -320,6 +320,8 @@ class Modello {
       ],
       'temperature': 0.7,
       'max_tokens': maxToken,
+      // Intensità di pensiero (basso, medio, alto, max): la legge solo il gateway di Mira.
+      if (personalita == 'surrexi2' && pensiero != null) 'intensita': pensiero,
     };
     if (manuale && personalita == 'surrexi') {
       try {
@@ -331,7 +333,7 @@ class Modello {
         // qualunque problema con l'indirizzo manuale: si prova comunque quello automatico
       }
     }
-    if (onPezzo != null) return _chiediInStreaming(corpo, onPezzo);
+    if (onPezzo != null) return _chiediInStreaming(corpo, onPezzo, onPensiero);
     final r = await _http
         .post(Uri.parse('$serverBase${_rottaChat(personalita)}'), headers: _intestazioniChat(personalita), body: jsonEncode(corpo))
         .timeout(const Duration(seconds: 60));
@@ -415,7 +417,7 @@ class Modello {
   /// Chat in streaming: legge gli eventi SSE "data: {choices:[{delta:{content}}]}"
   /// del server. Se il server risponde invece con un JSON normale (pod che si
   /// sta caricando, errore), lo si legge come una risposta intera.
-  Future<String> _chiediInStreaming(Map<String, dynamic> corpo, void Function(String) onPezzo) async {
+  Future<String> _chiediInStreaming(Map<String, dynamic> corpo, void Function(String) onPezzo, [void Function(int)? onPensiero]) async {
     corpo['stream'] = true;
     final rq = http.Request('POST', Uri.parse('$serverBase${_rottaChat(corpo['personalita'] as String)}'))
       ..headers.addAll(_intestazioniChat(corpo['personalita'] as String))
@@ -427,6 +429,7 @@ class Modello {
       return _leggiChat(await http.Response.fromStream(r).timeout(const Duration(seconds: 60)));
     }
     final grezzo = StringBuffer();
+    var pensiero = 0;
     final datiEvento = <String>[];
     String? errore;
     final righe = r.stream.timeout(const Duration(seconds: 60))
@@ -451,6 +454,12 @@ class Modello {
           continue;
         }
         final delta = ((j['choices'] as List).first as Map)['delta'] as Map?;
+        // Ragionamento di Mira (intensità di pensiero): non si mostra, si conta.
+        final ragionamento = delta?['reasoning_content'];
+        if (ragionamento is String && ragionamento.isNotEmpty && grezzo.isEmpty) {
+          pensiero += ragionamento.length;
+          onPensiero?.call(pensiero);
+        }
         final c = delta?['content'] as String?;
         if (c != null && c.isNotEmpty) {
           grezzo.write(c);

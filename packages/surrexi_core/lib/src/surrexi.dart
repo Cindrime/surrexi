@@ -154,7 +154,7 @@ class Surrexi {
   String personalita = 'surrexi';
 
   Future<Risposta> rispondi(String domanda,
-      {void Function(String testoFinora)? onPezzo, List<String> foto = const [], String? lunghezza, String? domandaPersonale, bool rigenerata = false, Conversazione? conversazione}) async {
+      {void Function(String testoFinora)? onPezzo, void Function(int caratteri)? onPensiero, List<String> foto = const [], String? lunghezza, String? domandaPersonale, bool rigenerata = false, Conversazione? conversazione}) async {
     final sessione = _sessioneChat;
     final q = domanda.trim();
     if (q.isEmpty) return const Risposta('', Fonte.nessuna);
@@ -182,6 +182,8 @@ class Surrexi {
             domandaPersonale: domandaPersonale, rigenerata: rigenerata,
             personale: prova || personalita != 'surrexi2' ? null : personale,
             onPezzo: onPezzo,
+            onPensiero: onPensiero,
+            pensiero: personalita == 'surrexi2' ? stile.pensiero : null,
             stile: stile.istruzione(lunghezzaForzata: lung),
             // Mira (Qwen4 tutta sulla GPU) scrive circa 90 parole al secondo: può dare risposte
             // molto più lunghe, entro il minuto concesso dal server per ogni richiesta.
@@ -256,12 +258,12 @@ class Surrexi {
 
   /// Rifà l'ultima domanda per avere una risposta diversa («chiedi di nuovo»).
   /// Toglie dalla cronologia l'ultima domanda e la sua risposta, poi richiede.
-  Future<Risposta> rigenera(String domanda, {void Function(String testoFinora)? onPezzo, Conversazione? conversazione}) async {
+  Future<Risposta> rigenera(String domanda, {void Function(String testoFinora)? onPezzo, void Function(int caratteri)? onPensiero, Conversazione? conversazione}) async {
     if (storia.isNotEmpty && !storia.last.io) storia.removeLast();
     if (storia.isNotEmpty && storia.last.io && storia.last.testo == domanda.trim()) storia.removeLast();
     // la domanda rifatta riusa le stesse foto senza contare come domanda nuova
     if (_domandeDopoFoto > 0) _domandeDopoFoto--;
-    final r = await rispondi(domanda, onPezzo: onPezzo, conversazione: conversazione, rigenerata: true);
+    final r = await rispondi(domanda, onPezzo: onPezzo, onPensiero: onPensiero, conversazione: conversazione, rigenerata: true);
     if (!prova && personalita == 'surrexi' && r.fonte == Fonte.modello) {
       await feedback.aggiungi({'tipo': 'rigenera', 'domanda': senzaNome(domanda), 'risposta': senzaNome(r.testo)});
     }
