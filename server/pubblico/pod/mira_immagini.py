@@ -58,11 +58,11 @@ def _carica_ram():
     t0 = time.time()
     transformer = FluxTransformer2DModel.from_single_file(
         TRANSFORMER, config=BASE, subfolder="transformer", torch_dtype=BF16)
-    # Lo schema predefinito di diffusers lascia in bf16 tutto ciò che si chiama «norm», compresi i grandi
-    # Linear di modulazione (norm1.linear): 2,2 GB in più. Qui restano in bf16 solo ingressi e uscita.
-    transformer.enable_layerwise_casting(
-        storage_dtype=FP8, compute_dtype=BF16,
-        skip_modules_pattern=("^x_embedder$", "^context_embedder$", "time_text_embed", "^proj_out$"))
+    # enable_layerwise_casting() di FluxTransformer2DModel lascia sempre in bf16 tutto ciò che si chiama
+    # «norm», compresi i grandi Linear di modulazione (norm1.linear): 2,2 GB in più. Il file è già tutto
+    # in fp8, quindi tenerli in fp8 non perde precisione. Restano in bf16 solo ingressi e uscita.
+    apply_layerwise_casting(transformer, storage_dtype=FP8, compute_dtype=BF16,
+                            skip_modules_pattern=["^x_embedder$", "^context_embedder$", "time_text_embed", "^proj_out$"])
     testo = FluxPipeline.from_pretrained(BASE, transformer=None, vae=None, torch_dtype=BF16)
     # T5-XXL in fp8 solo per i Linear: da 9,5 a circa 5 GB. «wo» resta com'è perché T5
     # controlla il suo dtype prima di chiamarlo (e lo tiene apposta a precisione più alta).
