@@ -1,0 +1,28 @@
+name: thunder-prendi-video
+# Stampa nel log, in base64, l'ultimo video salvato sulla A100 (/workspace/video/uscite), per
+# mostrarlo in chat ad Andrei. Sola lettura. Avvio: push di server/bootstrap/avvia-prendi-video.txt.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-prendi-video.txt']
+permissions:
+  contents: read
+jobs:
+  prendi:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+    steps:
+      - run: |
+          set -euo pipefail
+          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          indice=$(echo "$lista" | jq -r 'to_entries[] | select(.value.uuid=="5qbvdn14") | .key')
+          ip=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].ip'); porta=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].port')
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/p
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            -d "$(jq -n --arg k "$(cat ~/.ssh/p.pub)" '{public_key:$k}')" "$API/v1/instances/$indice/add_key" >/dev/null
+          sleep 5
+          ssh -i ~/.ssh/p -p "$porta" -o StrictHostKeyChecking=no -o BatchMode=yes ubuntu@"$ip" \
+            'sudo bash -c "ls -la /workspace/video/uscite/; f=\$(ls -t /workspace/video/uscite/*.mp4 | head -1); echo FILE \$f; echo INIZIOVIDEO; base64 -w0 \$f; echo; echo FINEVIDEO"'

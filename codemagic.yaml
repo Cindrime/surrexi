@@ -105,6 +105,12 @@ workflows:
           V=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+/-/')
           rm -rf Payload && mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
           test -d Payload/Runner.app
+          # L'estensione «Condividi con Mira» deve stare dentro l'app, altrimenti Mira non compare nel menu Condividi.
+          if [ "${SENZA_CONDIVIDI:-0}" != "1" ]; then
+            test -f Payload/Runner.app/PlugIns/CondividiConMira.appex/CondividiConMira
+            /usr/libexec/PlistBuddy -c "Print :NSExtension" Payload/Runner.app/PlugIns/CondividiConMira.appex/Info.plist
+            echo "Estensione presente: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/Runner.app/PlugIns/CondividiConMira.appex/Info.plist) $(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' Payload/Runner.app/PlugIns/CondividiConMira.appex/Info.plist)"
+          fi
           cp firebase/GoogleService-Info.plist Payload/Runner.app/GoogleService-Info.plist
           zip -qr "Surrexi-$V.ipa" Payload
           test $(stat -f%z "Surrexi-$V.ipa") -gt 1000000
