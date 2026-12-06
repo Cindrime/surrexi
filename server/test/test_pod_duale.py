@@ -77,6 +77,51 @@ class PodDuale(unittest.TestCase):
                 self.assertEqual(r.status_code, status)
             up.assert_called_once()
 
+    def test_strati_gpu_e_programma_gia_compilato(self):
+        for modelli, libera, strati in [('mira', '20000', '-ngl 999'), ('entrambe', '40000', '-ngl 999'), ('entrambe', '12000', '-ngl 10')]:
+            with self.subTest(modelli=modelli, libera=libera), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                script = work/'surrexi2_avvio.sh'
+                shutil.copyfile(POD/script.name, script)
+                nomi = [r.split()[2] for r in (POD/'qwen4-files.tsv').read_text().splitlines()]
+                (work/'qwen4-files.tsv').write_text(''.join(f'{hashlib.sha256(n.encode()).hexdigest()} {len(n)} {n}\n' for n in nomi))
+                def stub(name, text):
+                    p = work/name
+                    p.write_text('#!/bin/bash\nset -eu\n'+text)
+                    p.chmod(0o700)
+                stub('curl', '''
+if [[ "$*" == *"/salute"* ]]; then echo '{"pronto":true}'; exit 0; fi
+url="${!#}"; name="${url##*/}"
+while [[ "$1" != -o ]]; do shift; done
+printf %s "$name" > "$2"''')
+                stub('sleep', '/bin/sleep 0.1')
+                stub('git', '''if [[ "$1" == init ]]; then mkdir -p "${!#}/.git"; fi''')
+                stub('nvcc', 'exit 0')
+                stub('nvidia-smi', 'echo ' + libera)
+                stub('cmake', '''
+echo "$*" >> "$TEST/cmake.log"
+if [[ "$1" == --build ]]; then mkdir -p "$2/bin"; cp "$TEST/finto-motore" "$2/bin/llama-server"; fi''')
+                stub('finto-motore', '[[ "${1:-}" == --version ]] && exit 0\necho "$*" >> "$TEST/avvii"; exec /bin/sleep 30')
+                env = {**os.environ, 'PATH': str(work)+':'+os.environ['PATH'], 'SURREXI2_DIR': str(work/'modello'),
+                       'TEST': str(work), 'SURREXI_MODELLI': modelli}
+                for giro in [1, 2]:
+                    proc = subprocess.Popen(['bash', script], env=env, start_new_session=True,
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    try:
+                        for _ in range(200):
+                            if (work/'avvii').exists() and len((work/'avvii').read_text().splitlines()) >= giro: break
+                            time.sleep(.05)
+                        else: self.fail('Il modello non è partito')
+                        self.assertIn(strati, (work/'avvii').read_text().splitlines()[-1])
+                    finally:
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    if giro == 1:
+                        # Il disco perde i sorgenti (macchina nuova) ma conserva la copia compilata del backup.
+                        for d in (work/'modello').glob('runtime-*'): shutil.rmtree(d)
+                compilazioni = (work/'cmake.log').read_text().count('--build')
+                self.assertEqual(compilazioni, 1, 'la seconda macchina non deve ricompilare')
+                self.assertIn('80;86;89;90', (work/'cmake.log').read_text())
+
     def test_disco_nuovo_ripresa_e_riavvio_senza_download(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
@@ -100,7 +145,7 @@ if [[ ! -e "$TEST/primo" ]]; then touch "$TEST/primo"; echo corrupt > "$2"; else
 if [[ "$1" == --build ]]; then
   mkdir -p "$2/bin"; cp "$TEST/finto-motore" "$2/bin/llama-server"
 fi''')
-            stub('finto-motore','echo "$*" >> "$TEST/avvii"; exec /bin/sleep 30')
+            stub('finto-motore','[[ "${1:-}" == --version ]] && exit 0\necho "$*" >> "$TEST/avvii"; exec /bin/sleep 30')
             env={**os.environ,'PATH':str(work)+':'+os.environ['PATH'],'SURREXI2_DIR':str(work/'modello'),'TEST':str(work)}
             for target in [1,2]:
                 proc=subprocess.Popen(['bash',script],env=env,start_new_session=True,
