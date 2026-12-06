@@ -32,6 +32,9 @@ class ImmaginiTest(unittest.TestCase):
             r = chiama({"prompt": "un gatto", "riscrivi": False})
         self.assertEqual(r.status_code, 503)
 
+    def test_lavoro_con_id_non_valido(self):
+        self.assertEqual(chiama({"lavoro": "../stato"}).status_code, 400)
+
     def test_riscrittura_senza_qwen_usa_il_testo(self):
         with mock.patch.object(gw, "UPSTREAM", "http://127.0.0.1:9/v1/chat/completions"):
             self.assertEqual(gw._prompt_inglese("un gatto sul tetto"), "un gatto sul tetto")

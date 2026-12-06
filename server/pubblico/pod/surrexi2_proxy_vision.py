@@ -271,7 +271,8 @@ def _prompt_inglese(richiesta):
 
 async def immagine_surrexi2(req: Request, token: str):
     """POST {"prompt": "...", "larghezza"?, "altezza"?, "seme"?, "riscrivi"?: true}
-    -> {"immagine": "<jpeg base64>", "prompt": "...", "seme": n, "ms": n}"""
+    -> 200 {"immagine": "<jpeg base64>", "prompt": "...", "seme": n, "ms": n}
+    -> 202 {"lavoro": id, "davanti": n, "messaggio": ...} se la GPU è occupata: si richiama con {"lavoro": id}"""
     negato = _accesso(token)
     if negato:
         return negato
@@ -280,6 +281,12 @@ async def immagine_surrexi2(req: Request, token: str):
         if len(raw) > 16 * 1024:
             return errore(413, "Richiesta troppo lunga.")
         d = json.loads(raw)
+        # Seconda chiamata per un'immagine rimasta in coda perché la GPU era occupata.
+        if isinstance(d.get("lavoro"), str):
+            if not re.fullmatch(r"[0-9a-f]{12}", d["lavoro"]):
+                raise ValueError()
+            r = urllib.request.Request(IMMAGINI + "/lavori/" + d["lavoro"], method="GET")
+            return await _immagine_dal_servizio(r, d.get("prompt") or "")
         richiesta = str(d.get("prompt") or "").strip()
         if not 2 <= len(richiesta) <= 1500:
             raise ValueError()
@@ -295,14 +302,26 @@ async def immagine_surrexi2(req: Request, token: str):
         corpo["seme"] = seme
     r = urllib.request.Request(IMMAGINI + "/genera", data=json.dumps(corpo).encode(),
                                headers={"Content-Type": "application/json"}, method="POST")
+    return await _immagine_dal_servizio(r, prompt)
+
+
+async def _immagine_dal_servizio(r, prompt):
     try:
         risposta = await run_in_threadpool(lambda: urllib.request.urlopen(r, timeout=170))
         with risposta:
             jpeg = await run_in_threadpool(risposta.read)
             ms, seme = risposta.headers.get("x-mira-ms"), risposta.headers.get("x-mira-seme")
+            if risposta.status == 202:
+                # GPU occupata da Mira o da Allusive: l'immagine resta in coda sul pod.
+                coda = json.loads(jpeg)
+                return JSONResponse({"lavoro": coda.get("lavoro"), "davanti": coda.get("davanti", 0), "prompt": prompt,
+                                     "messaggio": "La GPU è occupata: l'immagine è in coda e parte appena c'è posto."},
+                                    status_code=202, headers={"Cache-Control": "no-store", "Retry-After": "20"})
     except urllib.error.HTTPError as ex:
         messaggio = ex.read().decode("utf-8", "replace")[:200] if ex.code == 503 else ""
         ex.close()
+        if ex.code == 404:
+            return errore(404, "Immagine non trovata: richiedila di nuovo.")
         return errore(503, messaggio or "Le immagini non sono disponibili in questo momento.")
     except OSError:
         return errore(503, "Le immagini non sono attive sul pod.")

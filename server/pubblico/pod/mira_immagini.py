@@ -9,34 +9,42 @@ Memoria (misurata il 6/12/2026 su A40 da 46 GB, con Qwen4 di Mira fisso a 21,8 G
 - il transformer è in fp8 (circa 12 GB) e viene calcolato in bf16 strato per strato;
 - T5 è anche lui in fp8 (circa 5 GB): sale in VRAM solo per leggere il testo, poi torna in RAM;
 - dopo SCARICA_DOPO secondi senza richieste (5 minuti) anche il transformer torna in RAM.
-Se la VRAM libera non basta (per esempio Allusive sta usando la GPU) risponde 503 invece di
-rischiare di far mancare memoria a Mira.
+Se la VRAM libera non basta (per esempio Allusive sta usando la GPU) l'immagine resta in coda e
+parte appena c'è posto: FLUX non toglie mai memoria a Mira o ad Allusive.
 
   POST /genera {"prompt": "...", "larghezza": 1024, "altezza": 1024, "passi": 4, "seme": 123}
        -> image/jpeg (intestazioni x-mira-ms, x-mira-seme)
+       -> se dopo 150 s la GPU è ancora occupata: 202 {"lavoro": id} e l'immagine resta in coda
+  POST /lavori {...}   -> 202 {"lavoro": id, "davanti": n}   (per i lotti, es. copertine)
+  GET  /lavori/{id}    -> image/jpeg quando è pronta, altrimenti 202
   GET  /stato
 """
 import io
 import os
+import queue
 import threading
 import time
 
 import torch
 from fastapi import FastAPI, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 BASE = os.environ.get("FLUX_BASE", "/workspace/flux/modelli/schnell")
 TRANSFORMER = os.environ.get("FLUX_TRANSFORMER", "/workspace/flux/modelli/kijai/flux1-schnell-fp8-e4m3fn.safetensors")
 SCARICA_DOPO = int(os.environ.get("FLUX_SCARICA_DOPO", "300"))
 # Margine che deve restare libero in VRAM dopo aver caricato un pezzo del modello.
-MARGINE_GB = float(os.environ.get("FLUX_MARGINE_GB", "4"))
+# Con il transformer in fp8 (12 GB) servono circa 14 GB liberi per caricarlo.
+MARGINE_GB = float(os.environ.get("FLUX_MARGINE_GB", "2"))
+ATTESA_SINCRONA = float(os.environ.get("FLUX_ATTESA", "150"))
+ATTESA_PASSO = float(os.environ.get("FLUX_ATTESA_PASSO", "5"))
 GB = 1024 ** 3
 FP8 = torch.float8_e4m3fn
 BF16 = torch.bfloat16
 
 app = FastAPI()
 _blocco = threading.Lock()
-_stato = {"caricato_ram": False, "transformer_gpu": False, "ultimo_uso": 0.0, "immagini": 0, "errore": None}
+_stato = {"caricato_ram": False, "in_attesa_gpu": False, "transformer_gpu": False, "ultimo_uso": 0.0, "immagini": 0, "errore": None}
 _m = {}
 
 
@@ -147,43 +155,130 @@ def stato():
     return {**_stato, "vram_libera_gb": round(libera, 1) if libera else None, "scarica_dopo_s": SCARICA_DOPO}
 
 
-@app.post("/genera")
-def genera(r: Richiesta):
-    if not _blocco.acquire(timeout=120):
-        return Response("Sto già disegnando: riprova tra poco.", status_code=503)
+class _Lavoro:
+    def __init__(self, r):
+        self.id = os.urandom(6).hex()
+        self.r, self.stato, self.creato = r, "in_coda", time.time()
+        self.jpeg = self.errore = None
+        self.ms = self.seme = None
+        self.fatto = threading.Event()
+
+
+_coda = queue.Queue()
+_lavori = {}  # id -> _Lavoro (gli ultimi TIENI_LAVORI)
+TIENI_LAVORI = 50
+
+
+class _Occupata(Exception):
+    pass
+
+
+def _produci(r):
+    """Una immagine. Solleva _Occupata se ora la VRAM non basta: chi chiama aspetta e riprova."""
+    t0 = time.time()
+    _carica_ram()
+    _stato["ultimo_uso"] = time.time()
+    emb = _testo_in_embedding(r.prompt)
+    if emb is None or not _transformer_su_gpu():
+        raise _Occupata()
+    seme = r.seme if r.seme is not None else int.from_bytes(os.urandom(4), "little")
+    w, h = r.larghezza // 16 * 16, r.altezza // 16 * 16
     try:
-        t0 = time.time()
-        try:
-            _carica_ram()
-        except Exception as e:  # pesi mancanti o libreria diversa: lo si vede in /stato
-            _stato["errore"] = repr(e)[:500]
-            return Response("Il modello per le immagini non è pronto.", status_code=503)
-        _stato["ultimo_uso"] = time.time()
-        emb = _testo_in_embedding(r.prompt)
-        if emb is None or not _transformer_su_gpu():
-            return Response("La GPU è occupata: riprova tra qualche minuto.", status_code=503)
-        seme = r.seme if r.seme is not None else int.from_bytes(os.urandom(4), "little")
-        w, h = r.larghezza // 16 * 16, r.altezza // 16 * 16
         with torch.inference_mode():
             img = _m["immagine"](
                 prompt_embeds=emb[0], pooled_prompt_embeds=emb[1], width=w, height=h,
                 num_inference_steps=r.passi, guidance_scale=0.0, max_sequence_length=256,
                 generator=torch.Generator("cuda").manual_seed(seme),
             ).images[0]
-        picco = torch.cuda.max_memory_allocated() / GB
-        torch.cuda.reset_peak_memory_stats()
-        torch.cuda.empty_cache()
-        print(f"immagine {w}x{h} in {time.time() - t0:.1f}s, picco VRAM {picco:.1f} GB", flush=True)
-        buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=r.qualita)
-        _stato["ultimo_uso"] = time.time()
-        _stato["immagini"] += 1
-        _stato["errore"] = None
-        ms = int((time.time() - t0) * 1000)
-        return Response(buf.getvalue(), media_type="image/jpeg",
-                        headers={"x-mira-ms": str(ms), "x-mira-seme": str(seme)})
     except torch.cuda.OutOfMemoryError:
         _scarica_gpu()
-        return Response("La GPU è occupata: riprova tra qualche minuto.", status_code=503)
-    finally:
-        _blocco.release()
+        raise _Occupata()
+    picco = torch.cuda.max_memory_allocated() / GB
+    torch.cuda.reset_peak_memory_stats()
+    torch.cuda.empty_cache()
+    print(f"immagine {w}x{h} in {time.time() - t0:.1f}s, picco VRAM {picco:.1f} GB", flush=True)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=r.qualita)
+    _stato["ultimo_uso"] = time.time()
+    _stato["immagini"] += 1
+    return buf.getvalue(), int((time.time() - t0) * 1000), seme
+
+
+def _esecutore():
+    """Gestore della GPU: un lavoro alla volta, in ordine. Se la VRAM libera non basta (Mira e Allusive
+    hanno la precedenza) il lavoro resta in coda e si riprova ogni ATTESA_PASSO secondi, senza mai
+    forzare: FLUX entra solo quando c'è posto."""
+    while True:
+        lav = _coda.get()
+        lav.stato = "in_corso"
+        avvisato = False
+        while True:
+            with _blocco:
+                try:
+                    lav.jpeg, lav.ms, lav.seme = _produci(lav.r)
+                    lav.stato = "pronto"
+                    _stato["errore"] = None
+                    break
+                except _Occupata:
+                    _stato["in_attesa_gpu"] = True
+                except Exception as e:  # pesi mancanti o libreria diversa: lo si vede in /stato
+                    lav.stato, lav.errore = "errore", "Il modello per le immagini non è pronto."
+                    _stato["errore"] = repr(e)[:500]
+                    break
+            if not avvisato:
+                print(f"lavoro {lav.id} in coda: VRAM libera {_libera_gb():.1f} GB, aspetto", flush=True)
+                avvisato = True
+            time.sleep(ATTESA_PASSO)
+        _stato["in_attesa_gpu"] = False
+        lav.fatto.set()
+
+
+threading.Thread(target=_esecutore, daemon=True).start()
+
+
+def _accoda(r):
+    lav = _Lavoro(r)
+    _lavori[lav.id] = lav
+    for vecchio in list(_lavori)[:-TIENI_LAVORI]:
+        if _lavori[vecchio].fatto.is_set():
+            del _lavori[vecchio]
+    _coda.put(lav)
+    return lav
+
+
+def _in_coda_prima(lav):
+    return sum(1 for x in _lavori.values() if x.stato == "in_coda" and x.creato < lav.creato)
+
+
+def _risposta(lav):
+    if lav.stato == "pronto":
+        return Response(lav.jpeg, media_type="image/jpeg",
+                        headers={"x-mira-ms": str(lav.ms), "x-mira-seme": str(lav.seme), "x-mira-lavoro": lav.id})
+    if lav.stato == "errore":
+        return Response(lav.errore, status_code=503)
+    # Ancora in coda: il risultato resta disponibile su /lavori/{id}.
+    return JSONResponse({"lavoro": lav.id, "stato": lav.stato, "davanti": _in_coda_prima(lav)}, status_code=202,
+                        headers={"x-mira-lavoro": lav.id, "retry-after": "20"})
+
+
+@app.post("/genera")
+def genera(r: Richiesta):
+    """Aspetta l'immagine fino a ATTESA_SINCRONA secondi; se la GPU è occupata più a lungo risponde 202
+    con l'id del lavoro, che resta in coda."""
+    lav = _accoda(r)
+    lav.fatto.wait(ATTESA_SINCRONA)
+    return _risposta(lav)
+
+
+@app.post("/lavori")
+def nuovo_lavoro(r: Richiesta):
+    lav = _accoda(r)
+    return JSONResponse({"lavoro": lav.id, "stato": lav.stato, "davanti": _in_coda_prima(lav)}, status_code=202)
+
+
+@app.get("/lavori/{id}")
+def lavoro(id: str):
+    lav = _lavori.get(id)
+    if not lav:
+        return Response(status_code=404)
+    return _risposta(lav)

@@ -246,8 +246,10 @@ export default {
         d=JSON.parse(s);
       }catch{return errore('Richiesta non valida.',400);}
       const prompt=typeof d?.prompt==='string'?d.prompt.trim():'';
-      if(prompt.length<2||prompt.length>1500)return errore('Scrivi cosa vuoi nell’immagine.',400);
-      const corpo={prompt};
+      const lavoro=typeof d?.lavoro==='string'&&/^[0-9a-f]{12}$/.test(d.lavoro)?d.lavoro:null;
+      if(!lavoro&&(prompt.length<2||prompt.length>1500))return errore('Scrivi cosa vuoi nell’immagine.',400);
+      // Con «lavoro» si ritira un'immagine rimasta in coda sul pod (risposta 202 della prima chiamata).
+      const corpo=lavoro?{lavoro}:{prompt};
       for(const k of ['larghezza','altezza','seme'])if(Number.isInteger(d[k]))corpo[k]=d[k];
       if(d.riscrivi===false)corpo.riscrivi=false;
       try{
@@ -264,7 +266,9 @@ export default {
           signal:AbortSignal.timeout(180000),
         });
         if(res.status===404)return errore('Le immagini non sono ancora attive su questo pod.',503);
-        return new Response(res.body,{status:res.status,headers:{'cache-control':'no-store','content-type':res.headers.get('content-type')||'application/json'}});
+        const headers={'cache-control':'no-store','content-type':res.headers.get('content-type')||'application/json'};
+        if(res.status===202)headers['retry-after']=res.headers.get('retry-after')||'20';
+        return new Response(res.body,{status:res.status,headers});
       }catch(e){return errore('Connessione tra il server e il pod non riuscita.',503);}
     }
     if (url.pathname === '/') {
