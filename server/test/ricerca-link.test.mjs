@@ -30,6 +30,7 @@ function rete({decisione='{"cerca":false}', dns={}, pagine={}}={}) {
       log.wiki.push(url.searchParams.get('gsrsearch'));
       return Response.json({query:{pages:[{title:'Voce',fullurl:'https://it.wikipedia.org/wiki/Voce',extract:'Testo della voce di prova'}]}});
     }
+    new Headers(opt.headers);  // come la fetch vera: intestazioni solo ASCII
     log.pagine.push(url.href);
     const p = pagine[url.href];
     if (!p) throw new Error('rete reale non consentita: '+url.href);
