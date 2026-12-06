@@ -8,10 +8,12 @@ import { archivioSurrexi } from "./archivio.js";
 // Comprare = RunPod addebita la tariffa oraria da quando il pod parte. Eliminare cancella anche il suo disco
 // (/workspace): adattatore, log e modello scaricato su quel pod spariscono (l'adattatore resta anche sul server).
 import { gql } from "./runpod.js";
+import { archivioConfigurato } from "./archivio-hf.js";
+import { modelliValidi } from "./file-istanza.js";
 import { COMANDO_AVVIO_DUALE, idPodDaUrl } from "./pod.js";
 
 const ROTTE = new Set(["/api/aehtra/pod-saldo", "/api/aehtra/pod-offerte", "/api/aehtra/pod-crea", "/api/aehtra/pod-elimina"]);
-export const rottaGestionePod = (percorso) => ROTTE.has(percorso) || /^\/api\/aehtra\/istanze-(stato|offerte|crea|elimina|ripristino)$/.test(percorso);
+export const rottaGestionePod = (percorso) => ROTTE.has(percorso) || /^\/api\/aehtra\/istanze-(stato|offerte|crea|elimina|ripristino|backup)$/.test(percorso);
 
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "content-type": "application/json" } });
 const idSicuro = (id) => String(id || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 40);
@@ -27,13 +29,14 @@ export async function gestionePod(req, env, percorso) {
   const v = k && env.VERIFICA ? await env.VERIFICA.chiave(k) : { admin: false };
   if (!v.admin) return J({ errore: "Serve la chiave admin." }, 403);
   const mutazioneIstanza = /(?:istanze|pod)-(?:elimina|crea)$/.test(percorso);
-  if (mutazioneIstanza && !env.ARCHIVIO_FILE)
-    return J({errore:"Archivio privato di Surrexi da attivare su Cloudflare R2. Operazione sospesa per proteggere i file."},409);
+  if (mutazioneIstanza && !archivioConfigurato(env))
+    return J({errore:"Archivio Hugging Face da collegare (HF_ARCHIVIO_REPO e HF_ARCHIVIO_TOKEN sul Worker). Operazione sospesa per proteggere i file."},409);
   if (percorso.includes("/istanze-")) {
     const azione = percorso.split("/istanze-")[1];
     if (req.method !== (["stato","offerte"].includes(azione)?"GET":"POST")) return J({errore:"Metodo non consentito."},405);
+    if (azione==="backup" && !archivioConfigurato(env)) return J({errore:"Archivio Hugging Face non collegato."},409);
     try { return await archivioSurrexi(env).gestisciThunder(azione,req.method==="POST"?await req.json():{}); }
-    catch { return J({errore:"Thunder Compute non raggiungibile. Verifica lo stato prima di riprovare."},502); }
+    catch (e) { return J({errore:e?.perUtente ? e.message : "Thunder Compute non raggiungibile. Verifica lo stato prima di riprovare."},502); }
   }
   const chiave = String(env.RUNPOD_API_KEY || "");
   if (!chiave) return J({ errore: "Chiave RunPod mancante nel server di Surrexi." }, 500);
@@ -128,7 +131,7 @@ async function crea(chiave, j, archivio,verifica) {
   const nome = (String(j.nome || "").trim() || "surrexi-" + new Date().toISOString().slice(0, 10)).replace(/[^\w .-]/g, "").slice(0, 60);
   const cloud = j.cloud === "COMMUNITY" ? "COMMUNITY" : "SECURE";
   const envGql = "[" + env.map((e) => `{ key: ${S(e.key)}, value: ${S(e.value)} }`).join(", ") + "]";
-  const ordine={provider:"runpod", token:env.find(e=>e.key==="SURREXI2_TOKEN").value};
+  const ordine={provider:"runpod", token:env.find(e=>e.key==="SURREXI2_TOKEN").value, modelli:modelliValidi(j.modelli)};
   if (!await archivio.prenotaOrdine(ordine)) return J({errore:"Acquisto o trasferimento già in corso."},409);
   let r;
   try { r = await gql(chiama, chiave, `mutation { podFindAndDeployOnDemand(input: {
@@ -145,7 +148,7 @@ async function crea(chiave, j, archivio,verifica) {
   if (!p || !p.id) { await archivio.annullaOrdine(); return J({ errore: "RunPod non ha creato il pod (GPU non disponibile in questo momento?)." }, 409); }
   await archivio.preparaIstanza({...ordine,id:p.id});
   return J({ ok: true, pod: { id: p.id, nome: p.name || nome, gpu: (p.machine && p.machine.gpuDisplayName) || gpu, stato: p.desiredStatus || "RUNNING" },
-    nota: "Il pod parte acceso: al primo avvio prepara Surrexi con il suo adattatore e scarica Surrexi 2.0 con il supporto foto e passa a entrambe appena sono pronte. Il costo decorre dalla creazione." });
+    nota: ({surrexi:"Il pod parte acceso, ripristina i file da Hugging Face e carica Surrexi. ",mira:"Il pod parte acceso, ripristina i file da Hugging Face e carica Mira. ",entrambe:"Il pod parte acceso, ripristina i file da Hugging Face e carica Surrexi e Mira. "})[ordine.modelli]+"La chat passa qui quando è pronta. Il costo decorre dalla creazione." });
 }
 
 async function elimina(chiave, j, archivio) {
@@ -155,6 +158,17 @@ async function elimina(chiave, j, archivio) {
   const p = d && d.pod;
   if (!p) return J({ errore: "Pod non trovato." }, 404);
   if (String(j.conferma || "").trim() !== String(p.name || p.id)) return J({ errore: "Per eliminarlo scrivi esattamente il nome del pod." }, 400);
-  if (p.desiredStatus !== "RUNNING") return J({errore:"Accendi il pod per permettere la copia finale. Il disco resta al suo posto."},409);
+  const annullato = await archivio.annullaPreparazione("runpod", p.id);
+  if (annullato) return annullato;
+  const m = await archivio.macchinaGestita("runpod", p.id);
+  if (!m.pronta) {
+    // Pod creato prima del backup su Hugging Face o mai registrato: nessuna copia possibile.
+    if (j.senzaBackup !== true) return J({errore:"Questo pod non ha il backup su Hugging Face. Conferma l’eliminazione senza backup: i file del suo disco andranno persi.",senzaBackup:true},409);
+    const usato = await archivio.rottaPod("/api/aehtra/pod","GET","",null).then(r=>r.json()).catch(()=>({}));
+    if (idPodDaUrl(usato.url) === p.id) return J({errore:"Il pod è in uso dalla chat: scegli prima un altro pod."},409);
+    await archivio.chiudiSenzaBackup("runpod", p.id);
+    return J({ok:true,senzaBackup:true});
+  }
+  if (p.desiredStatus !== "RUNNING") return J({errore:"Accendi il pod: prima di eliminarlo salvo i suoi file su Hugging Face."},409);
   return archivio.cancellaConBackup("runpod",p.id);
 }

@@ -1,4 +1,5 @@
-// REST v2 di restic su un bucket R2 privato. Oggetti immutabili, tranne i lock.
+// /archivio-istanze/piano: coordinamento dei backup con le macchine (ora su Hugging Face).
+// /archivio-istanze/repo/: vecchio archivio restic su R2, attivo solo se il bucket è collegato.
 import {archivioSurrexi} from './archivio.js';
 const tipo='application/vnd.x.restic.rest.v2';
 const categorie='data|index|keys|locks|snapshots';
@@ -48,7 +49,6 @@ export async function oggettoRestic(req,bucket,path,scrittura) {
 }
 
 export async function rottaFile(req,env) {
-  if (!env.ARCHIVIO_FILE) return new Response(null,{status:503});
   const path=new URL(req.url).pathname.slice(radiceFile.length);
   const h=req.headers.get('authorization')||'';
   let token=h.startsWith('Bearer ')?h.slice(7):'';
@@ -58,6 +58,8 @@ export async function rottaFile(req,env) {
   if (!token || token.length>160) return new Response(null,{status:403});
   const key=await hashToken(token), dati=archivioSurrexi(env);
   if (path==='piano' && req.method==='POST') return dati.pianoFile(key,await req.json());
+  // Il vecchio archivio restic su R2 resta leggibile solo se il bucket è ancora collegato.
+  if (!env.ARCHIVIO_FILE) return new Response(null,{status:404});
   const permesso=await dati.permessoFile(key);
   if (!permesso || !path.startsWith('repo/')) return new Response(null,{status:403});
   const nome=path.slice(5);

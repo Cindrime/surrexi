@@ -2,18 +2,22 @@ import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/services.dart';
 
 /// Versione dell'app mostrata nella schermata «Novità».
-const kVersioneApp = '0.18.44';
+const kVersioneApp = '0.18.45';
 
 /// Le novità di questa versione (schermata «Novità», una volta sola per versione).
 /// REGOLA (Andrei, 2/12/2026): in [kNovita] solo novità del chatbot, cioè cose che
 /// vede chi usa Surrexi. Le modifiche di sistema (pannello admin, pod, costi,
 /// addestramento) vanno in [kNovitaAdmin]: le vede solo l'admin. Ogni versione
 /// riparte da liste nuove. Se non c'è niente da mostrare la schermata non compare.
-const kNovita = <String>['Mira mostra il primo frammento di risposta appena arriva.'];
+const kNovita = <String>[];
 
 // Novità di sistema (pannello admin, pod, addestramento, costi): le vede solo l'admin,
 // nello stesso pannello, sotto quelle della chat (2/12/2026, richiesta di Andrei).
-const kNovitaAdmin = <String>[];
+const kNovitaAdmin = <String>[
+  'Pod e Thunder: compri scegliendo cosa caricare (Surrexi, Mira o entrambe); i file si ripristinano dall’ultimo backup su Hugging Face.',
+  'Backup automatico su Hugging Face ogni 30 minuti (modificabile) e riga «Ultimo backup eseguito» nel pannello.',
+  'Eliminazione: un’istanza in preparazione si chiude subito; i pod senza backup si eliminano con una seconda conferma.',
+];
 
 /// Le novità da mostrare: per l'admin anche quelle di sistema.
 List<String> novitaPer(bool admin) => [...kNovita, if (admin) ...kNovitaAdmin];

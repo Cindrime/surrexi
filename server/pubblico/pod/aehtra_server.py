@@ -88,14 +88,17 @@ if os.environ.get("RUNPOD_POD_ID") or os.environ.get("SURREXI_DUALE") == "1":
         token = os.environ.get("SURREXI2_TOKEN", "")
         if not token or not hmac.compare_digest(token, req.headers.get("x-surrexi2-token", "")):
             return Response(status_code=403)
-        if _stato["pronto"]:
-            try:
-                with urllib.request.urlopen("http://127.0.0.1:8086/v1/models", timeout=3) as r:
-                    modelli = json.load(r).get("data", [])
-                if any(m.get("id") == "Qwen4-35B-A3B" for m in modelli):
-                    return {"surrexi": True, "qwen4": True}
-            except (OSError, ValueError):
-                pass
+        # Ognuno dei due modelli può mancare se all'acquisto se n'è scelto uno solo.
+        qwen4 = False
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8086/v1/models", timeout=3) as r:
+                modelli = json.load(r).get("data", [])
+            qwen4 = any(m.get("id") == "Qwen4-35B-A3B" for m in modelli)
+        except (OSError, ValueError):
+            pass
+        surrexi = bool(_stato["pronto"])
+        if surrexi or qwen4:
+            return {"surrexi": surrexi, "qwen4": qwen4}
         return Response(status_code=503)
 
     @app.post("/v1/surrexi2/completions")
@@ -203,6 +206,11 @@ def _avvia_vllm():
 
 
 def _avvio():
+    if os.environ.get("AEHTRA_SENZA_MODELLO") == "1":
+        # Macchina comprata solo per Mira: Surrexi non occupa GPU qui.
+        _stato.update(disattivata=True, errore="Surrexi non è caricata su questa macchina (solo Mira).")
+        print("Surrexi non caricata: macchina solo per Mira.", flush=True)
+        return
     try:
         if _avvia_vllm():
             _stato.update(motore="vllm", pronto=True, errore=None)
@@ -282,7 +290,8 @@ def _spazio_disco():
 
 @app.get("/salute")
 def salute():
-    risposta = {"pronto": _stato["pronto"], "errore": _stato["errore"], "motore": _stato.get("motore")}
+    risposta = {"pronto": _stato["pronto"], "errore": _stato["errore"], "motore": _stato.get("motore"),
+                "disattivata": bool(_stato.get("disattivata"))}
     try:
         with open(STATO_RIADDESTRAMENTO) as f:
             risposta["ultimo_riaddestramento"] = json.load(f)

@@ -7,14 +7,13 @@
   "name": "aehtra",
   "main": "index.js",
   "compatibility_date": "2025-11-01",
-  "r2_buckets": [{"binding":"ARCHIVIO_FILE","bucket_name":"surrexi-file-istanze"}],
   "rules": [{"type":"Text","globs":["**/*.py","**/*.sh","**/*.tsv"],"fallthrough":true}],
   "assets": { "directory": "./pubblico", "binding": "ASSETS" },
   "services": [
     { "binding": "GIOCO", "service": "affinity" },
     { "binding": "VERIFICA", "service": "affinity", "entrypoint": "Verifica" }
   ],
-  "vars": { "THUNDER_SNAPSHOT": "surrexi-duale-v1", "SURREXI2_POD_LEGACY": "z6uq79ihzgxmff", "SURREXI_ARCHIVIO_ID": "462f62a118b5bfda596f82a31f73b0065739b78783afff3a825fb72be581476b" },
+  "vars": { "HF_ARCHIVIO_REPO": "kokkob/surrexi-macchine", "THUNDER_SNAPSHOT": "surrexi-duale-v1", "SURREXI2_POD_LEGACY": "z6uq79ihzgxmff", "SURREXI_ARCHIVIO_ID": "462f62a118b5bfda596f82a31f73b0065739b78783afff3a825fb72be581476b" },
   // archivio di Surrexi
   "durable_objects": { "bindings": [{ "name": "DATI", "class_name": "Dati" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dati"] }],
