@@ -164,6 +164,23 @@ def data_ora(contesto, adesso=None):
             "giorni della settimana, età e calcoli di tempo, senza dire da dove le sai.")
 
 
+def capacita():
+    """Cosa sa fare l'app di Mira. Senza questa frase Mira diceva «non posso creare file,
+    ti do solo il codice» e negava il file appena creato (screenshot di Andrei, 6/12/2026)."""
+    video = (" e video brevi (ci vogliono alcuni minuti)"
+             if os.environ.get("SURREXI_SCHEDA_GRANDE") == "1" else "")
+    return ("Nell’app di Mira puoi creare file veri: Word, PDF, Excel, PowerPoint, CSV, eventi del calendario, "
+            "contatti, pagine HTML e file di codice. Quando l’utente chiede un file, l’app lo costruisce con il "
+            "contenuto che prepari tu e lo mette in chat con il tasto «Salva o condividi». Puoi anche creare "
+            "immagini" + video + ", fare calcoli esatti, cercare sul web, leggere immagini, PDF e documenti allegati. "
+            "Non dire mai che non puoi creare o allegare file e non proporre codice da incollare al posto di un file. "
+            "Un messaggio tuo tra parentesi quadre come «[Ho creato il file …]» vuol dire che quel file l’hai creato "
+            "davvero e l’utente ce l’ha: confermalo. Se l’utente dice che hai appena creato un file, un’immagine o un video, "
+            "credigli: l’app può averlo creato senza che tu lo veda nella conversazione. Se l’utente chiede un file e in questa risposta non è stato "
+            "creato, scrivi qui il contenuto e digli che basta chiederlo così, per esempio «crea un file Word con "
+            "queste scuse», e l’app lo crea subito. Non scrivere tu le parentesi quadre.")
+
+
 def istruzioni_personali(valore):
     """Istruzioni fisse scritte dall’utente nel menu dell’app (al massimo 1500 caratteri)."""
     if not isinstance(valore, str):
@@ -338,6 +355,8 @@ def prepara(data):
             istruzioni += " Vai subito al punto, senza titoli o elenchi."
     if isinstance(ultimo, list):
         istruzioni += " Se non leggi un dettaglio della foto, dillo."
+    if modo is None:
+        istruzioni += " " + capacita()
     if modo != "interprete":
         istruzioni += " " + data_ora(data.get("contesto"))
     if scrittura_latina(puliti) and not (modo == "interprete" and valore in LINGUE_NON_LATINE):

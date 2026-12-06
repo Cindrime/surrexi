@@ -821,6 +821,8 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(Msg(false, esito, foto: jpeg == null ? const [] : [jpeg], documento: allegato));
       _occupata = false;
     });
+    a.ricordaScambio(domanda, allegato == null ? esito
+        : '[Ho creato l’immagine e l’ho mostrata qui in chat, con il tasto «Salva o condividi».]');
     _vibra('click');
     _salvaConversazione();
     _giu();
@@ -874,6 +876,8 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(Msg(false, esito, documento: allegato));
       _occupata = false;
     });
+    a.ricordaScambio(domanda, allegato == null ? esito
+        : '[Ho creato il video e l’ho messo qui in chat, con il tasto «Salva o condividi».]');
     _vibra('click');
     _salvaConversazione();
     _giu();
@@ -916,6 +920,7 @@ class _ChatPageState extends State<ChatPage> {
     _giu();
     String esito;
     String? allegato;
+    String? nomeFile;
     var mostrati = 0;
     try {
       final risposta = await a.modello.chiedi(
@@ -941,6 +946,7 @@ class _ChatPageState extends State<ChatPage> {
         final file = await DocumentiChat.genera(formato, dati);
         if (!attiva()) return;
         allegato = await DocumentiChat.salva(file);
+        nomeFile = file.nome;
         esito = dati['_troncato'] == true
             ? '${file.nome}\nEra troppo lungo: ho tenuto solo la parte completa. Chiedimi il resto se ti serve.'
             : file.nome;
@@ -964,6 +970,10 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(Msg(false, esito, documento: allegato));
       _occupata = _documentoInCorso = false;
     });
+    // Senza questa riga Mira non sapeva di aver creato il file e lo negava
+    // alla domanda dopo («non posso creare file», 6/12/2026).
+    a.ricordaScambio(domanda, nomeFile == null ? esito
+        : '[Ho creato il file «$nomeFile» e l’ho allegato qui in chat, con il tasto «Salva o condividi».]');
     // Nessun JSON, documento o richiesta di esportazione inviato al flusso di feedback.
     _salvaConversazione();
     _giu();
