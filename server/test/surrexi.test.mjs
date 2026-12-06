@@ -47,3 +47,20 @@ test('i video di Mira su Thunder vanno al gateway e il lavoro in coda torna con 
   assert.equal(r.status, 202);
   assert.equal((await r.json()).lavoro, '0123456789ab');
 });
+
+test('un intoppo della macchina mentre si aspetta un video o un’immagine non fa rinunciare l’app', async t => {
+  const env = envVideo({provider: 'thunder', id: 'macchina-1', token: 'segreto'});
+  let risposta = () => new Response('Bad Gateway', {status: 502});
+  t.mock.method(globalThis, 'fetch', async () => risposta());
+  const r = await chiediVideo(env, {lavoro: '0123456789ab'});
+  assert.equal(r.status, 202);
+  assert.deepEqual(await r.json(), {lavoro: '0123456789ab', stato: 'in_coda'});
+  risposta = () => { throw Error('rete'); };
+  assert.equal((await chiediVideo(env, {lavoro: '0123456789ab'})).status, 202);
+  const img = await worker.fetch(new Request('https://surrexi.giveme1m.it/api/surrexi/immagine-qwen4', {
+    method: 'POST', headers: {'x-surrexi-admin': 'admin-ok'}, body: JSON.stringify({lavoro: '0123456789ab'}),
+  }), env);
+  assert.equal(img.status, 202);
+  // Senza lavoro in coda l'errore resta un errore.
+  assert.equal((await chiediVideo(env, {prompt: 'un faro'})).status, 503);
+});
