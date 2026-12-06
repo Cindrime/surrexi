@@ -7,7 +7,7 @@ curl -s -m 5 127.0.0.1:8021/stato; echo
 curl -s -m 5 127.0.0.1:8020/stato; echo
 python3 - <<'PY'
 import json, urllib.request, base64, time, re
-def get(u, t=20): return json.load(urllib.request.urlopen(u, timeout=t))
+def get(u, t=20): return json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'user-agent': 'Mozilla/5.0 (Mira prova)'}), timeout=t))
 try:
     v = get('http://127.0.0.1:8021/stato', 5)
     if v.get('sulla_gpu') or v.get('in_coda'): print('video in corso o in coda: esco'); raise SystemExit
