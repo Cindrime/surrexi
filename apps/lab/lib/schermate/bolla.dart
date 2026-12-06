@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../tema.dart';
 import 'grafico.dart';
+import 'video_chat.dart';
 
 /// Un messaggio della chat.
 class Msg {
@@ -309,6 +310,7 @@ class Bolla extends StatelessWidget {
               )),
           ]),
         ),
+      if (VideoChat.eVideo(x.documento)) VideoChat(x.documento!, key: ValueKey(x.documento)),
       if (x.foto.isEmpty && x.fotoSalvate > 0)
         Padding(
           padding: const EdgeInsets.only(bottom: 4),

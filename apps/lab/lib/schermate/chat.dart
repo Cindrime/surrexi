@@ -17,6 +17,7 @@ import '../servizi/documenti_chat.dart';
 import '../servizi/esporta_chat.dart';
 import '../servizi/modi_mira.dart';
 import '../servizi/immagini_mira.dart';
+import '../servizi/video_mira.dart';
 import '../servizi/impostazioni.dart';
 import '../servizi/lettore_file.dart';
 import '../servizi/promemoria.dart';
@@ -560,6 +561,12 @@ class _ChatPageState extends State<ChatPage> {
       return;
     }
     if (!_svuotando && _troppoVeloce()) return;
+    // «Fammi un video di…», «anima questa foto»: Wan 2.2, solo sulla macchina Thunder grande (6/12/2026).
+    if (_modo == 'surrexi2' && allegati.isEmpty && foto.length <= 1 && !soloChat && !modoMira && perModello == null &&
+        VideoMira.richiesta(q, conFoto: foto.isNotEmpty)) {
+      await _creaVideo(a, q, foto.isEmpty ? null : foto.single, testo == null);
+      return;
+    }
     // «Disegna…», «genera un'immagine di…»: FLUX.1 schnell sul pod (6/12/2026).
     if (_modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira && perModello == null && ImmaginiMira.richiesta(q)) {
       await _creaImmagine(a, q, testo == null);
@@ -812,6 +819,59 @@ class _ChatPageState extends State<ChatPage> {
     setState(() {
       _msgs.removeWhere((m) => m.pensa);
       _msgs.add(Msg(false, esito, foto: jpeg == null ? const [] : [jpeg], documento: allegato));
+      _occupata = false;
+    });
+    _vibra('click');
+    _salvaConversazione();
+    _giu();
+  }
+
+  /// Video chiesto in chat: il server lo mette in coda sulla macchina e lo prepara quando Mira è libera.
+  Future<void> _creaVideo(Surrexi a, String domanda, Uint8List? foto, bool svuota) async {
+    final sessione = _sessione;
+    await _lettore?.ferma();
+    await _tts?.stop();
+    if (_ascolto) await _fermaAscolto(invia: false);
+    if (!mounted || sessione != _sessione) return;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    _vibra();
+    setState(() {
+      if (foto != null) _fotoInAttesa.clear();
+      _occupata = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(true, domanda, foto: foto == null ? const [] : [foto]));
+      _msgs.add(Msg(false, '$_nomeModo sta preparando il video (ci vuole qualche minuto)…', pensa: true));
+    });
+    _giu();
+    String esito;
+    String? allegato;
+    try {
+      final mp4 = await a.modello.videoMira(domanda, foto: foto, verticale: VideoMira.verticale(domanda),
+          avanzamento: (davanti, passo, di) {
+        if (!mounted || sessione != _sessione) return;
+        final testo = davanti > 0
+            ? 'Il video è in coda ($davanti prima)…'
+            : passo > 0 && di > 0
+                ? 'Sto preparando il video: ${(passo * 100 / di).round()}%…'
+                : 'Il video è in coda: parte appena la scheda è libera…';
+        setState(() {
+          final i = _msgs.lastIndexWhere((m) => m.pensa);
+          if (i >= 0) _msgs[i] = Msg(false, testo, pensa: true);
+        });
+      });
+      final ora = DateTime.now();
+      String due(int v) => v.toString().padLeft(2, '0');
+      allegato = await DocumentiChat.salva(DocumentoGenerato(
+          'Video Mira ${ora.year}-${due(ora.month)}-${due(ora.day)} ${due(ora.hour)}.${due(ora.minute)}.mp4', mp4));
+      esito = 'Ecco il video. Tocca per farlo partire.';
+    } catch (e) {
+      esito = e is String ? e : 'Non sono riuscita a creare il video. Riprova tra poco.';
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _msgs.add(Msg(false, esito, documento: allegato));
       _occupata = false;
     });
     _vibra('click');
