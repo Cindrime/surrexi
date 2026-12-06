@@ -6,7 +6,7 @@ import {chiaveVolume} from './archivio-file.js';
 // le sue chiavi (ingresso «Verifica» del gioco) e da lì in poi si leggono e scrivono solo qui.
 import { DurableObject } from "cloudflare:workers";
 import { COPPIE_CALIBRA, RIPETUTE_CALIBRA } from "./calibra.js";
-import { idPodDaUrl, leggiStoricoCosti, riconciliaPod, podUrlAggiornato, spegniSeAcceso, storicoAdd } from "./pod.js";
+import { idPodDaUrl, leggiStoricoCosti, riconciliaPod, podUrlAggiornato, spegniSeAcceso, spegniMiraSeInattiva, storicoAdd } from "./pod.js";
 
 import {gql} from "./runpod.js";
 import {controllaIstanza, origine} from "./istanze.js";
@@ -111,7 +111,12 @@ export class Dati extends DurableObject {
   async chatAttiva() {
     // Mira può stare su una macchina diversa da Surrexi (scelta all'acquisto).
     const mira = await this.ctx.storage.get("istanzaMira");
-    if (mira) return mira.spenta ? null : {provider:mira.provider,id:mira.id,token:mira.token};
+    if (mira && !mira.spenta) {
+      // Ogni richiesta a Mira passa da qui: è il contatore del suo spegnimento automatico.
+      await this.ctx.storage.put("ultimoUsoMira", Date.now());
+      return {provider:mira.provider,id:mira.id,token:mira.token};
+    }
+    if (mira) return null;
     const p = await this.ctx.storage.get("istanzaAttiva");
     return p ? {provider:p.provider,id:p.id,token:p.token} : null;
   }
@@ -303,9 +308,13 @@ export class Dati extends DurableObject {
     const cx = this.cxPod();
     try { await riconciliaPod(cx, true); } catch (e) {}
     try {
-      const ultimo = (await this.ctx.storage.get("ultimoUsoChat")) || 0;
+      // Se Mira sta sulla stessa macchina di Surrexi, contano le domande a tutte e due.
+      const mira = await st.get("istanzaMira"), podurl = (await st.get("podurl")) || "";
+      const insieme = mira && !mira.spenta && idPodDaUrl(podurl) === mira.id;
+      const ultimo = Math.max((await st.get("ultimoUsoChat")) || 0, insieme ? (await st.get("ultimoUsoMira")) || 0 : 0);
       if (ultimo && Date.now() - ultimo > 60 * 60 * 1000) await spegniSeAcceso(cx);
     } catch (e) {}
+    try { await spegniMiraSeInattiva(cx); } catch (e) {}
     await this.ctx.storage.setAlarm(Date.now() + 15 * 60 * 1000);
   }
 

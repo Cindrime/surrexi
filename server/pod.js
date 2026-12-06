@@ -300,13 +300,31 @@ async function macchineGestite(st) {
   return ids;
 }
 
+// Mira su una macchina RunPod tutta sua: si spegne dopo un'ora senza domande a Mira.
+export async function spegniMiraSeInattiva(cx) {
+  const st = cx.st, mira = await st.get("istanzaMira");
+  if (!mira || mira.spenta || mira.provider !== "runpod" || !/^[a-z0-9]{1,40}$/.test(mira.id)) return false;
+  if (idPodDaUrl((await st.get("podurl")) || "") === mira.id) return false; // stessa macchina di Surrexi: vale la regola comune
+  const r = await runpodFetch(`https://api.runpod.io/v2/pods/${mira.id}`, { headers: intest(cx), signal: AbortSignal.timeout(15000) });
+  if (!r.ok) return false;
+  const pod = await r.json();
+  if (pod.status !== "RUNNING") return false;
+  const acceso = Date.parse(pod.startedAt || pod.lastStartedAt || "") || 0;
+  const ultimo = Math.max(acceso, (await st.get("ultimoUsoMira")) || 0, mira.attivataQuando || 0);
+  if (Date.now() - ultimo < UNORA) return false;
+  await runpodFetch(`https://api.runpod.io/v2/pods/${mira.id}/action`, {
+    method: "POST", headers: intest(cx, { "content-type": "application/json" }),
+    body: JSON.stringify({ action: "stop" }), signal: AbortSignal.timeout(15000),
+  });
+  await storicoAdd(cx, "spegnimento", "Mira: automatico (un'ora senza domande)");
+  await inviaNotifichePush(cx, "Mira si è spenta", "Un'ora senza domande a Mira: il suo pod si è spento da solo.");
+  return true;
+}
+
 // Spegne il pod se è acceso da più di un'ora e non arrivano domande in chat.
 export async function spegniSeAcceso(cx) {
   const id = idPodDaUrl(await podUrlAggiornato(cx));
   if (!id) return;
-  // Mai spegnere la macchina che serve Mira: le sue domande non passano da questo contatore.
-  const mira = await cx.st.get("istanzaMira");
-  if (mira && !mira.spenta && mira.id === id) return;
   const r = await runpodFetch(`https://api.runpod.io/v2/pods/${id}`, { headers: intest(cx), signal: AbortSignal.timeout(15000) });
   if (!r.ok) return;
   const pod = await r.json();

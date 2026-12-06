@@ -46,7 +46,7 @@ export async function controllaIstanza(st,env) {
         podCambiatoQuando:fine,podaggiornato:new Date(fine).toISOString(),ultimoUsoChat:fine});
       await tx.delete('fileSenzaIstanza');
     }
-    if (mira) await tx.put('istanzaMira',attiva);
+    if (mira) await tx.put({istanzaMira:{...attiva,attivataQuando:fine},ultimoUsoMira:fine});
     await tx.delete('istanzaInAttesa');
   });
 }
