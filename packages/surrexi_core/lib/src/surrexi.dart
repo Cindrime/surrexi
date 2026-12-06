@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'nota_contesto.dart';
+import 'quaderno.dart';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'archivio.dart';
@@ -11,6 +12,7 @@ import 'conversazioni.dart';
 import 'feedback.dart';
 import 'memoria.dart';
 import 'memoria_personale.dart';
+import 'memoria_significato.dart';
 import 'modello.dart';
 import 'nlm.dart';
 import 'personaggi.dart';
@@ -64,6 +66,11 @@ class Surrexi {
   Nlm? rete;
   final List<Turno> storia = [];
   late final personale = MemoriaPersonale(archivio);
+  /// Quaderno di Mira: note per argomento che Mira scrive e rilegge (vedi quaderno.dart).
+  late final quaderno = Quaderno(archivio);
+  /// Chiamata quando Mira cambia il quaderno (titoli delle note), per un avviso in chat.
+  void Function(List<String> titoli)? onQuaderno;
+  final _quadernoInCorso = <String>{};
   late final Stile stile = Stile(archivio);
   final ArchivioFatti? fattiChat;
   late final Conversazioni conversazioni = Conversazioni(archivio, fatti: fattiChat);
@@ -100,6 +107,32 @@ class Surrexi {
     } finally { _valutazioni.remove(c.id); }
   }
 
+  static final _annota = RegExp(r'\b(annota|annotati|quaderno|segnati|tieni nota|prendi nota|appunt\w*)\b', caseSensitive: false);
+
+  /// Dopo la risposta Mira decide da sola se aggiornare il quaderno. Solo con la
+  /// memoria personale accesa, e solo per messaggi che possono contenere qualcosa
+  /// da ricordare (la GPU serve una richiesta alla volta).
+  Future<void> _scriviQuaderno(String chat, String domanda, String risposta) async {
+    if (!personale.attiva || !quaderno.attivo || risposta.trim().isEmpty) return;
+    if (domanda.contains('Considera questo estratto del file')) return;
+    if (domanda.trim().length < 40 && !_annota.hasMatch(domanda)) return;
+    if (!_quadernoInCorso.add(chat)) return;
+    try {
+      final note = quaderno.note;
+      final aperte = quaderno.pertinentiPerParole('$domanda $risposta', MemoriaPersonale.paroleChiave);
+      String corto(String t, int n) => t.length > n ? '${t.substring(0, n)}…' : t;
+      final azioni = await modello.aggiornaQuaderno(corto(domanda, 2000), corto(risposta, 2500), quaderno.indice,
+          {for (final n in aperte) n.argomento: n.testo});
+      if (note.length != quaderno.note.length) return; // cambiato nel frattempo dall'utente
+      final cambiate = await quaderno.applica(azioni);
+      if (cambiate.isNotEmpty) onQuaderno?.call(cambiate);
+    } catch (_) {
+      // Il quaderno è un di più: la risposta è già arrivata.
+    } finally {
+      _quadernoInCorso.remove(chat);
+    }
+  }
+
   /// Prepara Surrexi: [cartella] è dove tenere i file scaricati dal server.
   static Future<Surrexi> avvia(
       {required Archivio archivio, required Directory cartella, Server? server, http.Client? client}) async {
@@ -113,8 +146,23 @@ class Surrexi {
       feedback: CodaFeedback(cartella, archivio, s),
       archivio: archivio,
     );
+    // Memoria per significato di Mira: vettori sul telefono, calcolati dal pod.
+    final sig = MemoriaSignificato(File('${cartella.path}/mira/significato.sqlite'), archivio, a.modello.vettoriTesti);
+    a.modello.significato = sig;
+    a.modello.quaderno = a.quaderno;
+    a.conversazioni.significato = sig;
+    // Le chat salvate prima di questa funzione ricevono i vettori in sottofondo.
+    unawaited(Future.delayed(const Duration(seconds: 20), a.recuperaSignificato).catchError((Object _) {}));
     await a.ricaricaFile();
     return a;
+  }
+
+  /// Dà i vettori alle chat di Mira salvate prima della memoria per significato
+  /// (o mentre il pod era spento). Si chiama in sottofondo quando Mira è pronta.
+  Future<void> recuperaSignificato() async {
+    final sig = modello.significato;
+    if (sig == null || !sig.attiva) return;
+    await sig.recupera(conversazioni.elenco().where((c) => c.personalita == 'surrexi2'));
   }
 
   /// Rilegge la piccola rete e la conoscenza di base dai file già scaricati.
@@ -196,6 +244,9 @@ class Surrexi {
         if (!prova && personalita == 'surrexi2' && conversazione != null &&
             fattiChat != null && conversazioni.esisteAncora(conversazione.id)) {
           unawaited(_valuta(conversazione,fattiChat!));
+        }
+        if (!prova && personalita == 'surrexi2' && conversazione != null && !modello.interrotta) {
+          unawaited(_scriviQuaderno(conversazione.id, domandaPersonale ?? q, a));
         }
         final fermata = modello.interrotta;
         // le foto non restano nella cronologia: si riattaccano solo all'ultima domanda

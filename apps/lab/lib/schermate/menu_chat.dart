@@ -412,7 +412,7 @@ Future<void> apriMenuChat(
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaStrumentiMira(surrexi: surrexi)));
       cambiato();
     case 'personale':
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(surrexi.personale)));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(surrexi.personale, significato: surrexi.modello.significato, quaderno: surrexi.quaderno)));
     case 'istruzioni':
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaIstruzioniPersonali(surrexi.modello)));
     case 'promemoria':
@@ -586,6 +586,7 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
         _scelta('Tipo di risposta', Stile.tipi, _s.tipo, _s.impostaTipo),
         _scelta('Lingua delle risposte', Stile.lingue, _s.lingua, _s.impostaLingua),
         _scelta('Intensità di pensiero (Mira)', Stile.pensieri, _s.pensiero, _s.impostaPensiero),
+        if (widget.surrexi.personalita == 'surrexi2') ..._stileMira(),
         const SizedBox(height: 10),
         SwitchListTile(
           title: const Text('Leggi le risposte ad alta voce'),
@@ -600,6 +601,66 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
         ),
         ..._sceltaVoce(),
       ];
+
+  /// Stile di scrittura di Mira e domande di chiarimento (6/12/2026).
+  List<Widget> _stileMira() {
+    final t = Tinte.di(context);
+    final esempio = _s.esempioStile;
+    return [
+      _scelta('Stile di Mira', Stile.stiliMira, _s.stileMira, (v) async {
+        await _s.impostaStileMira(v);
+        if (v == 'imitato' && _s.esempioStile.isEmpty) await _testoDaImitare();
+      }),
+      if (_s.stileMira == 'imitato')
+        ListTile(
+          leading: const Icon(Icons.format_quote_outlined),
+          title: Text(esempio.isEmpty ? 'Incolla un tuo testo da imitare' : 'Testo da imitare'),
+          subtitle: Text(
+              esempio.isEmpty
+                  ? 'Mira copia la forma (parole, ritmo, tono), non il contenuto.'
+                  : (esempio.length > 90 ? '${esempio.substring(0, 90)}…' : esempio),
+              style: TextStyle(color: t.testo3)),
+          onTap: _testoDaImitare,
+        ),
+      SwitchListTile(
+        title: const Text('Domande prima dei compiti lunghi'),
+        subtitle: const Text('Per lettere, piani, codice e documenti Mira chiede prima i dettagli che mancano'),
+        value: _s.chiarimenti,
+        onChanged: (v) async {
+          await _s.impostaChiarimenti(v);
+          widget.cambiato();
+          setState(() {});
+        },
+      ),
+    ];
+  }
+
+  Future<void> _testoDaImitare() async {
+    var testo = _s.esempioStile;
+    final nuovo = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Testo da imitare'),
+        content: TextFormField(
+          initialValue: testo,
+          autofocus: true,
+          minLines: 5,
+          maxLines: 10,
+          maxLength: Stile.maxEsempio,
+          decoration: const InputDecoration(hintText: 'Incolla un messaggio, una mail o un post scritto da te'),
+          onChanged: (v) => testo = v,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, testo), child: const Text('Salva')),
+        ],
+      ),
+    );
+    if (nuovo == null) return;
+    await _s.impostaEsempioStile(nuovo);
+    widget.cambiato();
+    if (mounted) setState(() {});
+  }
 
   List<Widget> _aspetto() {
     final imp = widget.imp;

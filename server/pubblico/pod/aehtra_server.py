@@ -73,7 +73,7 @@ if os.environ.get("SURREXI_THUNDER_PATH"):
             req.scope["raw_path"] = path.encode()
         elif path == "/salute" and req.client and req.client.host == "127.0.0.1":
             pass
-        elif path not in {"/v1/surrexi2/pronto", "/v1/surrexi2/completions", "/v1/surrexi2/immagini"}:
+        elif path not in {"/v1/surrexi2/pronto", "/v1/surrexi2/completions", "/v1/surrexi2/immagini", "/v1/surrexi2/significato"}:
             return Response(status_code=404)
         return await call_next(req)
 
@@ -118,6 +118,15 @@ if os.environ.get("RUNPOD_POD_ID") or os.environ.get("SURREXI_DUALE") == "1":
         except ImportError:
             return Response(status_code=503, content="Immagini in preparazione.")
         return await immagine_surrexi2(req, req.headers.get("x-surrexi2-token", ""))
+
+    @app.post("/v1/surrexi2/significato")
+    async def significato_mira(req: Request):
+        # Vettori per la memoria per significato di Mira (servizio su CPU, porta 8092).
+        try:
+            from surrexi2_proxy_vision import significato_surrexi2
+        except ImportError:
+            return Response(status_code=503, content="Gateway Surrexi 2.0 in preparazione.")
+        return await significato_surrexi2(req, req.headers.get("x-surrexi2-token", ""))
 
 _stato = {"pronto": False, "errore": None, "tok": None, "model": None}
 
