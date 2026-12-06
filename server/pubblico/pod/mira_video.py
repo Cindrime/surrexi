@@ -173,6 +173,9 @@ def _produci(lav):
         raise _Occupata()
     seme = r.seme if r.seme is not None else int.from_bytes(os.urandom(4), "little")
     w, h = misura(r.larghezza, r.altezza)
+    # Dopo una memoria esaurita si riprova una volta a 832x480 (anche il transformer lavora meno).
+    if getattr(lav, "ridotto", False):
+        w, h = (832, 480) if w >= h else (480, 832)
 
     def passo(pipe, i, t, kw):
         lav.passo = i + 1
@@ -195,8 +198,12 @@ def _produci(lav):
                 frames = _m["immagine"](image=foto, **comuni).frames[0]
             else:
                 frames = _m["testo"](**comuni).frames[0]
-    except torch.cuda.OutOfMemoryError:
+    except torch.cuda.OutOfMemoryError as e:
+        print(f"memoria GPU esaurita a {w}x{h} ({_libera_gb():.1f} GB liberi): {str(e)[:300]}", flush=True)
         _scarica_gpu()
+        if getattr(lav, "ridotto", False):
+            raise RuntimeError("memoria GPU esaurita anche a 832x480")
+        lav.ridotto = True
         raise _Occupata()
     from diffusers.utils import export_to_video
     with tempfile.NamedTemporaryFile(suffix=".mp4") as f:
