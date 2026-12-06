@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Una tantum sulla prima A100 (6/12/2026): installa CUDA e compila llama.cpp per la scheda, nella
+# cartella che il nuovo surrexi2_avvio.sh cerca (llama-<runtime>-cuda-smNN). Log in /workspace/compila-llama.log.
+set -euo pipefail
+exec >>/workspace/compila-llama.log 2>&1
+echo "inizio $(date -u)"
+root=/workspace/surrexi2-qwen4; runtime=1579b02545274244eb159d204218d8dfab37baf0
+v=$(. /etc/os-release && echo "${VERSION_ID//./}")
+if [[ ! -x /usr/local/cuda/bin/nvcc ]]; then
+  curl -fsSL --retry 3 -o /tmp/cuda-keyring.deb "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu$v/x86_64/cuda-keyring_1.1-1_all.deb"
+  dpkg -i /tmp/cuda-keyring.deb; apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cuda-nvcc-12-8 cuda-cudart-dev-12-8 libcublas-dev-12-8
+  ln -sfn /usr/local/cuda-12.8 /usr/local/cuda
+fi
+export PATH=/usr/local/cuda/bin:$PATH
+sm=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -1 | tr -dc 0-9)
+src=$root/runtime-$runtime; build=$src/build-cuda-sm$sm; pronti=$root/llama-$runtime-cuda-sm$sm
+cmake -S "$src" -B "$build" -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=$sm
+nice -n 5 cmake --build "$build" --target llama-server -j "$(nproc)"
+rm -rf "$pronti.tmp" && cp -a "$build/bin" "$pronti.tmp" && rm -rf "$pronti" && mv "$pronti.tmp" "$pronti"
+LD_LIBRARY_PATH=$pronti "$pronti/llama-server" --version
+echo "fine $(date -u)"

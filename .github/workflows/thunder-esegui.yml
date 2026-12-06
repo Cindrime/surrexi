@@ -1,0 +1,32 @@
+name: thunder-esegui
+# Esegue in sottofondo, con sudo, uno script di server/bootstrap/thunder-comandi/ su una macchina Thunder.
+# File di avvio: server/bootstrap/avvia-esegui.txt con «uuid nome-script» sulla prima riga.
+on:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-esegui.txt']
+permissions:
+  contents: read
+jobs:
+  esegui:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          read -r UUID NOME < server/bootstrap/avvia-esegui.txt
+          UUID=$(echo "$UUID" | tr -dc 'a-zA-Z0-9-'); NOME=$(basename "$NOME")
+          test -f "server/bootstrap/thunder-comandi/$NOME"
+          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          indice=$(echo "$lista" | jq -r --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | .key')
+          ip=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].ip'); porta=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].port')
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/e
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            -d "$(jq -n --arg k "$(cat ~/.ssh/e.pub)" '{public_key:$k}')" "$API/v1/instances/$indice/add_key" >/dev/null
+          sleep 5
+          o="-i $HOME/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes"
+          scp $o -P "$porta" "server/bootstrap/thunder-comandi/$NOME" ubuntu@"$ip":/tmp/
+          ssh $o -p "$porta" ubuntu@"$ip" "sudo nohup setsid bash /tmp/$NOME >/dev/null 2>&1 < /dev/null & echo avviato"
