@@ -268,7 +268,7 @@ Future<void> apriMenuChat(
             if (surrexi.personalita == 'surrexi2') voce(Icons.person_outline, 'Memoria personale', 'personale'),
             if (surrexi.personalita == 'surrexi2') voce(Icons.edit_note, 'Istruzioni personali', 'istruzioni', sotto: 'Come vuoi che Mira ti risponda, sempre'),
             if (surrexi.personalita == 'surrexi2') voce(Icons.alarm, 'Promemoria', 'promemoria', sotto: '«Ricordami alle 18 di…»'),
-                        voce(Icons.tune, 'Risposte', 'risposte', sotto: 'Lunghezza, tono, tipo, lingua, pensiero, voce'),
+            voce(Icons.tune, 'Risposte', 'risposte', sotto: 'Lunghezza, tono, tipo, lingua, pensiero, voce'),
             voce(Icons.palette_outlined, 'Aspetto', 'aspetto', sotto: 'Tema, dimensione del testo, vibrazioni'),
             voce(Icons.shield_outlined, 'Dati e privacy', 'dati', sotto: 'Cosa resta salvato sul telefono'),
             // la voce resta solo finché le novità di questa versione non sono state viste
