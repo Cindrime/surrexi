@@ -21,6 +21,11 @@ rallentarla il servizio gira con priorità minima (nice 19) e al massimo FLUX_CO
   POST /lavori {...}   -> 202 {"lavoro": id, "davanti": n}   (per i lotti, es. copertine)
   GET  /lavori/{id}    -> image/jpeg quando è pronta, altrimenti 202
   GET  /stato
+
+Per i premi e le skin di Allusive (pannello admin «Studio», 6/12/2026), facoltativi:
+  "trasparente": true  -> sfondo tolto con rembg (isnet-general-use, MIT/Apache): risposta image/png
+  "base": "<png/jpeg base64>", "forza": 0.2-0.95 -> si parte da quell'immagine (img2img, stessi pesi:
+       nessuna memoria in più), per esempio un personaggio a cui cambiare i vestiti
 """
 import io
 import os
@@ -167,6 +172,9 @@ class Richiesta(BaseModel):
     passi: int = Field(4, ge=1, le=8)
     seme: int | None = None
     qualita: int = Field(90, ge=50, le=100)
+    trasparente: bool = False
+    base: str | None = Field(None, max_length=3_000_000)
+    forza: float = Field(0.55, ge=0.2, le=0.95)
 
 
 @app.get("/stato")
@@ -193,6 +201,44 @@ class _Occupata(Exception):
     pass
 
 
+_rembg = {}
+
+
+def _senza_sfondo(img):
+    """Toglie lo sfondo (rembg su CPU, con i core e la priorità del servizio). Se rembg manca,
+    restituisce None e l'immagine resta com'è (il gioco ha un piano di riserva)."""
+    try:
+        if "sessione" not in _rembg:
+            os.environ.setdefault("U2NET_HOME", "/workspace/flux/modelli/rembg")
+            from rembg import new_session
+            _rembg["sessione"] = new_session("isnet-general-use")
+        from rembg import remove
+        return remove(img, session=_rembg["sessione"])
+    except Exception as e:  # pacchetto o modello mancante: lo si vede in /stato
+        _stato["errore_rembg"] = repr(e)[:300]
+        return None
+
+
+def _immagine_base(r, w, h):
+    import base64
+    from PIL import Image
+    img = Image.open(io.BytesIO(base64.b64decode(r.base)))
+    if img.mode in ("RGBA", "LA", "P"):
+        fondo = Image.new("RGB", img.size, (11, 10, 28))
+        img = img.convert("RGBA")
+        fondo.paste(img, mask=img.split()[-1])
+        img = fondo
+    return img.convert("RGB").resize((w, h), Image.LANCZOS)
+
+
+def _pipeline_img2img():
+    """Stessi componenti già in memoria: nessun peso in più."""
+    if "img2img" not in _m:
+        from diffusers import FluxImg2ImgPipeline
+        _m["img2img"] = FluxImg2ImgPipeline.from_pipe(_m["immagine"])
+    return _m["img2img"]
+
+
 def _produci(r):
     """Una immagine. Solleva _Occupata se ora la VRAM non basta: chi chiama aspetta e riprova."""
     t0 = time.time()
@@ -205,11 +251,21 @@ def _produci(r):
     w, h = r.larghezza // 16 * 16, r.altezza // 16 * 16
     try:
         with torch.inference_mode():
-            img = _m["immagine"](
-                prompt_embeds=emb[0], pooled_prompt_embeds=emb[1], width=w, height=h,
-                num_inference_steps=r.passi, guidance_scale=0.0, max_sequence_length=256,
-                generator=torch.Generator("cuda").manual_seed(seme),
-            ).images[0]
+            if r.base:
+                # con forza 0.5 e 4 passi ne restano 2: se ne chiedono di più per avere almeno 3 passi veri
+                passi = max(r.passi, int(3 / r.forza + 0.999))
+                img = _pipeline_img2img()(
+                    image=_immagine_base(r, w, h), strength=r.forza,
+                    prompt_embeds=emb[0], pooled_prompt_embeds=emb[1], width=w, height=h,
+                    num_inference_steps=passi, guidance_scale=0.0, max_sequence_length=256,
+                    generator=torch.Generator("cuda").manual_seed(seme),
+                ).images[0]
+            else:
+                img = _m["immagine"](
+                    prompt_embeds=emb[0], pooled_prompt_embeds=emb[1], width=w, height=h,
+                    num_inference_steps=r.passi, guidance_scale=0.0, max_sequence_length=256,
+                    generator=torch.Generator("cuda").manual_seed(seme),
+                ).images[0]
     except torch.cuda.OutOfMemoryError:
         _scarica_gpu()
         raise _Occupata()
@@ -218,7 +274,11 @@ def _produci(r):
     torch.cuda.empty_cache()
     print(f"immagine {w}x{h} in {time.time() - t0:.1f}s, picco VRAM {picco:.1f} GB", flush=True)
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=r.qualita)
+    senza = _senza_sfondo(img) if r.trasparente else None
+    if senza is not None:
+        senza.save(buf, format="PNG", optimize=True)
+    else:
+        img.save(buf, format="JPEG", quality=r.qualita)
     _stato["ultimo_uso"] = time.time()
     _stato["immagini"] += 1
     return buf.getvalue(), int((time.time() - t0) * 1000), seme
@@ -285,7 +345,8 @@ def _in_coda_prima(lav):
 
 def _risposta(lav):
     if lav.stato == "pronto":
-        return Response(lav.jpeg, media_type="image/jpeg",
+        tipo = "image/png" if lav.jpeg[:4] == b"\x89PNG" else "image/jpeg"
+        return Response(lav.jpeg, media_type=tipo,
                         headers={"x-mira-ms": str(lav.ms), "x-mira-seme": str(lav.seme), "x-mira-lavoro": lav.id})
     if lav.stato == "errore":
         return Response(lav.errore, status_code=503)
