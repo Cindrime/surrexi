@@ -13,8 +13,17 @@ export async function verificaCopia(env, sha, job) {
   const repo = String(env.HF_ARCHIVIO_REPO).split('/').map(encodeURIComponent).join('/');
   let r;
   try {
-    r = await fetch('https://huggingface.co/api/datasets/' + repo + '/commits/' + sha + '?limit=1', {
-      headers: {authorization: 'Bearer ' + env.HF_ARCHIVIO_TOKEN}, redirect: 'manual', signal: AbortSignal.timeout(15000)});
+    let url = 'https://huggingface.co/api/datasets/' + repo + '/commits/' + sha + '?limit=1';
+    // HF reindirizza se il nome del repo ha maiuscole diverse (kokkob → Kokkob):
+    // si segue il reindirizzamento solo dentro huggingface.co, col token.
+    for (let i = 0; i < 3; i++) {
+      r = await fetch(url, {headers: {authorization: 'Bearer ' + env.HF_ARCHIVIO_TOKEN}, redirect: 'manual', signal: AbortSignal.timeout(15000)});
+      const dove = r.status >= 300 && r.status < 400 && r.headers.get('location');
+      if (!dove) break;
+      const prossimo = new URL(dove, url);
+      if (prossimo.origin !== 'https://huggingface.co') return false;
+      url = prossimo.href;
+    }
   } catch { return false; }
   if (!r.ok) return false;
   const [c] = await r.json().catch(() => []);
