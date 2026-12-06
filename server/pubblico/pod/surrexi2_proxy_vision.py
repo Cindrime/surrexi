@@ -560,7 +560,8 @@ async def immagine_surrexi2(req: Request, token: str):
         return negato
     try:
         raw = await req.body()
-        if len(raw) > 16 * 1024:
+        # 16 KB per il testo; fino a 3 MB solo se c'è un'immagine di partenza (skin di Allusive)
+        if len(raw) > (3 * 1024 * 1024 if b'"base"' in raw else 16 * 1024):
             return errore(413, "Richiesta troppo lunga.")
         d = json.loads(raw)
         # Seconda chiamata per un'immagine rimasta in coda perché la GPU era occupata.
@@ -582,6 +583,15 @@ async def immagine_surrexi2(req: Request, token: str):
     corpo = {"prompt": prompt, "larghezza": max(256, min(1536, larghezza)), "altezza": max(256, min(1536, altezza))}
     if seme is not None:
         corpo["seme"] = seme
+    # premi e skin di Allusive: sfondo trasparente e immagine di partenza (img2img)
+    if d.get("trasparente") is True:
+        corpo["trasparente"] = True
+    if isinstance(d.get("base"), str) and d["base"]:
+        corpo["base"] = d["base"]
+        try:
+            corpo["forza"] = max(0.2, min(0.95, float(d.get("forza") or 0.55)))
+        except (TypeError, ValueError):
+            corpo["forza"] = 0.55
     r = urllib.request.Request(IMMAGINI + "/genera", data=json.dumps(corpo).encode(),
                                headers={"Content-Type": "application/json"}, method="POST")
     return await _immagine_dal_servizio(r, prompt)

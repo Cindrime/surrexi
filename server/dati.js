@@ -114,11 +114,12 @@ export class Dati extends DurableObject {
     if (mira && !mira.spenta) {
       // Ogni richiesta a Mira passa da qui: è il contatore del suo spegnimento automatico.
       await this.ctx.storage.put("ultimoUsoMira", Date.now());
-      return {provider:mira.provider,id:mira.id,token:mira.token};
+      // accesso: percorso segreto della macchina Thunder per le rotte classiche (voce): lo usa Allusive.
+      return {provider:mira.provider,id:mira.id,token:mira.token,...(mira.accesso?{accesso:mira.accesso}:{})};
     }
     if (mira) return null;
     const p = await this.ctx.storage.get("istanzaAttiva");
-    return p ? {provider:p.provider,id:p.id,token:p.token} : null;
+    return p ? {provider:p.provider,id:p.id,token:p.token,...(p.accesso?{accesso:p.accesso}:{})} : null;
   }
   async pianoFile(key,msg) { return pianoDisco(this.ctx.storage,this.env,key,msg); }
   async permessoFile(key) {

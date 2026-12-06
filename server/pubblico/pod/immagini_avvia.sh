@@ -25,6 +25,8 @@ fi
 [[ -x venv/bin/python3 ]] || python3 -m venv --system-site-packages venv
 venv/bin/python3 -c 'import diffusers, transformers, accelerate, sentencepiece, fastapi, uvicorn' 2>/dev/null ||
   venv/bin/pip install -q 'diffusers>=0.33' 'transformers>=4.46' accelerate sentencepiece protobuf fastapi uvicorn huggingface_hub pillow
+# sfondo trasparente per i premi di Allusive (rembg MIT, modello isnet Apache 2.0): facoltativo
+venv/bin/python3 -c 'import rembg' 2>/dev/null || venv/bin/pip install -q 'rembg[cpu]' || true
 venv/bin/python3 - <<'PY'
 from huggingface_hub import hf_hub_download, snapshot_download
 # Transformer già in fp8 (11,9 GB). Il resto da una copia non soggetta a richiesta d'accesso
