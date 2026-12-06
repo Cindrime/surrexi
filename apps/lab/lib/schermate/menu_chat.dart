@@ -8,6 +8,7 @@ import '../tema.dart';
 import 'indietro.dart';
 import 'istruzioni_personali.dart';
 import 'memoria_personale.dart';
+import 'strumenti_mira.dart';
 
 String _quando(int ms) {
   final d = DateTime.fromMillisecondsSinceEpoch(ms);
@@ -216,7 +217,7 @@ class _StoricoChatState extends State<StoricoChat> {
                 prefixIcon: Icon(Icons.search, color: t.testo3),
                 suffixIcon: _cerca.text.isEmpty
                     ? null
-                    : IconButton(icon: Icon(Icons.close, color: t.testo3), onPressed: () => setState(_cerca.clear)),
+                    : IconButton(tooltip: 'Cancella la ricerca', icon: Icon(Icons.close, color: t.testo3), onPressed: () => setState(_cerca.clear)),
                 filled: true,
                 fillColor: t.barra,
                 isDense: true,
@@ -284,7 +285,7 @@ class _StoricoChatState extends State<StoricoChat> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: t.testo3, fontSize: 12)),
-                        trailing: IconButton(icon: Icon(Icons.more_horiz, color: t.testo3), onPressed: () => _azioni(c)),
+                        trailing: IconButton(tooltip: 'Azioni sulla conversazione', icon: Icon(Icons.more_horiz, color: t.testo3), onPressed: () => _azioni(c)),
                         onLongPress: () => _azioni(c),
                         onTap: () {
                           Navigator.of(context).pop();
@@ -365,6 +366,7 @@ Future<void> apriMenuChat(
             if (surrexi.personalita == 'surrexi2') voce(Icons.person_outline, 'Memoria personale', 'personale'),
             if (surrexi.personalita == 'surrexi2') voce(Icons.edit_note, 'Istruzioni personali', 'istruzioni', sotto: 'Come vuoi che Mira ti risponda, sempre'),
             if (surrexi.personalita == 'surrexi2') voce(Icons.alarm, 'Promemoria', 'promemoria', sotto: '«Ricordami alle 18 di…»'),
+            if (surrexi.personalita == 'surrexi2') voce(Icons.handyman_outlined, 'Strumenti di Mira', 'strumenti', sotto: 'Calendario, richieste salvate, backup, statistiche'),
             voce(Icons.tune, 'Risposte', 'risposte', sotto: 'Lunghezza, tono, tipo, lingua, pensiero, voce'),
             voce(Icons.palette_outlined, 'Aspetto', 'aspetto', sotto: 'Tema, dimensione del testo, vibrazioni'),
             voce(Icons.shield_outlined, 'Dati e privacy', 'dati', sotto: 'Cosa resta salvato sul telefono'),
@@ -406,6 +408,9 @@ Future<void> apriMenuChat(
       await mostraNovita(context, imp, admin: admin);
     case 'tutorial':
       await mostraTutorial(context, imp);
+    case 'strumenti':
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaStrumentiMira(surrexi: surrexi)));
+      cambiato();
     case 'personale':
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(surrexi.personale)));
     case 'istruzioni':

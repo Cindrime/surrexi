@@ -292,7 +292,11 @@ class Bolla extends StatelessWidget {
           child: Wrap(spacing: 6, runSpacing: 6, children: [
             for (final f in x.foto)
               // Tocca la foto per vederla a tutto schermo e ingrandirla.
-              GestureDetector(
+              Semantics(
+                button: true,
+                label: 'Foto. Tocca per ingrandirla',
+                excludeSemantics: true,
+                child: GestureDetector(
                 onTap: () => apriFoto(context, f),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(14),
@@ -302,7 +306,7 @@ class Bolla extends StatelessWidget {
                       fit: BoxFit.cover,
                       cacheWidth: 400),
                 ),
-              ),
+              )),
           ]),
         ),
       if (x.foto.isEmpty && x.fotoSalvate > 0)
@@ -365,14 +369,19 @@ class Bolla extends StatelessWidget {
         ]),
       );
     }
-    return GestureDetector(
+    // VoiceOver (6/12/2026): la risposta si annuncia come tale e il tocco prolungato
+    // ha un suggerimento («mostra le azioni»).
+    return Semantics(
+      container: true,
+      onLongPressHint: onTieniPremuto == null ? null : 'mostra o nascondi le azioni',
+      child: GestureDetector(
       onLongPress: onTieniPremuto,
       behavior: HitTestBehavior.opaque,
       child: Padding(
         padding: const EdgeInsets.only(top: 8, bottom: 2),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [contenuto, if (azioni != null) azioni!]),
       ),
-    );
+    ));
   }
 }
 
@@ -577,6 +586,7 @@ class _FotoGrandeState extends State<_FotoGrande> {
           child: Align(
             alignment: Alignment.topRight,
             child: IconButton(
+              tooltip: 'Chiudi',
               icon: const Icon(Icons.close, color: Colors.white, size: 30),
               onPressed: () => Navigator.of(context).pop(),
             ),

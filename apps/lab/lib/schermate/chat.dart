@@ -21,6 +21,8 @@ import '../servizi/lettore_file.dart';
 import '../servizi/promemoria.dart';
 import '../servizi/scansione.dart';
 import '../servizi/verbale.dart';
+import '../servizi/strumenti_mira.dart';
+import '../servizi/condividi.dart';
 import '../servizi/voce.dart';
 import '../tema.dart';
 import 'account.dart';
@@ -34,6 +36,7 @@ import 'menu_chat.dart';
 import 'memoria_personale.dart';
 import 'piano.dart';
 import 'pod.dart';
+import 'strumenti_mira.dart';
 
 /// La chat con Surrexi. Mostra soltanto: a decidere come rispondere è Surrexi.
 class ChatPage extends StatefulWidget {
@@ -73,6 +76,12 @@ class _ChatPageState extends State<ChatPage> {
           AllegatiSurrexi2.preparaFile(f.nome, f.testo, byte: AllegatiSurrexi2.byteOgniFile(_file2InAttesa.length)),
       ];
   final _modoMira = ModoMira(); // ripasso o interprete (6/12/2026)
+  // Strumenti di Mira (6/12/2026): app da aprire sotto una risposta e confronto tra due risposte.
+  final _azioniApp = <Msg, AzioneApp>{};
+  Msg? _confronto;
+  String? _secondaRisposta;
+  int _rispostePerConfronto = 0;
+  final _condivisioni = RicevitoreCondivisioni();
   String get _modo => _surrexi?.personalita ?? 'surrexi';
   String get _nomeModo => nomePersonalitaChat(_modo);
 
@@ -174,6 +183,7 @@ class _ChatPageState extends State<ChatPage> {
     _timerPing?.cancel();
     _timerBozza?.cancel();
     _timerCoda?.cancel();
+    _condivisioni.chiudi();
     Dettatura.ferma();
     _lettore?.chiudi();
     _tts?.stop();
@@ -229,6 +239,7 @@ class _ChatPageState extends State<ChatPage> {
     _controllaModello();
     _timerPing = Timer.periodic(const Duration(minutes: 2), (_) => _controllaModello(silenzioso: true));
     _verificaAdmin();
+    _condivisioni.avvia(_riceviCondivisione);
     a.feedback.invia();
     a.aggiornaFile().then((n) {
       if (n > 0 && mounted) setState(() => _aggiornati += n);
@@ -515,7 +526,9 @@ class _ChatPageState extends State<ChatPage> {
   /// (modifica o rigenera di un messaggio che lo usava).
   /// [soloChat]: niente creazione di file anche se il testo ne parla (riassunto
   /// di «Riassumi e continua»).
-  Future<void> _invia([String? testo, String? lunghezza, bool dettata = false, bool conDocumento = false, bool soloChat = false]) async {
+  /// [perModello] sostituisce il testo mandato a Mira (azioni rapide, calendario, messaggi):
+  /// nella chat resta visibile [testo].
+  Future<void> _invia([String? testo, String? lunghezza, bool dettata = false, bool conDocumento = false, bool soloChat = false, String? perModello]) async {
     final a = _surrexi;
     if (a == null || _occupata) return;
     final foto = List<Uint8List>.from(_fotoInAttesa);
@@ -553,11 +566,30 @@ class _ChatPageState extends State<ChatPage> {
       await _creaDocumento(a, q, formato);
       return;
     }
+    AzioneApp? app;
+    if (_modo == 'surrexi2' && perModello == null && foto.isEmpty && file == null) {
+      app = AzioneApp.riconosci(q);
+      if (app != null && app.tipo == TipoApp.mappe) {
+        await _apriMappe(q, app);
+        return;
+      }
+      if (app != null) {
+        perModello = app.perModello();
+        UsoFunzioni.conta(a.archivio, 'app');
+      } else if (CalendarioTelefono.attivo(a.archivio) && CalendarioTelefono.riguarda(q)) {
+        final eventi = await CalendarioTelefono.eventi(q);
+        if (!mounted || _occupata) return;
+        if (eventi != null) {
+          perModello = CalendarioTelefono.perModello(q, eventi);
+          UsoFunzioni.conta(a.archivio, 'calendario');
+        }
+      }
+    }
     final domanda = q;
     // Grafici (6/12/2026): con Mira, se si chiede un grafico, si chiede anche il blocco di dati da disegnare.
     final grafico = _modo == 'surrexi2' && Grafici.richiesto(domanda);
     final chiesta = grafico ? '$domanda${Grafici.istruzione}' : domanda;
-    final domandaModello = usaDoc ? doc.perDomanda(chiesta) : AllegatiSurrexi2.domandaConFile(chiesta, estratti);
+    final domandaModello = perModello ?? (usaDoc ? doc.perDomanda(chiesta) : AllegatiSurrexi2.domandaConFile(chiesta, estratti));
     final domandaVisibile = usaDoc
         ? '📎 ${doc.nome}\n$domanda'
         : estratti.isEmpty ? domanda : '${estratti.map((f) => '📎 ${f.nome}').join('\n')}\n$domanda';
@@ -674,6 +706,9 @@ class _ChatPageState extends State<ChatPage> {
             ? () => parlaConIPhone(_tts ??= FlutterTts(), r.testo,
                 (dettata ? versoStraniero : !sembraItaliano(r.testo)) ? interprete.tts : 'it-IT')
             : null);
+    if (app != null && r.fonte == Fonte.modello && mounted && _msgs.isNotEmpty && !_msgs.last.io) {
+      setState(() => _azioniApp[_msgs.last] = app!);
+    }
     bool valida() => mounted && sessione == _sessione && !a.prova &&
         _msgs.where((m)=>m.io).lastOrNull == origine;
     if (valutaProfilo && valida() && r.fonte == Fonte.modello) {
@@ -874,8 +909,11 @@ class _ChatPageState extends State<ChatPage> {
     if (r.fonte != Fonte.modello && (m.contains('accendendo') || m.contains('caricando'))) {
       _avviaRisveglio(domanda);
     }
+    if (r.fonte == Fonte.modello && _msgs.isNotEmpty && !_msgs.last.io) _forseProponiConfronto(_msgs.last);
     String? errore;
     if (parla && r.fonte == Fonte.modello) {
+      // Interrompere Mira a voce: il microfono ascolta già mentre lei legge.
+      if (_conversazione && InterruzioneVoce.attiva(a.archivio)) _ascoltaMentreParla(r.testo);
       errore = await _lettore?.concludi(Grafici.senza(r.testo));
     } else if (parla) {
       await _lettore?.ferma();
@@ -888,7 +926,7 @@ class _ChatPageState extends State<ChatPage> {
     if (_conversazione && mounted) {
       // un attimo in più: l'iPhone deve passare l'audio dall'altoparlante al microfono
       await Future<void>.delayed(const Duration(milliseconds: 700));
-      if (_conversazione && mounted && !_occupata) _ascolta();
+      if (_conversazione && mounted && !_occupata && !_ascolto) _ascolta();
     }
   }
 
@@ -1128,6 +1166,194 @@ class _ChatPageState extends State<ChatPage> {
     });
     _focus.requestFocus();
     _avviso('Foto pronte: scrivi una domanda più precisa.');
+  }
+
+  // ── Strumenti di Mira (6/12/2026) ──
+
+  /// «Portami a…»: apre Mappe con le indicazioni, senza chiedere al modello.
+  Future<void> _apriMappe(String q, AzioneApp app) async {
+    final a = _surrexi;
+    if (a == null) return;
+    _ctl.clear();
+    final risposta = Msg(false, 'Apro Mappe con le indicazioni per ${app.chi}.', domanda: q);
+    setState(() {
+      _msgs.add(Msg(true, q));
+      _msgs.add(risposta);
+      _azioniApp[risposta] = app;
+    });
+    _giu();
+    UsoFunzioni.conta(a.archivio, 'app');
+    if (!await app.apri()) _avviso('Non sono riuscita ad aprire Mappe.');
+    _salvaConversazione();
+  }
+
+  /// «Condividi con Mira» dal menu di iOS: il contenuto arriva nella barra, pronto
+  /// da mandare (testo e link nella casella, foto e file come allegati).
+  void _riceviCondivisione(Condivisione c) {
+    final a = _surrexi;
+    if (a == null || !mounted) return;
+    UsoFunzioni.conta(a.archivio, 'condividi');
+    var avviso = 'Contenuto condiviso pronto: scrivi cosa vuoi sapere e invia.';
+    setState(() {
+      if (c.testo.trim().isNotEmpty) {
+        final prima = _ctl.text.trim();
+        _ctl.text = [if (prima.isNotEmpty) prima, c.testo.trim()].join('\n');
+      }
+      if (c.foto.isNotEmpty) {
+        final posto = Surrexi.limiteFoto(_modo) - _fotoInAttesa.length;
+        _fotoInAttesa.addAll(c.foto.take(posto > 0 ? posto : 0));
+        if (c.foto.length > posto) avviso = 'Ho preso solo le prime foto: il massimo per messaggio è ${Surrexi.limiteFoto(_modo)}.';
+      }
+    });
+    final f = c.file;
+    if (f != null) {
+      if (_modo != 'surrexi2') {
+        avviso = 'I documenti condivisi si leggono con Mira: passa a Mira e condividi di nuovo.';
+      } else {
+        try {
+          final testo = LettoreFile.leggi(f.nome, f.dati);
+          AllegatiSurrexi2.preparaFile(f.nome, testo); // controlla che ci sia testo
+          setState(() {
+            if (_file2InAttesa.length >= AllegatiSurrexi2.massimoFile) _file2InAttesa.removeAt(0);
+            _file2InAttesa.add(DocumentoLungo(f.nome, testo));
+          });
+        } on FormatException catch (e) {
+          avviso = e.message;
+        } catch (_) {
+          avviso = 'Non sono riuscita a leggere ${f.nome}: uso PDF, Word, Excel, CSV o testo.';
+        }
+      }
+    }
+    _focus.requestFocus();
+    _avviso(avviso);
+  }
+
+  /// Tasto sotto la risposta: apre l'app con il testo scritto da Mira (l'invio resta tuo).
+  Widget _tastoApp(Msg x, AzioneApp app) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: FilledButton.tonalIcon(
+          onPressed: () async {
+            _vibra('click');
+            if (!await app.apri(app.tipo == TipoApp.mappe ? '' : x.testo)) _avviso('Non sono riuscita ad aprire l\'app.');
+          },
+          icon: Icon(switch (app.tipo) {
+            TipoApp.mappe => Icons.map_outlined,
+            TipoApp.email => Icons.mail_outline,
+            _ => Icons.sms_outlined,
+          }, size: 18),
+          label: Text(app.etichetta),
+        ),
+      );
+
+  /// Azioni rapide su una risposta: accorcia, più formale, più semplice, traduci.
+  Future<void> _azioneRapida(Msg x) async {
+    final a = _surrexi;
+    if (a == null || _occupata) return;
+    final scelta = await scegliAzioneRapida(context);
+    if (scelta == null || !mounted) return;
+    UsoFunzioni.conta(a.archivio, 'azione-rapida');
+    await _invia('✨ ${scelta.$1}', null, false, false, false, AzioneRapida.perModello(scelta.$2, x.testo));
+  }
+
+  /// Richieste salvate dal menu +: il testo scelto va nella casella, pronto da completare.
+  Future<void> _richiesteSalvate() async {
+    final a = _surrexi;
+    if (a == null) return;
+    final testo = await scegliRichiestaSalvata(context, RichiesteSalvate(a.archivio), scritto: _ctl.text);
+    if (testo != null && mounted) _usaRichiesta(testo);
+  }
+
+  void _usaRichiesta(String testo) {
+    final a = _surrexi;
+    if (a != null) UsoFunzioni.conta(a.archivio, 'richiesta-salvata');
+    _ctl.value = TextEditingValue(text: testo, selection: TextSelection.collapsed(offset: testo.length));
+    _focus.requestFocus();
+  }
+
+  /// Traduci il testo di una foto: si sceglie la foto e parte subito la richiesta.
+  Future<void> _traduciFoto() async {
+    final a = _surrexi;
+    if (a == null) return;
+    final origine = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: _t.barra,
+      builder: (s) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Scatta una foto'), onTap: () => Navigator.pop(s, ImageSource.camera)),
+          ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Foto dalla galleria'), onTap: () => Navigator.pop(s, ImageSource.gallery)),
+        ]),
+      ),
+    );
+    if (origine == null || !mounted) return;
+    final prima = _fotoInAttesa.length;
+    await _scegliFoto(origine);
+    if (!mounted || _fotoInAttesa.length <= prima) return;
+    UsoFunzioni.conta(a.archivio, 'traduci-foto');
+    await _invia('Traduci il testo di questa foto', null, false, false, false,
+        'Leggi tutto il testo che compare nella foto e traducilo in italiano; se è già in italiano, traducilo in inglese. '
+        'Scrivi prima il testo originale, poi la traduzione. Se una parte non si legge, dillo.');
+  }
+
+  /// Confronto tra due risposte: Mira ne scrive una seconda e chi usa l'app sceglie.
+  Future<void> _confronta(Msg x) async {
+    final a = _surrexi;
+    if (a == null || _occupata || x.domanda == null) return;
+    _vibra();
+    setState(() {
+      _occupata = true;
+      _confronto = x;
+      _secondaRisposta = null;
+      _azioniAperte = null;
+    });
+    final sessione = _sessione;
+    final r = await a.rigenera(x.domanda!, conversazione: _conv);
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _occupata = false;
+      if (r.fonte == Fonte.modello && r.testo.trim().isNotEmpty) {
+        _secondaRisposta = r.testo;
+      } else {
+        _confronto = null;
+        // la cronologia torna alla prima risposta
+        if (a.storia.isNotEmpty && !a.storia.last.io) a.storia.removeLast();
+        a.storia.add(Turno(false, x.testo));
+      }
+    });
+    if (_secondaRisposta == null) _avviso('Non sono riuscita a scrivere una seconda risposta.');
+    _giuRisposta();
+  }
+
+  Future<void> _sceltaConfronto(Msg x, bool primaScelta) async {
+    final a = _surrexi;
+    final seconda = _secondaRisposta;
+    if (a == null || seconda == null) return;
+    final scelta = primaScelta ? x.testo : seconda;
+    final scartata = primaScelta ? seconda : x.testo;
+    setState(() {
+      final i = _msgs.indexOf(x);
+      if (i >= 0 && !primaScelta) _msgs[i] = Msg(false, seconda, domanda: x.domanda, ms: x.ms);
+      _confronto = null;
+      _secondaRisposta = null;
+    });
+    // la cronologia di Mira prosegue con la risposta scelta
+    if (a.storia.isNotEmpty && !a.storia.last.io) a.storia.removeLast();
+    a.storia.add(Turno(false, scelta));
+    UsoFunzioni.conta(a.archivio, 'confronto');
+    if (!a.prova) {
+      await a.feedback.aggiungi({'tipo': 'confronto', 'personalita': _modo, 'domanda': x.domanda, 'scelta': scelta, 'scartata': scartata});
+      a.feedback.invia();
+    }
+    _salvaConversazione();
+    _avviso('Grazie: la scelta aiuta a migliorare Mira.');
+  }
+
+  /// Ogni tanto (una risposta su 15) Mira chiede di scegliere tra due risposte.
+  void _forseProponiConfronto(Msg x) {
+    final a = _surrexi;
+    if (a == null || a.prova || _modo != 'surrexi2' || _conversazione) return;
+    if (++_rispostePerConfronto % 15 != 0) return;
+    _avviso('Mi aiuti a migliorare? Ti mostro due risposte e scegli la migliore.',
+        azione: SnackBarAction(label: 'Confronta', onPressed: () => _confronta(x)));
   }
 
   // ── Conversazioni ──
@@ -1582,6 +1808,14 @@ class _ChatPageState extends State<ChatPage> {
   /// Il microfono accende e spegne la conversazione a voce: finché è attiva,
   /// Surrexi ti ascolta, risponde a voce e poi torna ad ascoltarti.
   Future<void> _microfono() async {
+    if (_conversazione && (_lettore?.parlando ?? false) && !_occupata) {
+      // Mira sta leggendo: il tocco la interrompe e passa subito ad ascoltarti.
+      _vibra('media');
+      await _lettore?.ferma();
+      if (_ascolto) await _fermaAscolto(invia: false);
+      _ascolta();
+      return;
+    }
     if (_conversazione) {
       setState(() => _conversazione = false);
       await _fermaAscolto(invia: false);
@@ -1598,6 +1832,43 @@ class _ChatPageState extends State<ChatPage> {
     await _lettore?.ferma();
     setState(() => _conversazione = true);
     if (!_occupata) _ascolta();
+  }
+
+  /// Ascolto durante la lettura (prova): l'eco della voce di Mira si ignora; appena
+  /// parla una persona la lettura si ferma e quello che dice diventa la domanda.
+  Future<void> _ascoltaMentreParla(String risposta) async {
+    if (!_conversazione || _ascolto || !mounted) return;
+    setState(() {
+      _ascolto = true;
+      _dettato = '';
+    });
+    final sessione = _sessione;
+    var interrotta = false;
+    var eco = ''; // testo sentito che era solo la voce di Mira
+    await Dettatura.avvia((sentito, finito) {
+      if (!mounted || !_ascolto || sessione != _sessione) return;
+      final parla = _lettore?.parlando ?? false;
+      final testo = eco.isNotEmpty && sentito.startsWith(eco) ? sentito.substring(eco.length).trim() : sentito;
+      if (!interrotta && parla) {
+        if (!InterruzioneVoce.vera(testo, risposta)) {
+          eco = sentito;
+          if (finito) {
+            // solo eco: si chiude questo ascolto, a fine lettura riparte quello normale
+            Dettatura.ferma();
+            setState(() => _ascolto = false);
+          }
+          return;
+        }
+        interrotta = true;
+        _vibra('media');
+        _lettore?.ferma();
+      }
+      setState(() {
+        _dettato = testo;
+        _ctl.text = testo;
+      });
+      if (finito) _fermaAscolto(invia: true);
+    });
   }
 
   Future<void> _ascolta() async {
@@ -1783,9 +2054,9 @@ class _ChatPageState extends State<ChatPage> {
                     onAscolta: x.io || x.pensa || x.inDiretta || x.documento != null || x.testo.trim().isEmpty ? null : () => _ascoltaRisposta(x),
                     onTieniPremuto: (x.io && !x.pensa) || x.domanda != null ? () => _alternaAzioni(x) : null,
                     onRipetiFoto: x.io && x.foto.isNotEmpty ? () => _ripetiFoto(x) : null,
-                    azioni: x.documento != null ? _tastoDocumento(x.documento!) : x.io ? (identical(_azioniAperte, x) ? _azioniMie(x) : null) : (!x.io && !x.pensa && !x.inDiretta && x.domanda != null && (x.riprova || identical(_azioniAperte, x)))
+                    azioni: _azioniSotto(x, x.documento != null ? _tastoDocumento(x.documento!) : x.io ? (identical(_azioniAperte, x) ? _azioniMie(x) : null) : (!x.io && !x.pensa && !x.inDiretta && x.domanda != null && (x.riprova || identical(_azioniAperte, x)))
                         ? _azioni(x, i == ultimaRisposta, completa: identical(_azioniAperte, x))
-                        : null,
+                        : null),
                   );
                   final conSeguito = i == ultimaRisposta && i == _msgs.length - 1 && x.seguito.isNotEmpty && !_occupata && coda.isEmpty
                       ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [bolla, _domandeSeguito(x)])
@@ -1804,6 +2075,8 @@ class _ChatPageState extends State<ChatPage> {
             key: _chiaveBarra,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (_fotoInAttesa.isNotEmpty) _anteprimaFoto(),
+              if (_modo == 'surrexi2' && _surrexi != null)
+                SuggerimentiRichieste(ctl: _ctl, richieste: RichiesteSalvate(_surrexi!.archivio), onScelta: _usaRichiesta),
               _barraScrittura(),
             ]),
           ),
@@ -1836,6 +2109,28 @@ class _ChatPageState extends State<ChatPage> {
         ]),
       ]),
     );
+  }
+
+  /// Sotto la risposta: tasto per aprire l'app (Mappe, Messaggi, Mail), scelta tra
+  /// due risposte e poi le azioni normali.
+  Widget? _azioniSotto(Msg x, Widget? normali) {
+    final app = _azioniApp[x];
+    final confronto = identical(_confronto, x) && _secondaRisposta != null;
+    if (app == null && !confronto) return normali;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (app != null) _tastoApp(x, app),
+      if (confronto)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: SceltaDueRisposte(
+            prima: x.testo,
+            seconda: _secondaRisposta!,
+            formatta: testoFormattato,
+            onScelta: (prima) => _sceltaConfronto(x, prima),
+          ),
+        ),
+      if (normali != null) normali,
+    ]);
   }
 
   /// Le azioni sotto una risposta di Surrexi: nascoste finché non si tiene premuta
@@ -1875,6 +2170,8 @@ class _ChatPageState extends State<ChatPage> {
         tasto(Icons.copy_rounded, 'Copia', () => _copia(x.testo)),
         tasto(Icons.ios_share, 'Condividi', () => _condividi(x.testo)),
         tasto(Icons.volume_up_outlined, 'Ascolta', () => _ascoltaRisposta(x)),
+        if (_modo == 'surrexi2') tasto(Icons.auto_fix_high, 'Azioni rapide', _occupata ? null : () => _azioneRapida(x)),
+        if (_modo == 'surrexi2' && ultima && !x.riprova) tasto(Icons.compare_arrows, 'Confronta due risposte', _occupata ? null : () => _confronta(x)),
         if (_modo == 'surrexi') tasto(Icons.check_circle_outline, 'È giusta', () => _giusta(x)),
         if (_modo == 'surrexi') tasto(Icons.edit_outlined, 'Correggi', () => _correggi(x)),
         if (_modo == 'surrexi') tasto(Icons.flag_outlined, 'Segnala', () => _segnala(x)),
@@ -2003,6 +2300,10 @@ class _ChatPageState extends State<ChatPage> {
             _scansiona();
           } else if (v == 'verbale') {
             _verbale();
+          } else if (v == 'richieste') {
+            _richiesteSalvate();
+          } else if (v == 'traduci-foto') {
+            _traduciFoto();
           } else {
             _scegliFoto(v == 'fotocamera' ? ImageSource.camera : ImageSource.gallery);
           }
@@ -2015,6 +2316,8 @@ class _ChatPageState extends State<ChatPage> {
           if (_modo == 'surrexi2') const PopupMenuItem(value: 'interprete', child: Text('Interprete')),
           if (_modo == 'surrexi2') const PopupMenuItem(value: 'scansione', child: Text('Scansiona un documento')),
           if (_modo == 'surrexi2') const PopupMenuItem(value: 'verbale', child: Text('Verbale di una riunione')),
+          if (_modo == 'surrexi2') const PopupMenuItem(value: 'traduci-foto', child: Text('Traduci il testo di una foto')),
+          if (_modo == 'surrexi2') const PopupMenuItem(value: 'richieste', child: Text('Richieste salvate')),
           if (_modo != 'allusive') const PopupMenuDivider(),
           if (_modo != 'allusive') CheckedPopupMenuItem(value: 'web', checked: _ricercaWeb, child: const Text('Ricerca web')),
         ],
@@ -2333,18 +2636,18 @@ class _ChatPageState extends State<ChatPage> {
                   Positioned(
                     right: 2,
                     top: 2,
-                    child: GestureDetector(
+                    child: Semantics(button: true, label: 'Togli la foto ${i + 1}', excludeSemantics: true, child: GestureDetector(
                       onTap: () => setState(() => _fotoInAttesa.removeAt(i)),
                       child: const CircleAvatar(radius: 11, backgroundColor: Colors.black54, child: Icon(Icons.close, size: 14, color: Colors.white)),
-                    ),
+                    )),
                   ),
                   Positioned(
                     left: 2,
                     bottom: 2,
-                    child: GestureDetector(
+                    child: Semantics(button: true, label: 'Ritaglia la foto ${i + 1}', excludeSemantics: true, child: GestureDetector(
                       onTap: () => _ritaglia(i),
                       child: const CircleAvatar(radius: 11, backgroundColor: Colors.black54, child: Icon(Icons.crop, size: 13, color: Colors.white)),
-                    ),
+                    )),
                   ),
                 ]),
               ),

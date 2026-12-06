@@ -14,6 +14,11 @@ from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
+try:
+    import surrexi2_calcolo as _calcolo
+except ImportError:
+    _calcolo = None
+
 router = APIRouter()
 UPSTREAM = "http://127.0.0.1:8086/v1/chat/completions"
 MODEL = "Qwen4-35B-A3B"
@@ -386,6 +391,9 @@ async def chat_surrexi2(req: Request, x_surrexi2_token: str = Header(default="")
     except (ValueError, TypeError, OSError, UnidentifiedImageError, Image.DecompressionBombError):
         return errore(400, "Invia testo o fino a 10 foto JPEG. Con più foto, tieni breve la domanda.")
     filtra = payload.pop("_latino", True)
+    if _calcolo is not None and not isinstance(payload["messages"][-1]["content"], list):
+        # Calcoli ed Excel: il risultato esatto entra nelle istruzioni prima della risposta.
+        payload = await run_in_threadpool(_calcolo.arricchisci, payload)
     destinazione = os.environ.get("SURREXI2_VISION_URL", UPSTREAM) if isinstance(payload["messages"][-1]["content"], list) else UPSTREAM
     request = urllib.request.Request(destinazione, data=json.dumps(payload).encode(),
                                     headers={"Content-Type": "application/json"}, method="POST")

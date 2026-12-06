@@ -13,6 +13,8 @@ dependencies:
   firebase_messaging: ^15.1.3
   google_sign_in: ^6.2.1
   url_launcher: ^6.3.0
+  device_calendar: ^4.3.3
+  app_links: ^7.2.2
   audioplayers: ^6.1.0
   flutter_pcm_sound: ^3.3.3
   speech_to_text: ^7.0.0
@@ -53,3 +55,8 @@ flutter_native_splash:
   android_12:
     color: "#302A26"
     image: assets/grafica/surrexi_avvio.png
+
+# device_calendar 4.3.3 chiede timezone ^0.9, le notifiche dei promemoria ^0.11:
+# usa solo TZDateTime e le zone, che non sono cambiati.
+dependency_overrides:
+  timezone: ^0.11.2
