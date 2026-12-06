@@ -54,6 +54,7 @@ SCARICA_DOPO = int(os.environ.get("VIDEO_SCARICA_DOPO", "300"))
 SERVE_GB = float(os.environ.get("VIDEO_SERVE_GB", "30"))
 VRAM_MIN_GB = float(os.environ.get("VIDEO_VRAM_MIN_GB", "70"))
 MIRA_SLOTS = os.environ.get("VIDEO_MIRA_SLOTS", "http://127.0.0.1:8086/slots")
+PAUSA_SLOT = max(1, int(os.environ.get("VIDEO_PAUSA_SLOT", "2")))
 ATTESA_PASSO = float(os.environ.get("VIDEO_ATTESA_PASSO", "3"))
 FPS = 24
 GB = 1024 ** 3
@@ -79,12 +80,15 @@ def _libera_gb():
     return libera / GB
 
 
-def mira_occupata(url=MIRA_SLOTS):
-    """True se llama-server di Mira sta generando. Se non risponde si considera libera."""
+def mira_occupata(url=MIRA_SLOTS, soglia=None):
+    """True se almeno PAUSA_SLOT posti di llama-server stanno generando. Se non risponde si considera libera.
+    Su Thunder Mira ha 4 posti e i lavori di Allusive ne tengono occupato spesso uno: con la soglia a 1
+    il video resterebbe in pausa per ore."""
     try:
         with urllib.request.urlopen(url, timeout=2) as r:
             slots = json.load(r)
-        return any(s.get("is_processing") for s in slots if isinstance(s, dict))
+        occupati = sum(1 for s in slots if isinstance(s, dict) and s.get("is_processing"))
+        return occupati >= (soglia or PAUSA_SLOT)
     except (OSError, ValueError, TypeError):
         return False
 
