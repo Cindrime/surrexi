@@ -17,6 +17,9 @@ workflows:
       branch_patterns:
         - pattern: main
           include: true
+        # build unica di prova delle PR 12-20 di Mira (6/12/2026)
+        - pattern: claude/project-thread-bp77ks
+          include: true
       cancel_previous_builds: true
     scripts:
       - name: Prove del cervello (surrexi_core)

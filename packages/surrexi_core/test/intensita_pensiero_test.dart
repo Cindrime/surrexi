@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:surrexi_core/surrexi_core.dart';
 import 'package:test/test.dart';
 import 'surrexi_test.dart' show ServerFinto, nuova;
 

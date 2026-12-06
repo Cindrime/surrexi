@@ -16,6 +16,7 @@ import '../servizi/allegati_surrexi2.dart';
 import '../servizi/documenti_chat.dart';
 import '../servizi/esporta_chat.dart';
 import '../servizi/modi_mira.dart';
+import '../servizi/immagini_mira.dart';
 import '../servizi/impostazioni.dart';
 import '../servizi/lettore_file.dart';
 import '../servizi/promemoria.dart';
@@ -555,6 +556,11 @@ class _ChatPageState extends State<ChatPage> {
       return;
     }
     if (!_svuotando && _troppoVeloce()) return;
+    // «Disegna…», «genera un'immagine di…»: FLUX.1 schnell sul pod (6/12/2026).
+    if (_modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira && perModello == null && ImmaginiMira.richiesta(q)) {
+      await _creaImmagine(a, q, testo == null);
+      return;
+    }
     // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
     final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira ? RichiestaPromemoria.leggi(q) : null;
     if (promemoria != null) {
@@ -762,6 +768,53 @@ class _ChatPageState extends State<ChatPage> {
 
   /// Crea il file chiesto in chat (Excel, Word, PDF, PowerPoint, calendario,
   /// codice…): Mira prepara il contenuto, il telefono costruisce il file.
+  Future<void> _creaImmagine(Surrexi a, String domanda, bool svuota) async {
+    final sessione = _sessione;
+    await _lettore?.ferma();
+    await _tts?.stop();
+    if (_ascolto) await _fermaAscolto(invia: false);
+    if (!mounted || sessione != _sessione) return;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    _vibra();
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(true, domanda));
+      _msgs.add(Msg(false, '$_nomeModo sta disegnando…', pensa: true));
+    });
+    _giu();
+    String esito;
+    Uint8List? jpeg;
+    String? allegato;
+    try {
+      final r = await a.modello.immagineMira(domanda, inCoda: (davanti) {
+        if (!mounted || sessione != _sessione) return;
+        setState(() {
+          final i = _msgs.lastIndexWhere((m) => m.pensa);
+          if (i >= 0) _msgs[i] = Msg(false, 'La GPU è occupata: l’immagine è in coda${davanti > 0 ? ' ($davanti prima)' : ''}…', pensa: true);
+        });
+      });
+      jpeg = r.jpeg;
+      final ora = DateTime.now();
+      String due(int v) => v.toString().padLeft(2, '0');
+      allegato = await DocumentiChat.salva(DocumentoGenerato(
+          'Immagine Mira ${ora.year}-${due(ora.month)}-${due(ora.day)} ${due(ora.hour)}.${due(ora.minute)}.jpg', r.jpeg));
+      esito = 'Ecco l’immagine. Tocca per ingrandirla.';
+    } catch (e) {
+      esito = e is String ? e : 'Non sono riuscita a creare l’immagine. Riprova tra poco.';
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _msgs.add(Msg(false, esito, foto: jpeg == null ? const [] : [jpeg], documento: allegato));
+      _occupata = false;
+    });
+    _vibra('click');
+    _salvaConversazione();
+    _giu();
+  }
+
   Future<void> _creaDocumento(Surrexi a, String domanda, FormatoDocumento formato) async {
     final richiesta = domanda.replaceFirst(RegExp(r'^/\S+(?:\s+|$)'), '').trim();
     if (richiesta.isEmpty) {

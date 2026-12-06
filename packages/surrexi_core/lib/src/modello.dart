@@ -431,6 +431,36 @@ class Modello {
     return _leggiChat(r);
   }
 
+  /// Immagine di Mira (FLUX.1 schnell sul pod, 6/12/2026). Se la GPU è occupata il pod
+  /// mette la richiesta in coda: si richiama con il numero del lavoro finché è pronta.
+  Future<({Uint8List jpeg, String prompt})> immagineMira(String richiesta, {void Function(int davanti)? inCoda}) async {
+    Map<String, Object> corpo = {'prompt': richiesta};
+    for (var giro = 0; giro < 20; giro++) {
+      final r = await _http
+          .post(Uri.parse('$serverBase/api/surrexi/immagine-qwen4'), headers: _intestazioniAutomatiche, body: jsonEncode(corpo))
+          .timeout(const Duration(seconds: 190));
+      Map<String, dynamic> j;
+      try {
+        j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+      } catch (_) {
+        throw 'Le immagini non sono disponibili in questo momento.';
+      }
+      final immagine = j['immagine'];
+      if (r.statusCode == 200 && immagine is String) {
+        return (jpeg: base64Decode(immagine), prompt: '${j['prompt'] ?? richiesta}');
+      }
+      final lavoro = j['lavoro'];
+      if (r.statusCode == 202 && lavoro is String) {
+        inCoda?.call((j['davanti'] as num?)?.toInt() ?? 0);
+        corpo = {'lavoro': lavoro};
+        await Future<void>.delayed(const Duration(seconds: 15));
+        continue;
+      }
+      throw '${j['errore'] ?? 'Le immagini non sono disponibili in questo momento.'}';
+    }
+    throw 'L’immagine è ancora in coda: riprova tra poco.';
+  }
+
   Map<String, String> _intestazioniChat(String modo) {
     final headers = _intestazioniAutomatiche;
     if (modo == 'surrexi2') {
