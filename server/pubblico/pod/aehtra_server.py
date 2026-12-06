@@ -59,6 +59,20 @@ SYSTEM_PROMPT = (
 )
 
 app = FastAPI()
+if os.environ.get("RUNPOD_POD_ID"):
+    @app.get("/v1/surrexi2/gateway")
+    def gateway_chat2():
+        return {"gateway": "surrexi2"}
+
+    @app.post("/v1/surrexi2/completions")
+    async def seconda_chat(req: Request):
+        # Il download può essere ancora in corso quando la chat classica parte.
+        try:
+            from surrexi2_proxy_vision import chat_surrexi2
+        except ImportError:
+            return Response(status_code=503, content="Gateway Surrexi 2.0 in preparazione.")
+        return await chat_surrexi2(req, req.headers.get("x-surrexi2-token", ""))
+
 _stato = {"pronto": False, "errore": None, "tok": None, "model": None}
 
 

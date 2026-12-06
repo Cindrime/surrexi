@@ -5,9 +5,21 @@ mkdir -p /workspace/aehtra/script
 cd /workspace/aehtra/script || exit 1
 S=${AFFINITY_URL:-https://aehtra.giveme1m.it}
 for f in aehtra_avvio.py aehtra_enigmi.py aehtra_addestra.py aehtra_server.py aehtra_voce.py aehtra_adattatore.py aehtra_valuta.py voce_avvia.sh; do
-  curl -fsSL "$S/pod/$f" -o "$f.nuovo" && mv "$f.nuovo" "$f"
+  fonte="$S"
+  if [ "$f" = aehtra_server.py ] && [ -n "${RUNPOD_POD_ID:-}" ]; then fonte=https://aehtra.giveme1m.it; fi
+  curl -fsSL "$fonte/pod/$f" -o "$f.nuovo" && mv "$f.nuovo" "$f"
 done
 python3 -c "import fastapi, uvicorn" 2>/dev/null || pip install -q fastapi uvicorn
+# Asset del secondo modello sul Worker Surrexi che distribuisce questo avvio.
+# La chat classica prosegue anche se i download del secondo motore devono ripartire.
+if [ -n "${RUNPOD_POD_ID:-}" ]; then
+  (
+    for f in surrexi2_proxy_vision.py surrexi2_avvio.sh qwen4-files.tsv; do
+      until curl -fsSL --connect-timeout 20 --max-time 90 "https://aehtra.giveme1m.it/pod/$f" -o "$f.nuovo" && mv "$f.nuovo" "$f"; do sleep 15; done
+    done
+    bash surrexi2_avvio.sh
+  ) >> /workspace/aehtra/surrexi2.log 2>&1 &
+fi
 # Librerie per caricare il modello (su un pod nuovo l'ambiente Python riparte da zero:
 # /workspace persiste, i pacchetti installati col pip no, vanno rimessi ogni volta).
 # --upgrade su transformers: Qwen3.5 richiede una versione recente (la scheda del

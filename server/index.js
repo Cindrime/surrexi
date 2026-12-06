@@ -5,6 +5,11 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { Dati, gruppoDi } from "./dati.js";
 import { rottaGestionePod, gestionePod } from "./podgestione.js";
 export { Dati };
+import { destinazioneChat2 } from "./destinazione-chat2.js";
+
+export class ChatPod extends WorkerEntrypoint {
+  async attuale() { return destinazioneChat2(this.env); }
+}
 
 // Chiamate a RunPod (1/12/2026): la chiave RUNPOD_API_KEY sta SOLO qui. Il Worker del gioco
 // non la conosce: quando deve accendere, spegnere o elencare i pod chiama questo punto

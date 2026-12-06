@@ -83,9 +83,15 @@ export default {
               domanda.ricercaServer='La ricerca web non è disponibile al momento.';
           }
         }
-        const res=await fetch('https://z6uq79ihzgxmff-8888.proxy.runpod.net/v1/surrexi2/completions',{
+        const pod = await env.CHAT_POD.attuale();
+        if (!pod || !/^[a-z0-9]{1,40}$/.test(pod.id))
+          return errore('Il pod selezionato per Surrexi non è pronto.',503);
+        const token = pod.legacy ? env.SURREXI2_TOKEN : pod.token;
+        if (!token) return errore('Surrexi 2.0 non è configurata sul pod selezionato.',503);
+        const porta = pod.legacy ? 8888 : 8000;
+        const res=await fetch(`https://${pod.id}-${porta}.proxy.runpod.net/v1/surrexi2/completions`,{
           method:'POST',redirect:'manual',body:JSON.stringify(domanda),
-          headers:{'content-type':'application/json','x-surrexi2-token':env.SURREXI2_TOKEN},
+          headers:{'content-type':'application/json','x-surrexi2-token':token},
           signal:AbortSignal.timeout(60000),
         });
         if(res.ok&&res.headers.get('x-surrexi-personalita')!=='surrexi2')return errore('Il pod non ha confermato il modello Qwen4.',503);

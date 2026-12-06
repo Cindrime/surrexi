@@ -3,5 +3,9 @@
   "main": "index.js",
   "compatibility_date": "2025-11-01",
   "workers_dev": false,
+  "services": [
+    {"binding": "VERIFICA", "service": "affinity", "entrypoint": "Verifica"},
+    {"binding": "CHAT_POD", "service": "aehtra", "entrypoint": "ChatPod"}
+  ],
   "routes": [{"pattern": "surrexi.giveme1m.it", "custom_domain": true}]
 }

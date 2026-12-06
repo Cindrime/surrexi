@@ -106,22 +106,25 @@ async function crea(chiave, j) {
     id name imageName dockerArgs ports volumeInGb containerDiskInGb volumeMountPath env } }`);
   const m = d && d.pod;
   if (!m || !m.imageName) return J({ errore: "Non trovo il pod da copiare (o non ha un'immagine)." }, 404);
-  const env = envDa(m.env);
+  const env = envDa(m.env).filter(e => !["SURREXI2_TOKEN","SURREXI2_VISION_URL","RUNPOD_POD_ID"].includes(e.key));
+  env.push({key: "SURREXI2_TOKEN", value: crypto.randomUUID() + crypto.randomUUID()});
   if (!env.some((e) => e.key === "AFFINITY_TOKEN")) return J({ errore: "Il pod da copiare non ha AFFINITY_TOKEN: il nuovo non saprebbe parlare col server." }, 400);
   const disco = Math.max(60, Math.min(500, Number(j.disco) || Number(m.volumeInGb) || 100));
+  const porte = new Set(String(m.ports || "8000/http,8888/http,22/tcp").split(",").map(s => s.trim()).filter(Boolean));
+  porte.add("8000/http");
   const nome = (String(j.nome || "").trim() || "aethra-" + new Date().toISOString().slice(0, 10)).replace(/[^\w .-]/g, "").slice(0, 60);
   const cloud = j.cloud === "COMMUNITY" ? "COMMUNITY" : "SECURE";
   const envGql = "[" + env.map((e) => `{ key: ${S(e.key)}, value: ${S(e.value)} }`).join(", ") + "]";
   const r = await gql(chiama, chiave, `mutation { podFindAndDeployOnDemand(input: {
     cloudType: ${cloud}, gpuCount: 1, gpuTypeId: ${S(gpu)}, name: ${S(nome)},
     imageName: ${S(m.imageName)}, dockerArgs: ${S(COMANDO_AVVIO_POD)},
-    ports: ${S(m.ports || "8000/http,8888/http,22/tcp")}, volumeInGb: ${disco},
-    containerDiskInGb: ${Math.max(20, Number(m.containerDiskInGb) || 50)}, volumeMountPath: ${S(m.volumeMountPath || "/workspace")},
+    ports: ${S([...porte].join(","))}, volumeInGb: ${disco},
+    containerDiskInGb: ${Math.max(20, Number(m.containerDiskInGb) || 50)}, volumeMountPath: "/workspace",
     env: ${envGql} }) { id name desiredStatus machine { gpuDisplayName } } }`);
   const p = r && r.podFindAndDeployOnDemand;
   if (!p || !p.id) return J({ errore: "RunPod non ha creato il pod (GPU non disponibile in questo momento?)." }, 409);
   return J({ ok: true, pod: { id: p.id, nome: p.name || nome, gpu: (p.machine && p.machine.gpuDisplayName) || gpu, stato: p.desiredStatus || "RUNNING" },
-    nota: "Il pod parte acceso: al primo avvio scarica il modello e l'adattatore (10-20 minuti) e da lì costa la tariffa oraria." });
+    nota: "Il pod parte acceso: al primo avvio prepara Surrexi con il suo adattatore e scarica Surrexi 2.0 con il supporto foto e da lì costa la tariffa oraria." });
 }
 
 // Il pod che Surrexi usa adesso (scelto nel pannello o quello dell'ultimo indirizzo registrato): non si elimina.

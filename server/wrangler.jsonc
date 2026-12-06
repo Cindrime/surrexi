@@ -12,7 +12,7 @@
     { "binding": "GIOCO", "service": "affinity" },
     { "binding": "VERIFICA", "service": "affinity", "entrypoint": "Verifica" }
   ],
-  "vars": { "SURREXI_ARCHIVIO_ID": "462f62a118b5bfda596f82a31f73b0065739b78783afff3a825fb72be581476b" },
+  "vars": { "SURREXI2_POD_LEGACY": "z6uq79ihzgxmff", "SURREXI_ARCHIVIO_ID": "462f62a118b5bfda596f82a31f73b0065739b78783afff3a825fb72be581476b" },
   // archivio di Surrexi
   "durable_objects": { "bindings": [{ "name": "DATI", "class_name": "Dati" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dati"] }],
