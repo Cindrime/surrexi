@@ -34,8 +34,7 @@ jobs:
           echo "--- GPU per processo"; nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader | while IFS=, read -r p m; do echo "$m $(ps -o args= -p $p | cut -c1-120)"; done
           echo "--- errori video"; grep -a -iE 'error|memory|Traceback|video [0-9]|scaricato|Wan ' /workspace/video/log/servizio.log | grep -v 'GET /' | tail -n 25 | cut -c1-300
           echo "--- consegna video"; grep -a -E 'lavori/|POST /lavori' /workspace/video/log/servizio.log | grep -v 'GET /stato' | tail -n 12 | cut -c1-200
-          for f in $(grep -rla 'surrexi2/video' /workspace/aehtra /var/lib/surrexi /var/log 2>/dev/null | grep -E '\.log$|log' | head -5); do echo "## $f"; grep -a 'surrexi2/video' "$f" | tail -n 12 | cut -c1-220; done
-          journalctl --no-pager -n 4000 2>/dev/null | grep -a 'surrexi2/video' | tail -n 12 | cut -c1-260
+          journalctl --no-pager -o short-iso --since '-2h' 2>/dev/null | grep -a 'surrexi2/video' | grep -v ' 202 ' | tail -n 12 | cut -c1-260
           echo "--- RAM e CPU"; free -g | head -2; nproc
           echo "--- Disco"; df -h /workspace / 2>/dev/null
           echo "--- /workspace"; du -sh /workspace/* 2>/dev/null
