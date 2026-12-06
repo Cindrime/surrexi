@@ -14,4 +14,7 @@ if [[ ! -x "$bin/venv/bin/python3" ]]; then python3 -m venv "$bin/venv"; fi
 "$bin/venv/bin/python3" -c 'import huggingface_hub' 2>/dev/null ||
   "$bin/venv/bin/python3" -m pip install --quiet 'huggingface_hub>=0.30,<1'
 export HF_HOME=/workspace/cache-huggingface
+# Le immagini RunPod accendono HF_HUB_ENABLE_HF_TRANSFER=1 senza il pacchetto hf_transfer:
+# il ripristino falliva a ogni giro e la macchina nuova restava vuota.
+export HF_HUB_ENABLE_HF_TRANSFER=0
 exec "$bin/venv/bin/python3" "$bin/archivio-agent.py"
