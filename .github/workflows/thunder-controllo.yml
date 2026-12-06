@@ -1,0 +1,46 @@
+name: thunder-controllo
+# Controllo in sola lettura delle macchine Thunder (6/12/2026): stato dall'API, poi via SSH
+# GPU, processi, disco, log e servizi locali. Non stampa token né runtime.json.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-controllo.txt']
+permissions:
+  contents: read
+jobs:
+  controllo:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+    steps:
+      - run: |
+          set -uo pipefail
+          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          echo "$lista" | jq -c 'to_entries[] | {indice:.key, uuid:.value.uuid, stato:.value.status, gpu:.value.gpuType, cpu:.value.cpuCores, ram:.value.memory, disco:.value.storage, porte:.value.httpPorts, creata:.value.createdAt, ip:.value.ip, porta:.value.port}'
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/c
+          for indice in $(echo "$lista" | jq -r 'to_entries[] | select(.value.status=="RUNNING") | .key'); do
+            vm=$(echo "$lista" | jq -c --arg i "$indice" '.[$i]'); ip=$(echo "$vm" | jq -r .ip); porta=$(echo "$vm" | jq -r '.port // 22'); uuid=$(echo "$vm" | jq -r .uuid)
+            echo "=== Macchina $indice ($uuid) ==="
+            curl -sS -o /dev/null -w "gateway pubblico 8000 /v1/surrexi2/gateway: %{http_code}\n" "https://$uuid-8000.thundercompute.net/v1/surrexi2/gateway"
+            curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+              -d "$(jq -n --arg k "$(cat ~/.ssh/c.pub)" '{public_key:$k}')" "$API/v1/instances/$indice/add_key" | jq -c '{success,message}'
+            sleep 5
+            ssh -i ~/.ssh/c -p "$porta" -o StrictHostKeyChecking=no -o ConnectTimeout=20 -o BatchMode=yes ubuntu@"$ip" 'sudo bash -s' <<'DIAG'
+          set +e
+          echo "--- GPU"; nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv
+          echo "--- RAM e CPU"; free -g | head -2; nproc
+          echo "--- Disco"; df -h /workspace / 2>/dev/null
+          echo "--- /workspace"; du -sh /workspace/* 2>/dev/null
+          echo "--- Allusive"; ls /workspace/allusive 2>/dev/null | head; ls -la /workspace/allusive/lavoro/detective_v4_caso3.json /workspace/allusive/lavoro/caso_en.json 2>&1
+          echo "--- Processi"; ps -eo pid,etime,pcpu,rss,args --sort=-pcpu | grep -E 'llama|uvicorn|python|inferenza|archivio|surrexi|curl|pip|cmake' | grep -v grep | cut -c1-220 | head -30
+          echo "--- Servizi locali"
+          for u in http://127.0.0.1:8000/salute http://127.0.0.1:8086/health http://127.0.0.1:8086/slots http://127.0.0.1:8092/salute http://127.0.0.1:8020/stato http://127.0.0.1:8021/stato http://127.0.0.1:8765/; do
+            printf '%s -> ' "$u"; curl -s -m 5 "$u" | head -c 400; echo; done
+          echo "--- Profilo"; grep -a -o 'SURREXI_PROFILO=[a-z]*' /proc/$(pgrep -f 'uvicorn aehtra_server' | head -1)/environ 2>/dev/null
+          for f in /workspace/aehtra/surrexi2.log /workspace/aehtra/video.log /workspace/aehtra/immagini.log /workspace/aehtra/voce.log /workspace/mira-significato/servizio.log /workspace/video/log/servizio.log; do
+            echo "--- $f"; tail -n 15 "$f" 2>/dev/null | cut -c1-300; done
+          echo "--- servizio surrexi-thunder"; journalctl -u surrexi-thunder --no-pager -n 40 2>/dev/null | cut -c1-300
+          DIAG
+          done
