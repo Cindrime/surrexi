@@ -21,6 +21,8 @@ done
 libero=$(df -Pk "$dir" | awk 'NR==2 {print int($4/1024/1024)}')
 # Wan 2.2 è stato tolto il 6/12/2026 (Andrei): i suoi pesi liberano 33 GB.
 rm -rf modelli/wan22-ti2v-5b
+# Il repository LTX ha per errore una seconda copia completa del modello dentro vae/ (~43 GB): non serve.
+rm -rf modelli/ltxv-13b-distilled/vae/{scheduler,text_encoder,tokenizer,transformer,model_index.json}
 libero=$(df -Pk "$dir" | awk 'NR==2 {print int($4/1024/1024)}')
 if [[ ! -s modelli/ltxv-13b-distilled/model_index.json && $libero -lt 45 ]]; then
   echo "Spazio insufficiente per il video (${libero} GB liberi)"; exit 0
@@ -31,7 +33,7 @@ venv/bin/python3 -c 'import diffusers, transformers, accelerate, ftfy, imageio_f
 venv/bin/python3 - <<'PY'
 from huggingface_hub import snapshot_download
 snapshot_download("Lightricks/LTX-Video-0.9.8-13B-distilled", local_dir="/workspace/video/modelli/ltxv-13b-distilled",
-                  ignore_patterns=["media/*", "*.gif", "*.mp4"])
+                  ignore_patterns=["media/*", "*.gif", "*.mp4", "vae/*/*", "vae/model_index.json"])
 PY
 cp -f "$qui/mira_video.py" app/mira_video.py
 if ! ss -ltn | grep -q ':8021 '; then

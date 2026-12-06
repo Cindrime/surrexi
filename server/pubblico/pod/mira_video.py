@@ -11,7 +11,7 @@ servizio stesso si rifiuta di partire se la scheda ha meno di VIDEO_VRAM_MIN_GB.
 Ascolta solo su 127.0.0.1:8021: dall'esterno si passa dal gateway (/v1/surrexi2/video).
 
 Bassa priorità, sempre:
-- i pesi si caricano alla prima richiesta e si tolgono del tutto (RAM e VRAM) dopo SCARICA_DOPO secondi;
+- i pesi (~36 GB) vanno direttamente in VRAM alla prima richiesta e si tolgono dopo SCARICA_DOPO secondi;
 - un video parte solo se in VRAM ci sono almeno SERVE_GB liberi, altrimenti resta in coda;
 - tra un passo e l'altro, se Mira sta scrivendo (llama-server 8086 ha uno slot al lavoro), il video
   si mette in pausa finché lei non ha finito;
@@ -51,7 +51,7 @@ MODELLO = os.environ.get("VIDEO_MODELLO", "/workspace/video/modelli/ltxv-13b-dis
 USCITE = os.environ.get("VIDEO_USCITE", "/workspace/video/uscite")
 TIENI_FILE = 20
 SCARICA_DOPO = int(os.environ.get("VIDEO_SCARICA_DOPO", "300"))
-SERVE_GB = float(os.environ.get("VIDEO_SERVE_GB", "30"))
+SERVE_GB = float(os.environ.get("VIDEO_SERVE_GB", "40"))
 VRAM_MIN_GB = float(os.environ.get("VIDEO_VRAM_MIN_GB", "70"))
 MIRA_SLOTS = os.environ.get("VIDEO_MIRA_SLOTS", "http://127.0.0.1:8086/slots")
 PAUSA_SLOT = max(1, int(os.environ.get("VIDEO_PAUSA_SLOT", "2")))
@@ -94,25 +94,26 @@ def mira_occupata(url=MIRA_SLOTS, soglia=None):
 
 
 def _carica():
+    """Carica i pesi direttamente in VRAM (~36 GB in bf16), senza passare dalla RAM: la macchina ha 64 GB
+    in comune con Mira e le immagini, e il caricamento in RAM faceva intervenire l'OOM killer (6/12/2026)."""
     if _stato["caricato"]:
-        return
-    from diffusers import LTXConditionPipeline
-    t0 = time.time()
-    pipe = LTXConditionPipeline.from_pretrained(MODELLO, torch_dtype=torch.bfloat16)
-    pipe.vae.enable_tiling()
-    _m["pipe"] = pipe
-    _stato["caricato"] = True
-    print(f"LTX-Video in RAM in {time.time() - t0:.1f}s", flush=True)
-
-
-def _su_gpu():
-    if _stato["sulla_gpu"]:
         return True
     if _libera_gb() < SERVE_GB:
         return False
-    # Ogni parte (testo, transformer, VAE) entra in VRAM solo mentre lavora: picco ~28 GB.
-    _m["pipe"].enable_model_cpu_offload()
-    _stato["sulla_gpu"] = True
+    from diffusers import AutoencoderKLLTXVideo, LTXConditionPipeline, LTXVideoTransformer3DModel
+    from transformers import T5EncoderModel
+    t0 = time.time()
+    su = {"": "cuda"}
+    transformer = LTXVideoTransformer3DModel.from_pretrained(MODELLO, subfolder="transformer",
+                                                             torch_dtype=torch.bfloat16, device_map=su)
+    testo = T5EncoderModel.from_pretrained(MODELLO, subfolder="text_encoder", torch_dtype=torch.bfloat16, device_map=su)
+    vae = AutoencoderKLLTXVideo.from_pretrained(MODELLO, subfolder="vae", torch_dtype=torch.bfloat16, device_map=su)
+    pipe = LTXConditionPipeline.from_pretrained(MODELLO, transformer=transformer, text_encoder=testo, vae=vae,
+                                                torch_dtype=torch.bfloat16)
+    pipe.vae.enable_tiling()
+    _m["pipe"] = pipe
+    _stato["caricato"] = _stato["sulla_gpu"] = True
+    print(f"LTX-Video in VRAM in {time.time() - t0:.1f}s ({_libera_gb():.1f} GB liberi)", flush=True)
     return True
 
 
@@ -197,10 +198,9 @@ class _Occupata(Exception):
 def _produci(lav):
     r = lav.r
     t0 = time.time()
-    _carica()
-    _stato["ultimo_uso"] = time.time()
-    if not _su_gpu():
+    if not _carica():
         raise _Occupata()
+    _stato["ultimo_uso"] = time.time()
     seme = r.seme if r.seme is not None else int.from_bytes(os.urandom(4), "little")
     w, h = misura(r.larghezza, r.altezza)
     # Dopo una memoria esaurita si riprova una volta a 832x480 (anche il transformer lavora meno).
