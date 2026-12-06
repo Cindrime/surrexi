@@ -194,6 +194,9 @@ def esegui(codice, dati="", timeout=TEMPO):
         limiti = ["prlimit", "--cpu=8", "--as=2147483648", "--fsize=5242880", "--nofile=64", "--core=0", "--nproc=64", "--"]
         if not shutil.which("prlimit"):
             limiti = []
+        # Priorità bassa: il pod ha pochi core e Mira (llama-server) deve restare veloce.
+        if shutil.which("nice"):
+            limiti = ["nice", "-n", "15"] + limiti
         env = {"PATH": "/usr/bin:/bin", "HOME": cartella, "LANG": "C.UTF-8", "OMP_NUM_THREADS": "1",
                "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "MPLCONFIGDIR": cartella}
         extra = {"user": NOBODY, "group": NOBODY, "extra_groups": []} if radice else {}

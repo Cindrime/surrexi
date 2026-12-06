@@ -12,7 +12,7 @@ flock -n 9 || exit 0
 # numpy fuori dal Python del server, preparati in sottofondo una volta sola.
 calcolo=${SURREXI2_CALCOLO_VENV:-/workspace/aehtra/venv-calcolo}
 if ! "$calcolo/bin/python3" -c 'import pandas, numpy, openpyxl' 2>/dev/null; then
-  ( python3 -m venv "$calcolo" && "$calcolo/bin/pip" install -q pandas numpy openpyxl ) >>/workspace/aehtra/calcolo.log 2>&1 &
+  ( nice -n 19 python3 -m venv "$calcolo" && nice -n 19 "$calcolo/bin/pip" install -q pandas numpy openpyxl ) >>/workspace/aehtra/calcolo.log 2>&1 &
 fi
 
 # Lascia caricare il primo modello e il suo adattatore prima di occupare disco e GPU

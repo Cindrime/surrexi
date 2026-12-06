@@ -28,6 +28,7 @@ PY
 cp -f "$qui/mira_immagini.py" app/mira_immagini.py
 if ! ss -ltn | grep -q ':8020 '; then
   cd app
-  HF_HUB_OFFLINE=1 nohup setsid ../venv/bin/python3 -m uvicorn mira_immagini:app --host 127.0.0.1 --port 8020 \
+  # Priorità bassa e pochi thread: la CPU serve prima a Mira.
+  HF_HUB_OFFLINE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 nohup setsid nice -n 15 ../venv/bin/python3 -m uvicorn mira_immagini:app --host 127.0.0.1 --port 8020 \
     >> "$dir/log/servizio.log" 2>&1 < /dev/null &
 fi
