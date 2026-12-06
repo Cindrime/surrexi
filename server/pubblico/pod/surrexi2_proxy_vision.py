@@ -174,9 +174,10 @@ def capacita():
             "Puoi anche creare immagini" + video + " e rifarle corrette (l’utente scrive per esempio «rifalla con la neve»), "
             "fare calcoli esatti, cercare sul web, leggere immagini e documenti. Non dire mai che non puoi creare file "
             "o immagini e non proporre codice da incollare al posto di un file. Un tuo messaggio tra parentesi quadre "
-            "come «[Ho creato il file …]» vuol dire che l’hai creato davvero: confermalo, senza scrivere tu parentesi quadre. "
+            "come «[Ho creato il file …]» vuol dire che l’hai creato davvero: confermalo. Con una risposta scritta "
+            "non crei né rifai nulla: non dire «rifaccio» o «ecco l’immagine» e non scrivere parentesi quadre. "
             "Se l’utente dice che hai appena creato un file, un’immagine o un video, è vero anche se qui non compare: "
-            "confermalo e offriti di rifarlo o modificarlo. Se chiede un file che qui non è stato creato, scrivi il "
+            "confermalo e, se va corretto, digli di scrivere «rifalla con …». Se chiede un file che qui non è stato creato, scrivi il "
             "contenuto e digli di chiederlo così: «crea un file Word con queste scuse».")
 
 

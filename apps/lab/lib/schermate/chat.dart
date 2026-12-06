@@ -577,7 +577,8 @@ class _ChatPageState extends State<ChatPage> {
     }
     final precedente = _ultimaImmagine;
     if (_modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira && perModello == null &&
-        precedente != null && ImmaginiMira.rifai(q)) {
+        precedente != null && (ImmaginiMira.rifai(q) ||
+            (_msgs.isNotEmpty && !_msgs.last.io && _msgs.last.foto.isNotEmpty && ImmaginiMira.ritocco(q)))) {
       await _creaImmagine(a, q, testo == null, richiesta: ImmaginiMira.conCorrezione(precedente, q));
       return;
     }

@@ -21,6 +21,19 @@ abstract final class ImmaginiMira {
     return t.length <= 1000 && _rifai.hasMatch(t);
   }
 
+  // Subito dopo un'immagine: «mentre nevica ho detto», «manca la neve», «senza il cane»,
+  // «più scura». Senza questo Mira rispondeva a parole e non rifaceva l'immagine (6/12/2026).
+  static final _ritocco = RegExp(
+      r"\bho\s+detto\b|\bavevo\s+(?:detto|chiesto)\b|\bmanca(?:no)?\b|\bnon\s+(?:c'[eè]|ci\s+sono|si\s+vede|si\s+vedono)(?=[\s,.!]|$)"
+      r"|^(?:ma\s+|e\s+)?(?:senza|aggiungi|togli|metti|con\s+(?:la|il|lo|le|i|gli|un|una|più)|più|meno|invece\s+di)(?=[\s,.!]|$)",
+      caseSensitive: false);
+
+  /// Correzione scritta subito dopo un'immagine (anche senza «rifalla»).
+  static bool ritocco(String testo) {
+    final t = testo.trim().replaceAll('’', "'");
+    return t.length <= 200 && !t.endsWith('?') && (_ritocco.hasMatch(t) || rifai(t));
+  }
+
   /// Richiesta per il pod: l'immagine di prima più la modifica chiesta ora.
   static String conCorrezione(String precedente, String correzione) =>
       '$precedente\nModifica richiesta: $correzione';
