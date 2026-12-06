@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'archivio.dart';
 import 'archivio_fatti.dart';
+import 'documento_lungo.dart';
 import 'contenuti.dart';
 import 'conversazioni.dart';
 import 'feedback.dart';
@@ -272,12 +273,82 @@ class Surrexi {
     storia.clear();
     _fotoRecenti = const [];
     _domandeDopoFoto = 0;
+    documento = null;
+    _documentoDaSalvare = false;
+  }
+
+  /// Modifica o rigenera (6/12/2026): la chat riparte dal messaggio scelto.
+  /// [restanti] sono i messaggi che restano prima di quel punto: tornano la
+  /// cronologia, e la memoria della chat dimentica quanto estratto dai messaggi
+  /// tolti. Il documento allegato resta attivo.
+  void tornaA(List<MessaggioSalvato> restanti, {Conversazione? conversazione}) {
+    storia.clear();
+    _fotoRecenti = const [];
+    _domandeDopoFoto = 0;
+    for (final m in personalita == 'surrexi2' && restanti.length > 17 ? restanti.skip(restanti.length - 17) : restanti) {
+      if (m.testo.trim().isEmpty) continue;
+      _ricordaTurno(Turno(m.io, m.testoContesto));
+    }
+    final c = conversazione;
+    if (c == null) return;
+    c.messaggi
+      ..clear()
+      ..addAll(restanti);
+    final n = restanti.length;
+    if (c.nota.finoA > n) c.nota = NotaContesto.vuota;
+    final db = fattiChat;
+    if (db == null || prova) return;
+    try {
+      if ((db.cursore(c.id) ?? 0) > n || (db.valutato(c.id) ?? 0) > n) db.azzera(c.id);
+    } catch (_) {
+      // Se l'archivio non si apre, prepara() lavora comunque sul registro.
+    }
+  }
+
+  // ── Documento lungo allegato alla chat di Mira ──
+
+  /// Documento attivo nella chat in corso: Mira ne riceve le parti pertinenti
+  /// a ogni domanda che lo riguarda, finché non lo si toglie.
+  DocumentoLungo? documento;
+  bool _documentoDaSalvare = false;
+
+  void allegaDocumento(DocumentoLungo d) {
+    documento = d;
+    _documentoDaSalvare = true;
+  }
+
+  void togliDocumento({Conversazione? conversazione}) {
+    documento = null;
+    _documentoDaSalvare = false;
+    final c = conversazione;
+    if (c == null) return;
+    try {
+      fattiChat?.togliDocumento(c.id);
+    } catch (_) {}
+  }
+
+  /// Salva sul telefono il documento della chat appena questa ha un id.
+  void conservaDocumento(Conversazione c) {
+    final d = documento;
+    if (!_documentoDaSalvare || d == null || prova || !conversazioni.esisteAncora(c.id)) return;
+    try {
+      fattiChat?.salvaDocumento(c.id, d.nome, d.testo, d.troncato);
+      _documentoDaSalvare = false;
+    } catch (_) {
+      // Spazio finito o archivio non disponibile: resta attivo finché la chat è aperta.
+    }
   }
 
   /// Riapre una conversazione salvata: gli ultimi turni tornano nella cronologia.
   void riprendi(Conversazione c) {
     nuovaChat();
     personalita = c.personalita;
+    if (c.personalita == 'surrexi2') {
+      try {
+        final d = fattiChat?.documento(c.id);
+        if (d != null) documento = DocumentoLungo(d.nome, d.testo, troncato: d.troncato);
+      } catch (_) {}
+    }
     for (final m in c.personalita == 'surrexi2' && c.messaggi.length > 17 ? c.messaggi.skip(c.messaggi.length - 17) : c.messaggi) {
       if (m.testo.trim().isEmpty) continue;
       _ricordaTurno(Turno(m.io, m.testoContesto));

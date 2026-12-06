@@ -32,6 +32,9 @@ class ArchivioFatti {
           fatto INTEGER NOT NULL REFERENCES fatti(id) ON DELETE CASCADE,
           PRIMARY KEY(chat,parola,fatto)) WITHOUT ROWID;
         CREATE INDEX IF NOT EXISTS per_fatto ON parole(fatto);
+        CREATE TABLE IF NOT EXISTS documenti(
+          chat TEXT PRIMARY KEY REFERENCES chat(id) ON DELETE CASCADE,
+          nome TEXT NOT NULL, testo TEXT NOT NULL, troncato INTEGER NOT NULL);
       ''');
       return _aperto = db;
     } catch (_) {
@@ -148,6 +151,43 @@ class ArchivioFatti {
     } catch (_) {
       if (!db.autocommit) db.execute('ROLLBACK');
       rethrow;
+    }
+  }
+
+  /// La chat riparte da un punto precedente (modifica o rigenera): le
+  /// citazioni estratte dai messaggi tolti non valgono più. Il registro della
+  /// chat le ricostruisce dai messaggi rimasti. Il documento allegato resta.
+  void azzera(String chat) {
+    final db = _db;
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      db.execute('DELETE FROM fatti WHERE chat=?', [chat]);
+      db.execute('UPDATE chat SET cursore=0, valutato=0 WHERE id=?', [chat]);
+      db.execute('COMMIT');
+    } catch (_) {
+      if (!db.autocommit) db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// Documento lungo allegato alla chat (vedi DocumentoLungo).
+  void salvaDocumento(String chat, String nome, String testo, bool troncato) {
+    final db = _db;
+    db.execute('INSERT OR IGNORE INTO chat(id,cursore) VALUES (?,0)', [chat]);
+    db.execute('INSERT OR REPLACE INTO documenti(chat,nome,testo,troncato) VALUES (?,?,?,?)',
+        [chat, nome, testo, troncato ? 1 : 0]);
+  }
+
+  ({String nome, String testo, bool troncato})? documento(String chat) {
+    if (_aperto == null && !file.existsSync()) return null;
+    final r = _db.select('SELECT nome,testo,troncato FROM documenti WHERE chat=?', [chat]).firstOrNull;
+    if (r == null) return null;
+    return (nome: r['nome'] as String, testo: r['testo'] as String, troncato: r['troncato'] == 1);
+  }
+
+  void togliDocumento(String chat) {
+    if (_aperto != null || file.existsSync()) {
+      _db.execute('DELETE FROM documenti WHERE chat=?', [chat]);
     }
   }
 
