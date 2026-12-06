@@ -23,8 +23,8 @@ ext.build_configurations.each do |c|
   s['SWIFT_VERSION'] = '5.0'
   s['IPHONEOS_DEPLOYMENT_TARGET'] = '14.0'
   s['TARGETED_DEVICE_FAMILY'] = '1,2'
-  # NO: serve per aprire Surrexi con UIApplication.open dalla catena dei responder (app installata a mano, non dall'App Store).
-  s['APPLICATION_EXTENSION_API_ONLY'] = 'NO'
+  # YES è obbligatorio per le estensioni; l'app si apre via runtime (vedi ShareViewController.apri).
+  s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
   s['SKIP_INSTALL'] = 'YES'
   s['LD_RUNPATH_SEARCH_PATHS'] = ['$(inherited)', '@executable_path/Frameworks', '@executable_path/../../Frameworks']
   s['CODE_SIGN_STYLE'] = 'Automatic'

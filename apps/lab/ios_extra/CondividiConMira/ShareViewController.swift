@@ -106,12 +106,16 @@ class ShareViewController: UIViewController {
     extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
   }
 
-  /// Un'estensione non può usare UIApplication.shared: si risale la catena dei responder.
+  /// Un'estensione non può usare UIApplication.shared né chiamare open(_:): si risale la
+  /// catena dei responder e si chiama openURL:options:completionHandler: tramite il runtime,
+  /// così l'estensione si compila con APPLICATION_EXTENSION_API_ONLY = YES (obbligatorio con Xcode 16+).
   private func apri(_ url: URL) {
+    let sel = NSSelectorFromString("openURL:options:completionHandler:")
+    typealias Apri = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, (@convention(block) (Bool) -> Void)?) -> Void
     var r: UIResponder? = self
     while let x = r {
-      if let app = x as? UIApplication {
-        app.open(url, options: [:], completionHandler: nil)
+      if x.responds(to: sel), let imp = x.method(for: sel) {
+        unsafeBitCast(imp, to: Apri.self)(x, sel, url as NSURL, NSDictionary(), nil)
         return
       }
       r = x.next
