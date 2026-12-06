@@ -232,10 +232,16 @@ def _immagine_base(r, w, h):
 
 
 def _pipeline_img2img():
-    """Stessi componenti già in memoria: nessun peso in più."""
+    """Stessi componenti già in memoria: nessun peso in più.
+    Attenzione: FluxImg2ImgPipeline.from_pipe() converte tutto in float32 (anche il transformer in fp8)
+    e porta la RAM a ~48 GB: sulla A100 da 64 GB il 6/12/2026 il kernel ha ucciso il servizio.
+    Per questo la pipeline si costruisce a mano con gli stessi oggetti, senza nessuna conversione."""
     if "img2img" not in _m:
         from diffusers import FluxImg2ImgPipeline
-        _m["img2img"] = FluxImg2ImgPipeline.from_pipe(_m["immagine"])
+        p = _m["immagine"]
+        _m["img2img"] = FluxImg2ImgPipeline(
+            scheduler=p.scheduler, vae=p.vae, text_encoder=None, tokenizer=None,
+            text_encoder_2=None, tokenizer_2=None, transformer=p.transformer)
     return _m["img2img"]
 
 
