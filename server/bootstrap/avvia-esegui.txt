@@ -1,1 +1,1 @@
-5qbvdn14 allusive-fasttext.sh 2000027995
+5qbvdn14 allusive-fasttext-vec.sh 2896322648
