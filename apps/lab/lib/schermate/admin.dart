@@ -1242,6 +1242,40 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testo)));
   }
 
+  /// Perché non si può comprare ora un pod (null = si può).
+  String? _bloccoAcquisto(List<dynamic>? elenco) {
+    if (elenco == null) return _podElencoErrore ?? 'Sto leggendo i pod da RunPod…';
+    if (_istanze['archivioDisponibile'] != true) return 'Archivio Hugging Face non disponibile sul server: acquisti sospesi per proteggere i file.';
+    if (_istanze['cancellazione'] != null) return 'Eliminazione di una macchina in corso (fase: ${(_istanze['cancellazione'] as Map)['fase']}).';
+    if (_istanze['preparazione'] != null) return 'La macchina ${_istanze['preparazione']} risulta ancora in preparazione.';
+    if (_istanze['ordineInCorso'] == true) return "C'è un ordine d'acquisto rimasto in corso.";
+    return null;
+  }
+
+  /// Toglie il segno «in corso» rimasto appeso: non chiude né cancella macchine.
+  Future<void> _sbloccaAcquisto() async {
+    final ordine = _istanze['ordineInCorso'] == true;
+    final id = _istanze['preparazione'];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Sbloccare l'acquisto?", style: TextStyle(color: kOro)),
+        content: Text(ordine
+            ? "L'ordine rimasto in corso viene dimenticato. Se su RunPod o Thunder è nato davvero un pod, lo vedrai nell'elenco e potrai eliminarlo."
+            : "La macchina $id non viene più attesa come nuova macchina. Non viene chiusa né cancellata: resta nell'elenco."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sblocca', style: TextStyle(color: kOro))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final (stato, r) = await _postAdminJson('/api/surrexi/istanze-sblocca', ordine ? {'cosa': 'ordine'} : {'cosa': 'preparazione', 'id': id});
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(stato == 200 ? 'Sbloccato.' : '${r['errore'] ?? 'Non riuscito ($stato).'}')));
+    await _caricaPod();
+  }
+
   /// Comprare un pod nuovo (2/12/2026): sceglie la GPU tra quelle libere ora su RunPod.
   /// Il nuovo pod copia le impostazioni di quello in uso (immagine, porte, variabili)
   /// e parte con l'avvio automatico di Surrexi.
@@ -1661,12 +1695,22 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
         child: Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
-            onPressed: elenco == null || _istanze['archivioDisponibile'] != true || _istanze['cancellazione'] != null || _istanze['preparazione'] != null || _istanze['ordineInCorso'] == true ? null : _compraPod,
+            onPressed: _bloccoAcquisto(elenco) != null ? null : _compraPod,
             icon: const Icon(Icons.add_shopping_cart, size: 18, color: kOro),
             label: const Text('Compra un pod nuovo', style: TextStyle(fontSize: 13, color: kOro)),
           ),
         ),
       ),
+      // Il tasto grigio dice perché (prima non si capiva).
+      if (_bloccoAcquisto(elenco) case final motivo?)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(children: [
+            Expanded(child: Text(motivo, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+            if (_istanze['ordineInCorso'] == true || _istanze['preparazione'] != null)
+              TextButton(onPressed: _sbloccaAcquisto, child: const Text('Sblocca', style: TextStyle(color: kOro))),
+          ]),
+        ),
 
       IstanzeThunder(stato: _istanze, leggi: _getAdmin, invia: _postAdminJson, aggiorna: _caricaPod),
       // ── 3. Costi ──

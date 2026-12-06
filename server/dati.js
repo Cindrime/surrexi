@@ -167,6 +167,21 @@ export class Dati extends DurableObject {
       await st.put('fileIntervalloMin',minuti);
       return J({ok:true,intervalloBackup:minuti});
     }
+    // Sblocca il tasto «Compra» quando un ordine o una preparazione restano sospesi.
+    // Non chiude né cancella macchine: toglie solo il segno «in corso».
+    if(azione==='sblocca'){
+      if(corpo.cosa==='ordine'){ await this.annullaOrdine(); return J({ok:true}); }
+      if(corpo.cosa==='preparazione'){
+        const ok=await st.transaction(async tx=>{
+          const p=await tx.get("istanzaInAttesa");
+          if(!p || p.id!==corpo.id) return false;
+          await tx.delete("istanzaInAttesa");
+          return true;
+        });
+        return ok?J({ok:true}):J({errore:"Nessuna preparazione con questo identificativo."},409);
+      }
+      return J({errore:"Cosa sbloccare?"},400);
+    }
     if (!configurato(this.env)) return J({errore:"Configura il token Thunder, il template privato e l’archivio Hugging Face sul server."},503);
     if (azione==="elimina") {
       const p=await st.get("thunder:"+corpo.id);
