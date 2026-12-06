@@ -17,6 +17,7 @@ import '../servizi/documenti_chat.dart';
 import '../servizi/impostazioni.dart';
 import '../servizi/lettore_file.dart';
 import '../servizi/scansione.dart';
+import '../servizi/verbale.dart';
 import '../servizi/voce.dart';
 import '../tema.dart';
 import 'account.dart';
@@ -25,6 +26,7 @@ import 'bolla.dart';
 import 'collegamento.dart';
 import 'foto_ritaglio.dart';
 import 'grafico.dart';
+import 'pagina_verbale.dart';
 import 'menu_chat.dart';
 import 'memoria_personale.dart';
 import 'piano.dart';
@@ -1460,6 +1462,8 @@ class _ChatPageState extends State<ChatPage> {
             _scegliFile();
           } else if (v == 'scansione') {
             _scansiona();
+          } else if (v == 'verbale') {
+            _verbale();
           } else {
             _scegliFoto(v == 'fotocamera' ? ImageSource.camera : ImageSource.gallery);
           }
@@ -1469,6 +1473,7 @@ class _ChatPageState extends State<ChatPage> {
           const PopupMenuItem(value: 'galleria', child: Text('Foto dalla galleria')),
           if (_modo != 'allusive') const PopupMenuItem(value: 'file', child: Text('File (PDF, Word, Excel, CSV, testo)')),
           if (_modo == 'surrexi2') const PopupMenuItem(value: 'scansione', child: Text('Scansiona un documento')),
+          if (_modo == 'surrexi2') const PopupMenuItem(value: 'verbale', child: Text('Verbale di una riunione')),
           if (_modo != 'allusive') const PopupMenuDivider(),
           if (_modo != 'allusive') CheckedPopupMenuItem(value: 'web', checked: _ricercaWeb, child: const Text('Ricerca web')),
         ],
@@ -1604,6 +1609,74 @@ class _ChatPageState extends State<ChatPage> {
     _salvaConversazione();
     _giu();
     _focus.requestFocus();
+  }
+
+  /// Verbale di una riunione (6/12/2026): la dettatura dell'iPhone trascrive (anche a
+  /// lungo, ripartendo da sola), poi Mira prende appunti parte per parte e scrive il
+  /// verbale con riassunto, decisioni e cose da fare. La trascrizione si può salvare.
+  Future<void> _verbale() async {
+    final a = _surrexi;
+    if (a == null || _occupata) return;
+    if (_conversazione) {
+      setState(() => _conversazione = false);
+      await _fermaAscolto(invia: false);
+    }
+    await _lettore?.ferma();
+    if (!mounted) return;
+    final sessione = _sessione;
+    final reg = await apriVerbale(context);
+    if (reg == null || !mounted || sessione != _sessione || _occupata) return;
+    final op = ++_operazioneDocumento;
+    bool attiva() => mounted && sessione == _sessione && op == _operazioneDocumento;
+    final parti = Verbale.parti(reg.testo);
+    final titolo = '🎙 Verbale della riunione · ${Verbale.durata(reg.durata)}';
+    setState(() {
+      _occupata = _documentoInCorso = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(true, titolo));
+      _msgs.add(Msg(false, '$_nomeModo sta scrivendo il verbale…', pensa: true));
+    });
+    _giu();
+    String? trascrizione;
+    String esito;
+    try {
+      final ora = DateTime.now();
+      String due(int v) => v.toString().padLeft(2, '0');
+      trascrizione = await DocumentiChat.salva(DocumentoGenerato(
+          'Trascrizione riunione ${ora.year}-${due(ora.month)}-${due(ora.day)} ${due(ora.hour)}.${due(ora.minute)}.txt',
+          Uint8List.fromList(utf8.encode(reg.testo))));
+      final appunti = <String>[];
+      for (var i = 0; i < parti.length; i++) {
+        if (parti.length > 1 && attiva()) {
+          setState(() {
+            final k = _msgs.lastIndexWhere((m) => m.pensa);
+            if (k >= 0) _msgs[k] = Msg(false, '$_nomeModo sta leggendo la parte ${i + 1} di ${parti.length}…', pensa: true);
+          });
+        }
+        appunti.add(await a.modello.chiedi([Turno(true, Verbale.richiestaParte(parti[i], i, parti.length))],
+            maxToken: parti.length == 1 ? 2500 : 900, personalita: 'surrexi2'));
+        if (!attiva()) return;
+      }
+      esito = parti.length == 1
+          ? appunti.single
+          : await a.modello.chiedi([Turno(true, Verbale.richiestaUnione(Verbale.accorcia(appunti)))], maxToken: 2500, personalita: 'surrexi2');
+      // Il verbale entra nella storia della chat: si può chiedere «mettilo in un Word».
+      a.storia
+        ..add(Turno(true, titolo))
+        ..add(Turno(false, esito));
+    } catch (e) {
+      esito = trascrizione == null
+          ? 'Non sono riuscita a salvare la trascrizione.'
+          : 'La trascrizione è salvata qui sotto, ma non sono riuscita a scrivere il verbale${e is String ? ': $e' : '.'} Riprova più tardi.';
+    }
+    if (!attiva()) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _msgs.add(Msg(false, esito, documento: trascrizione, domanda: titolo));
+      _occupata = _documentoInCorso = false;
+    });
+    _salvaConversazione();
+    _giu();
   }
 
   Future<void> _scegliFile() async {

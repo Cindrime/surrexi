@@ -55,7 +55,8 @@ class Dettatura {
   /// Ascolta una frase: [onTesto] riceve il testo man mano, con finito=true
   /// quando hai smesso di parlare (circa un secondo di pausa), dopo 60 secondi, o se
   /// il riconoscimento si ferma da solo. «finito» arriva una volta sola.
-  static Future<void> avvia(void Function(String testo, bool finito) onTesto) async {
+  static Future<void> avvia(void Function(String testo, bool finito) onTesto,
+      {Duration ascolto = const Duration(seconds: 60), Duration pausa = const Duration(milliseconds: 1100), bool dettatura = false}) async {
     _ultimo = '';
     _cb = onTesto;
     try {
@@ -70,10 +71,11 @@ class Dettatura {
           }
         },
         localeId: 'it_IT',
-        listenFor: const Duration(seconds: 60),
+        listenFor: ascolto,
         // 2/12/2026: da 2 s a 1,1 s di silenzio per capire che hai finito di parlare
-        pauseFor: const Duration(milliseconds: 1100),
-        listenOptions: SpeechListenOptions(partialResults: true, cancelOnError: true),
+        pauseFor: pausa,
+        listenOptions: SpeechListenOptions(
+            partialResults: true, cancelOnError: true, listenMode: dettatura ? ListenMode.dictation : ListenMode.confirmation),
       );
     } catch (_) {
       _chiudi();
@@ -85,6 +87,78 @@ class Dettatura {
     try {
       await _stt.stop();
     } catch (_) {}
+  }
+}
+
+/// Dettatura continua per il verbale di una riunione (6/12/2026). iOS ferma il
+/// riconoscimento dopo circa un minuto o dopo una pausa: qui riparte da solo e il
+/// testo si accumula. Tutto resta sul telefono finché non si chiede il verbale.
+class DettaturaContinua {
+  final _pezzi = <String>[];
+  String _corrente = '';
+  bool _attiva = false;
+  final _ripartenze = <DateTime>[];
+  /// Riceve tutto il testo raccolto finora, a ogni novità.
+  void Function(String testo)? onTesto;
+  /// Il riconoscimento non riparte più (permessi tolti, errori a raffica).
+  void Function()? onBloccata;
+
+  bool get attiva => _attiva;
+  String get testo => [..._pezzi, if (_corrente.trim().isNotEmpty) _corrente.trim()].join('\n');
+
+  Future<bool> avvia() async {
+    if (_attiva) return true;
+    if (!await Dettatura.prepara()) return false;
+    _attiva = true;
+    _giro();
+    return true;
+  }
+
+  void _giro() {
+    if (!_attiva) return;
+    final ora = DateTime.now();
+    _ripartenze
+      ..add(ora)
+      ..removeWhere((t) => ora.difference(t) > const Duration(seconds: 20));
+    if (_ripartenze.length > 12) {
+      // più di 12 ripartenze in 20 secondi: il riconoscimento non funziona, inutile insistere
+      _attiva = false;
+      onBloccata?.call();
+      return;
+    }
+    Dettatura.avvia((t, finito) {
+      if (!_attiva) return;
+      _corrente = t;
+      if (finito) {
+        if (t.trim().isNotEmpty) _pezzi.add(t.trim());
+        _corrente = '';
+        Future<void>.delayed(const Duration(milliseconds: 200), _giro);
+      }
+      onTesto?.call(testo);
+    }, ascolto: const Duration(seconds: 59), pausa: const Duration(seconds: 6), dettatura: true);
+  }
+
+  /// Segna un buco (per esempio l'app è andata in secondo piano).
+  void interruzione() {
+    if (_corrente.trim().isNotEmpty) _pezzi.add(_corrente.trim());
+    _corrente = '';
+    if (_pezzi.isNotEmpty && _pezzi.last != '[…]') _pezzi.add('[…]');
+  }
+
+  /// Riprende dopo un'interruzione, se la registrazione era attiva.
+  Future<void> riprendi() async {
+    if (!_attiva) return;
+    await Dettatura.ferma();
+    _ripartenze.clear();
+    _giro();
+  }
+
+  Future<void> ferma() async {
+    _attiva = false;
+    await Dettatura.ferma();
+    if (_corrente.trim().isNotEmpty) _pezzi.add(_corrente.trim());
+    _corrente = '';
+    onTesto?.call(testo);
   }
 }
 
