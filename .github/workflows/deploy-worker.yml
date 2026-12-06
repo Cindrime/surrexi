@@ -1,0 +1,28 @@
+name: deploy-worker
+# Pubblica i Worker aehtra (server/) e surrexi (server/surrexi) su Cloudflare (6/12/2026).
+# Prima aehtra, perché surrexi usa il suo ChatPod. Il pod scarica gli script nuovi
+# da aehtra.giveme1m.it/bootstrap-duale/v1 al prossimo riavvio di uvicorn.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/mira-thunder-68, claude/project-thread-bp77ks]
+    paths: ['server/**', '.github/workflows/deploy-worker.yml']
+permissions:
+  contents: read
+concurrency: { group: deploy-worker, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ac313585f77a3d757ee05cbec826482c
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Worker aehtra (server/)
+        working-directory: server
+        run: npx --yes wrangler@4 deploy
+      - name: Worker surrexi (server/surrexi)
+        working-directory: server/surrexi
+        run: npx --yes wrangler@4 deploy

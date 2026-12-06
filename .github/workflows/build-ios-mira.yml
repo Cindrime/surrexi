@@ -1,0 +1,39 @@
+name: build-ios-mira
+# Build iOS su GitHub con gli stessi passi di codemagic.yaml (6/12/2026): li legge da lì,
+# così le due build restano uguali. L'.ipa finisce in una bozza privata di release e negli artifact.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-bp77ks]
+permissions:
+  contents: write
+concurrency: { group: build-ios-mira, cancel-in-progress: true }
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: Passi di codemagic.yaml
+        # Per saltare l'estensione «Condividi con Mira»: SENZA_CONDIVIDI=1 (come in codemagic.yaml).
+        env: { SENZA_CONDIVIDI: '0' }
+        run: |
+          ruby -ryaml -e '
+            w = YAML.load_file("codemagic.yaml")["workflows"]["surrexi-ios"]
+            w["scripts"].each do |s|
+              puts "::group::#{s["name"]}"
+              ok = system("bash", "-e", "-c", s["script"], chdir: s["working_directory"] || ".")
+              puts "::endgroup::"
+              abort("Passo fallito: #{s["name"]}") unless ok
+            end'
+      - uses: actions/upload-artifact@v4
+        with: { name: Surrexi-ipa, path: apps/lab/Surrexi-*.ipa }
+      - name: Bozza privata con l'.ipa
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          f=$(ls apps/lab/Surrexi-*.ipa)
+          v=$(basename "$f" .ipa)
+          gh release create "mira-$v-${{ github.run_number }}" "$f" --draft --target "${{ github.sha }}" \
+            --title "$v (build di prova di Mira)" --notes "Build unica delle PR 12-23 di Mira, dal ramo ${{ github.ref_name }}."
