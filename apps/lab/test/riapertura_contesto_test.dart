@@ -85,6 +85,12 @@ void main() {
       if (req.url.path.endsWith('/chat-qwen4')) {
         final dati =
             jsonDecode(await corpo.bytesToString()) as Map<String, dynamic>;
+        // La memoria libera chiede a Mira cosa ricordare dopo ogni risposta: qui non conta.
+        if ('${dati['messages'].last['content']}'.startsWith('Sei la memoria personale di Mira')) {
+          return http.StreamedResponse(
+              Stream.value(utf8.encode('{"choices":[{"message":{"content":"[]"}}]}')), 200,
+              headers: {'content-type': 'application/json', 'x-surrexi-personalita': 'surrexi2'});
+        }
         richieste.add(dati);
         if (dati['messages'].last['content'] == 'Prova primo frammento') {
           inAscolto.complete();
@@ -158,12 +164,12 @@ void main() {
     for (final (label, limite, formato) in [
       (
         'Dettagliata',
-        900,
+        3500,
         'Rispondi in modo dettagliato e completo, con esempi quando aiutano.'
       ),
       ('1 frase', 120, 'Rispondi con una sola frase.'),
-      ('Normale', 400, ''),
-      ('Breve', 250, "Rispondi in modo breve: poche frasi, solo l'essenziale."),
+      ('Normale', 1500, ''),
+      ('Breve', 400, "Rispondi in modo breve: poche frasi, solo l'essenziale."),
     ]) {
       expect(find.text('Risposta: $label'), findsOneWidget);
       await invia('Quanti siamo adesso?');
@@ -208,7 +214,7 @@ void main() {
     await tester.pump();
     await invia('Qual è il mio nome?');
     expect(richieste.last['messages'].toString(), contains('voci_personali'));
-    expect(richieste.last['max_tokens'], 400);
+    expect(richieste.last['max_tokens'], 1500);
     expect(richieste.last['messages'].toString(),
         isNot(contains('Rispondi con una sola frase.')));
     expect(surrexiGlobale!.personale.voci.single.valore, 'Andrei');

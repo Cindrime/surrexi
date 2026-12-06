@@ -67,11 +67,12 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
           else if (attiva && voci.isEmpty)
             const ListTile(
               title: Text('Nessuna voce salvata'),
-              subtitle: Text('Prova a inviare «Mi chiamo …» in una chat di Mira. Quando il nome viene salvato, compare qui. I vecchi messaggi non vengono importati.'),
+              subtitle: Text('Racconta a Mira qualcosa di te, oppure scrivi «Ricordati che …». Quello che ricorda compare qui. I vecchi messaggi non vengono importati.'),
             ),
           for (final voce in voci ?? const <VocePersonale>[])
             ListTile(
                 title: Text(voce.testo),
+                subtitle: voce.scade == null ? null : Text('Vale fino al ${voce.scade!.split('-').reversed.join('/')}'),
                 onTap: () => _modifica(voce),
                 trailing: IconButton(
                     tooltip: 'Cancella voce',

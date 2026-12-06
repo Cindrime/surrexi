@@ -181,7 +181,11 @@ class Surrexi {
             personale: prova || personalita != 'surrexi2' ? null : personale,
             onPezzo: onPezzo,
             stile: stile.istruzione(lunghezzaForzata: lung),
-            maxToken: switch (lung) { 'una_frase' => 120, 'breve' => 250, 'dettagliata' => 900, _ => 400 });
+            // Mira (Qwen4 tutta sulla GPU) scrive circa 90 parole al secondo: può dare risposte
+            // molto più lunghe, entro il minuto concesso dal server per ogni richiesta.
+            maxToken: personalita == 'surrexi2'
+                ? switch (lung) { 'una_frase' => 120, 'breve' => 400, 'dettagliata' => 3500, _ => 1500 }
+                : switch (lung) { 'una_frase' => 120, 'breve' => 250, 'dettagliata' => 900, _ => 400 });
         if (sessione != _sessioneChat) return const Risposta('', Fonte.nessuna);
         cronometro.stop();
         if (!prova && personalita == 'surrexi2' && conversazione != null &&

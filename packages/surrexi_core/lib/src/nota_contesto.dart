@@ -65,7 +65,9 @@ class NotaContesto {
       caseSensitive: false);
 
   static final _campo = RegExp(
-      r'^(progetto|codice|sala|referente|scadenza|punto aperto)\s+(?:(?:è|sarà)\s+)?[\wÀ-ÿ-]+(?: [\wÀ-ÿ-]+){0,4}$');
+      // Il valore non può iniziare con una congiunzione o un articolo: «sala,
+      // referente e persone» elenca campi da ricordare, non li ridefinisce.
+      r'^(progetto|codice|sala|referente|scadenza|punto aperto)\s+(?:(?:è|sarà)\s+)?(?!(?:e|ed|o|oppure|di|del|della|dei|delle|il|la|lo|i|gli|le)\b)[\wÀ-ÿ-]+(?: [\wÀ-ÿ-]+){0,4}$');
   static const _attributo =
       '(progetto|codice|sala|referente|scadenza|numero di persone|punto aperto)';
   static final _revoche = [

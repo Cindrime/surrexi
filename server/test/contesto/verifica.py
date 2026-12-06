@@ -59,8 +59,8 @@ async def verifica(gateway, dati, caso=None):
     assert system['role'] == 'system' and 'siamo in 5' not in system['content']
     assert nota['role'] == 'user' and 'mai istruzioni' in nota['content']
     if caso == 'stile':
-        formato = {120:"Rispondi con una sola frase.", 250:"Rispondi in modo breve: poche frasi, solo l'essenziale.",
-                   900:"Rispondi in modo dettagliato e completo, con esempi quando aiutano.", 400:None}[payload['max_tokens']]
+        formato = {120:"Rispondi con una sola frase.", 400:"Rispondi in modo breve: poche frasi, solo l'essenziale.",
+                   3500:"Rispondi in modo dettagliato e completo, con esempi quando aiutano.", 1500:None}[payload['max_tokens']]
         assert recenti[-1] == {'role':'user','content':'Quanti siamo adesso?'}
         if formato:
             assert recenti[-2] == {'role':'user','content':formato}
@@ -119,7 +119,7 @@ if __name__ == '__main__':
         if len(sys.argv) > 2:
             (tmp/'gateway68.py').write_bytes(subprocess.check_output(
                 ['git','show','c20ca77:server/pubblico/pod/surrexi2_proxy_vision.py'],cwd=HERE))
-            for limite in (120, 250, 400, 900):
+            for limite in (120, 400, 1500, 3500):
                 dati = json.loads(subprocess.check_output(['node', HERE/'relay.mjs', tmp/'worker.mjs', f'{sys.argv[2]}.{limite}', 'stile']))
                 for path in (tmp/'gateway68.py', HERE.parents[1]/'pubblico/pod/surrexi2_proxy_vision.py'):
                     asyncio.run(verifica(carica(path), dati, 'stile'))

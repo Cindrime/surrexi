@@ -106,7 +106,7 @@ prepara() {
 until prepara; do echo "Preparazione Qwen4 incompleta. Riprovo tra 60 secondi." >&2; sleep 60; done
 
 args=(-m Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf --mmproj mmproj-Qwen4-35B-A3B-Q8_0.gguf
-      --host 127.0.0.1 --port 8086 --alias Qwen4-35B-A3B -c 4096 -t 6 --parallel 1)
+      --host 127.0.0.1 --port 8086 --alias Qwen4-35B-A3B -c 16384 -t 6 --parallel 1)
 # Una sola istanza per testo e visione, per lasciare memoria a Surrexi.
 while true; do
   if (( layers > 0 )); then

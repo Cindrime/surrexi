@@ -516,20 +516,22 @@ class _ChatPageState extends State<ChatPage> {
     _ultimaVoce = null;
     var usate = <VocePersonale>[];
     final origine = _msgs.lastWhere((m)=>m.io);
-    final contestoProfilo = a.storia.reversed.take(2).map((t)=>t.testo).toList();
+    // Solo i messaggi dell'utente: un «per esempio» scritto da Mira non deve
+    // bloccare una presentazione vera.
+    final contestoProfilo = a.storia.reversed.where((t) => t.io).take(2).map((t) => t.testo).toList();
     var valutaProfilo = false;
     if (_modo == 'surrexi2' && !a.prova) {
       try {
-        final modifica = personale && (testo == null || dettata) ? await a.personale.osserva(domanda, contesto: a.storia.reversed.take(2).map((t) => t.testo)) : null;
+        final modifica = personale && (testo == null || dettata) ? await a.personale.osserva(domanda, contesto: contestoProfilo) : null;
         if (!mounted || sessione != _sessione) return;
-        valutaProfilo = modifica == null && personale && (testo == null || dettata) && a.personale.attiva;
+        // Dopo ogni risposta Mira valuta anche cosa ricordare del messaggio (memoria libera).
+        valutaProfilo = personale && (testo == null || dettata) && a.personale.attiva;
         final pertinenti = a.personale.pertinenti(domanda);
-        usate = [...pertinenti, for (final m in modifica?.tutte ?? const <ModificaPersonale>[]) ...[m.dopo, if (m.prima != null) m.prima!]];
+        usate = [...pertinenti, for (final m in modifica?.tutte ?? const <ModificaPersonale>[]) if (!m.rimossa) ...[m.dopo, if (m.prima != null) m.prima!]];
         _msgs.lastWhere((m) => m.io).partiPersonali = MemoriaPersonale.intervalli(domandaVisibile, usate);
         _ultimaVoce = modifica != null ? modifica.tutte.singleOrNull?.dopo.id : pertinenti.singleOrNull?.id;
         if (modifica != null) {
-          final dettaglio = modifica.precedenti.isEmpty ? modifica.dopo.testo : '${modifica.tutte.length} voci salvate';
-          _avviso('Memoria personale · $dettaglio', azione: SnackBarAction(label: 'Annulla', onPressed: () => a.personale.annulla(modifica)));
+          _avviso(_descriviMemoria(modifica), azione: SnackBarAction(label: 'Annulla', onPressed: () => a.personale.annulla(modifica)));
         }
       } catch (_) {
         _avviso('Memoria personale temporaneamente non disponibile.');
@@ -548,19 +550,29 @@ class _ChatPageState extends State<ChatPage> {
         _msgs.where((m)=>m.io).lastOrNull == origine;
     if (valutaProfilo && valida() && r.fonte == Fonte.modello) {
       try {
-        final cambi = await a.personale.osservaConMira(domanda, a.modello.scegliFattiPersonali,
-            valida,contesto:contestoProfilo);
+        final cambi = await a.personale.osservaLibera(domanda, a.modello.estraiRicordi,
+            valida, contesto: contestoProfilo);
         if (cambi == null || !valida()) return;
-        final voci = [...usate, ...cambi.tutte.map((m)=>m.dopo)];
+        final voci = [...usate, for (final m in cambi.tutte) if (!m.rimossa) m.dopo];
         origine.partiPersonali = MemoriaPersonale.intervalli(origine.testo,voci);
         final risposta = _msgs.last;
         if (!risposta.io) risposta.partiPersonali = MemoriaPersonale.intervalli(risposta.testo,voci);
         _ultimaVoce = cambi.tutte.singleOrNull?.dopo.id;
         _salvaConversazione();
-        _avviso('Memoria personale · ${cambi.tutte.map((m)=>m.dopo.testo).join(", ")}',
+        _avviso(_descriviMemoria(cambi),
             azione:SnackBarAction(label:'Annulla',onPressed:()=>a.personale.annulla(cambi)));
       } catch (_) { /* La risposta della chat è già stata consegnata. */ }
     }
+  }
+
+  /// Messaggio in basso dopo un cambiamento della memoria personale.
+  String _descriviMemoria(ModificaPersonale m) {
+    final salvate = [for (final x in m.tutte) if (!x.rimossa) x.dopo.testo];
+    final tolte = [for (final x in m.tutte) if (x.rimossa) x.dopo.testo];
+    return [
+      if (salvate.isNotEmpty) 'Memoria personale · ${salvate.join(" · ")}',
+      if (tolte.isNotEmpty) 'Dimenticato · ${tolte.join(" · ")}',
+    ].join('\n');
   }
 
   void _preparaDocumento(FormatoDocumento formato) {
