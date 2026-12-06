@@ -49,7 +49,7 @@ jobs:
           d=/workspace/surrexi2-qwen4/llama-1579b02545274244eb159d204218d8dfab37baf0-cuda; ls $d | head; LD_LIBRARY_PATH=$d ldd $d/llama-server 2>&1 | grep -i "not found\|cuda\|cublas" | head; chmod +x $d/llama-* ; LD_LIBRARY_PATH=$d timeout 20 $d/llama-server --version 2>&1 | tail -3
           ls /workspace/surrexi2-qwen4/runtime-1579b02545274244eb159d204218d8dfab37baf0/ | head -40
           echo "--- llama"; pgrep -af llama-server | cut -c1-250; ls -la /workspace/surrexi2-qwen4 | cut -c1-150
-          for f in /workspace/aehtra/surrexi2.log /workspace/aehtra/video.log /workspace/aehtra/immagini.log /workspace/aehtra/voce.log /workspace/mira-significato/servizio.log /workspace/video/log/servizio.log /workspace/copia-allusive.log /workspace/video/log/riavvio.log /workspace/video/log/fermato.log /workspace/prova-consegna.log /workspace/allusive-verifica.log; do
+          for f in /workspace/aehtra/surrexi2.log /workspace/aehtra/video.log /workspace/aehtra/immagini.log /workspace/aehtra/voce.log /workspace/mira-significato/servizio.log /workspace/video/log/servizio.log /workspace/copia-allusive.log /workspace/video/log/riavvio.log /workspace/video/log/fermato.log /workspace/prova-consegna.log /workspace/allusive-verifica.log /workspace/allusive-detective.log; do
             echo "--- $f"; tail -n 50 "$f" 2>/dev/null | cut -c1-300; done
           echo "--- montaggi"; lsblk 2>/dev/null | head; mount | grep -vE 'proc|sys|cgroup|tmpfs|devpts|mqueue' | head; ls / /home /home/ubuntu 2>&1 | head -30; ls -la /etc/systemd/system | grep -i surrexi
           echo "--- avvio"; systemctl is-active surrexi-thunder; ls -la /opt/surrexi /var/lib/surrexi /var/lib/surrexi/gestione 2>&1 | grep -v runtime.json | head -20; ss -ltnp | head -20
