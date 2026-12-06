@@ -41,6 +41,8 @@ jobs:
           echo "--- Profilo"; grep -a -o 'SURREXI_PROFILO=[a-z]*' /proc/$(pgrep -f 'uvicorn aehtra_server' | head -1)/environ 2>/dev/null
           for f in /workspace/aehtra/surrexi2.log /workspace/aehtra/video.log /workspace/aehtra/immagini.log /workspace/aehtra/voce.log /workspace/mira-significato/servizio.log /workspace/video/log/servizio.log; do
             echo "--- $f"; tail -n 15 "$f" 2>/dev/null | cut -c1-300; done
+          echo "--- avvio"; systemctl is-active surrexi-thunder; ls -la /opt/surrexi /var/lib/surrexi /var/lib/surrexi/gestione 2>&1 | grep -v runtime.json | head -20; ss -ltnp | head -20
+          ls -la /workspace/surrexi2-qwen4 2>/dev/null | head; tail -n 20 /var/lib/surrexi/gestione/*.log 2>/dev/null | cut -c1-300
           echo "--- servizio surrexi-thunder"; journalctl -u surrexi-thunder --no-pager -n 40 2>/dev/null | cut -c1-300
           DIAG
           done
