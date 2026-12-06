@@ -98,7 +98,7 @@ def prepara(data):
         "model": MODEL, "messages": [
             {"role": "system", "content": istruzioni}, *puliti
         ], "stream": data.get("stream") is True,
-        "max_tokens": min(900, max(1, n)) if type(n) is int else 400,
+        "max_tokens": min(3500, max(1, n)) if type(n) is int else 1500,
         "chat_template_kwargs": {"enable_thinking": False},
     }
 

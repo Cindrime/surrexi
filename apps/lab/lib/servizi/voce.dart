@@ -192,7 +192,12 @@ class Lettore {
     final pezzo = nuovo.substring(0, fine);
     final prima = _consumato == 0;
     _consumato += fine;
-    _coda.addAll(frasi(pezzo, primaCorta: prima && !_frasiIntere).map(_Frase.new));
+    // La voce non legge i simboli del Markdown (asterischi, cancelletti, trattini d'elenco).
+    final parlato = pezzo
+        .replaceAll(RegExp(r'^\s{0,3}#{1,6}\s+', multiLine: true), '')
+        .replaceAll(RegExp(r'^\s*[-*+]\s+', multiLine: true), '')
+        .replaceAll(RegExp(r'[*_`]{1,3}'), '');
+    _coda.addAll(frasi(parlato, primaCorta: prima && !_frasiIntere).map(_Frase.new));
     _prepara();
     _segnala();
   }

@@ -84,6 +84,50 @@ List<_Pezzo> _pezzi(String t) {
   return out.where((p) => p.testo.isNotEmpty).toList();
 }
 
+/// Markdown semplice delle risposte (6/12/2026): **grassetto**, *corsivo*, `codice`,
+/// titoli con # ed elenchi con - o *. Prima gli asterischi comparivano così com'erano.
+TextSpan testoFormattato(String testo, TextStyle base) {
+  final righe = <InlineSpan>[];
+  final linee = testo.split('\n');
+  for (var n = 0; n < linee.length; n++) {
+    var riga = linee[n];
+    var stile = base;
+    final titolo = RegExp(r'^\s{0,3}(#{1,6})\s+(.*)$').firstMatch(riga);
+    if (titolo != null) {
+      riga = titolo.group(2)!.replaceAll(RegExp(r'\s#+\s*$'), '');
+      stile = base.copyWith(fontWeight: FontWeight.w700, fontSize: (base.fontSize ?? 16) * (titolo.group(1)!.length <= 2 ? 1.15 : 1.05));
+    } else if (RegExp(r'^\s*([-*_])(\s*\1){2,}\s*$').hasMatch(riga)) {
+      riga = '────────';
+    } else {
+      final elenco = RegExp(r'^(\s*)[-*+]\s+(.*)$').firstMatch(riga);
+      if (elenco != null) riga = '${elenco.group(1)}• ${elenco.group(2)}';
+    }
+    righe.addAll(_inline(riga, stile));
+    if (n < linee.length - 1) righe.add(const TextSpan(text: '\n'));
+  }
+  return TextSpan(style: base, children: righe);
+}
+
+List<InlineSpan> _inline(String riga, TextStyle stile) {
+  final out = <InlineSpan>[];
+  final re = RegExp(r'\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])|`([^`]+)`');
+  var da = 0;
+  for (final m in re.allMatches(riga)) {
+    if (m.start > da) out.add(TextSpan(text: riga.substring(da, m.start)));
+    if (m.group(1) != null || m.group(2) != null) {
+      out.add(TextSpan(children: _inline(m.group(1) ?? m.group(2)!, stile.copyWith(fontWeight: FontWeight.w700)),
+          style: stile.copyWith(fontWeight: FontWeight.w700)));
+    } else if (m.group(3) != null) {
+      out.add(TextSpan(text: m.group(3), style: stile.copyWith(fontStyle: FontStyle.italic)));
+    } else {
+      out.add(TextSpan(text: m.group(4), style: stile.copyWith(fontFamily: 'monospace')));
+    }
+    da = m.end;
+  }
+  if (da < riga.length) out.add(TextSpan(text: riga.substring(da)));
+  return [TextSpan(style: stile, children: out)];
+}
+
 class Bolla extends StatelessWidget {
   final Msg msg;
   final VoidCallback? onTieniPremuto;
@@ -105,11 +149,12 @@ class Bolla extends StatelessWidget {
         height: 1.45,
         fontStyle: x.pensa ? FontStyle.italic : FontStyle.normal,
         color: x.pensa ? t.testo3 : t.testo);
-    if (x.pensa || x.io || !x.testo.contains('```')) return Text(x.testo, style: stile);
+    if (x.pensa || x.io) return Text(x.testo, style: stile);
+    if (!x.testo.contains('```')) return Text.rich(testoFormattato(x.testo, stile));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final p in _pezzi(x.testo))
         if (!p.codice)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(p.testo, style: stile))
+          Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text.rich(testoFormattato(p.testo, stile)))
         else
           _BloccoCodice(p.testo, scala: scala),
     ]);
