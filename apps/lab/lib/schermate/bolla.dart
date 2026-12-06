@@ -28,6 +28,8 @@ class Msg {
   final int fotoSalvate;
   final String? documento;
   List<int> partiPersonali;
+  /// Domande di approfondimento proposte da Mira sotto la risposta (6/12/2026).
+  List<String> seguito = const [];
   Msg(this.io, this.testo,
       {this.nota,
       this.pensa = false,
@@ -64,11 +66,13 @@ class Msg {
   static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, fotoSalvate: m.foto, documento: m.documento);
 }
 
-/// Pezzo di testo: normale o blocco di codice (tra ```), che ha il tasto copia.
+/// Pezzo di testo: normale, blocco di codice (tra ```), che ha il tasto copia,
+/// oppure tabella Markdown (6/12/2026).
 class _Pezzo {
   final String testo;
   final bool codice;
-  const _Pezzo(this.testo, this.codice);
+  final TabellaMd? tabella;
+  const _Pezzo(this.testo, this.codice, {this.tabella});
 }
 
 List<_Pezzo> _pezzi(String t) {
@@ -76,12 +80,92 @@ List<_Pezzo> _pezzi(String t) {
   final re = RegExp(r'```[a-zA-Z0-9_+-]*\n?([\s\S]*?)(```|$)');
   var da = 0;
   for (final m in re.allMatches(t)) {
-    if (m.start > da) out.add(_Pezzo(t.substring(da, m.start).trim(), false));
+    if (m.start > da) out.addAll(_conTabelle(t.substring(da, m.start)));
     out.add(_Pezzo((m.group(1) ?? '').trimRight(), true));
     da = m.end;
   }
-  if (da < t.length) out.add(_Pezzo(t.substring(da).trim(), false));
-  return out.where((p) => p.testo.isNotEmpty).toList();
+  if (da < t.length) out.addAll(_conTabelle(t.substring(da)));
+  return out.where((p) => p.tabella != null || p.testo.isNotEmpty).toList();
+}
+
+/// Tabella Markdown: intestazione, allineamento delle colonne e righe.
+class TabellaMd {
+  final List<String> intestazione;
+  /// -1 sinistra, 0 centro, 1 destra.
+  final List<int> allineamento;
+  final List<List<String>> righe;
+  const TabellaMd(this.intestazione, this.allineamento, this.righe);
+}
+
+final _separatoreTabella = RegExp(r'^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$');
+
+/// Celle di una riga «| a | b |» (il \| scritto dal modello resta una barra).
+List<String> _celle(String riga) {
+  var r = riga.trim();
+  if (r.startsWith('|')) r = r.substring(1);
+  if (r.endsWith('|') && !r.endsWith(r'\|')) r = r.substring(0, r.length - 1);
+  final out = <String>[];
+  final b = StringBuffer();
+  for (var i = 0; i < r.length; i++) {
+    if (r[i] == r'\' && i + 1 < r.length && r[i + 1] == '|') {
+      b.write('|');
+      i++;
+    } else if (r[i] == '|') {
+      out.add(b.toString().trim());
+      b.clear();
+    } else {
+      b.write(r[i]);
+    }
+  }
+  out.add(b.toString().trim());
+  return out;
+}
+
+/// Separa le tabelle Markdown dal resto del testo. Una tabella comincia con una
+/// riga con «|» seguita dalla riga di separazione («|---|:--:|»); mentre la
+/// risposta arriva, finché manca la separazione, resta testo normale.
+List<_Pezzo> _conTabelle(String t) {
+  if (!t.contains('|')) return [_Pezzo(t.trim(), false)];
+  final linee = t.split('\n');
+  final out = <_Pezzo>[];
+  final testo = <String>[];
+  void chiudi() {
+    final s = testo.join('\n').trim();
+    if (s.isNotEmpty) out.add(_Pezzo(s, false));
+    testo.clear();
+  }
+  var i = 0;
+  while (i < linee.length) {
+    final riga = linee[i];
+    if (riga.contains('|') && i + 1 < linee.length && _separatoreTabella.hasMatch(linee[i + 1]) && linee[i + 1].contains('-')) {
+      final intestazione = _celle(riga);
+      final sep = _celle(linee[i + 1]);
+      if ((intestazione.length >= 2 && sep.length >= 2) || (riga.trim().startsWith('|') && linee[i + 1].contains('|'))) {
+        final n = intestazione.length;
+        final allineamento = [
+          for (var j = 0; j < n; j++)
+            if (j >= sep.length) -1
+            else if (sep[j].startsWith(':') && sep[j].endsWith(':')) 0
+            else if (sep[j].endsWith(':')) 1
+            else -1,
+        ];
+        final righe = <List<String>>[];
+        i += 2;
+        while (i < linee.length && linee[i].contains('|') && linee[i].trim().isNotEmpty) {
+          final c = _celle(linee[i]);
+          righe.add([for (var j = 0; j < n; j++) j < c.length ? c[j] : '']);
+          i++;
+        }
+        chiudi();
+        out.add(_Pezzo('', false, tabella: TabellaMd(intestazione, allineamento, righe)));
+        continue;
+      }
+    }
+    testo.add(riga);
+    i++;
+  }
+  chiudi();
+  return out;
 }
 
 /// Markdown semplice delle risposte (6/12/2026): **grassetto**, *corsivo*, `codice`,
@@ -150,10 +234,14 @@ class Bolla extends StatelessWidget {
         fontStyle: x.pensa ? FontStyle.italic : FontStyle.normal,
         color: x.pensa ? t.testo3 : t.testo);
     if (x.pensa || x.io) return Text(x.testo, style: stile);
-    if (!x.testo.contains('```')) return Text.rich(testoFormattato(x.testo, stile));
+    if (!x.testo.contains('```') && !x.testo.contains('|')) return Text.rich(testoFormattato(x.testo, stile));
+    final pezzi = _pezzi(x.testo);
+    if (pezzi.length == 1 && !pezzi.first.codice && pezzi.first.tabella == null) return Text.rich(testoFormattato(x.testo, stile));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (final p in _pezzi(x.testo))
-        if (!p.codice)
+      for (final p in pezzi)
+        if (p.tabella != null)
+          _Tabella(p.tabella!, stile: stile)
+        else if (!p.codice)
           Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text.rich(testoFormattato(p.testo, stile)))
         else
           _BloccoCodice(p.testo, scala: scala),
@@ -232,6 +320,50 @@ class Bolla extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.only(top: 8, bottom: 2),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [contenuto, if (azioni != null) azioni!]),
+      ),
+    );
+  }
+}
+
+/// Tabella Markdown dentro la risposta: bordi sottili, intestazione in
+/// grassetto, celle con **grassetto** e `codice`. Se è larga si scorre di lato.
+class _Tabella extends StatelessWidget {
+  final TabellaMd tabella;
+  final TextStyle stile;
+  const _Tabella(this.tabella, {required this.stile});
+
+  Widget _cella(String testo, TextStyle s, int allineamento) => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 240),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Text.rich(TextSpan(style: s, children: _inline(testo, s)),
+              textAlign: switch (allineamento) { 0 => TextAlign.center, 1 => TextAlign.right, _ => TextAlign.left }),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tinte.di(context);
+    final s = stile.copyWith(fontSize: (stile.fontSize ?? 16) * .9, height: 1.3);
+    final grassetto = s.copyWith(fontWeight: FontWeight.w700);
+    final n = tabella.intestazione.length;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          defaultVerticalAlignment: TableCellVerticalAlignment.top,
+          border: TableBorder.all(color: t.bordo, width: 1, borderRadius: BorderRadius.circular(8)),
+          children: [
+            TableRow(
+              decoration: BoxDecoration(color: t.barra, borderRadius: const BorderRadius.vertical(top: Radius.circular(8))),
+              children: [for (var j = 0; j < n; j++) _cella(tabella.intestazione[j], grassetto, tabella.allineamento[j])],
+            ),
+            for (final r in tabella.righe)
+              TableRow(children: [for (var j = 0; j < n; j++) _cella(r[j], s, tabella.allineamento[j])]),
+          ],
+        ),
       ),
     );
   }

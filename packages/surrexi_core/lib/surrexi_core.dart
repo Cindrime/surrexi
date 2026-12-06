@@ -5,6 +5,7 @@
 library surrexi_core;
 
 export 'src/account.dart';
+export 'src/aiuti_chat.dart';
 export 'src/surrexi.dart';
 export 'src/archivio.dart';
 export 'src/contenuti.dart';
