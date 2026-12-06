@@ -21,6 +21,7 @@ Espone: POST /parla {testo}  -> audio WAV
 """
 import io
 import os
+import re
 import threading
 import time
 import urllib.request
@@ -255,6 +256,48 @@ def _controlla_cambi():
 
 class Richiesta(BaseModel):
     testo: str
+    lingua: str | None = None  # facoltativa: se manca si riconosce dal testo
+
+
+# Interprete di Mira (6/12/2026): Qwen3-TTS parla 10 lingue, ma con LINGUA fissa a
+# "Italian" una frase inglese usciva con la pronuncia italiana. La lingua si
+# riconosce dal testo (alfabeto, poi parole frequenti); nel dubbio resta l'italiano.
+LINGUE_TTS = {"Italian", "English", "French", "German", "Spanish", "Portuguese", "Russian", "Chinese", "Japanese", "Korean"}
+_PAROLE = {
+    "Italian": "il lo la gli le di che non per una sono con del della è ho hai questo quello come anche più ma ci si",
+    "English": "the and you is are to of it that this what with have for not your be was we they do can will thank thanks please hello sorry where how good morning",
+    "French": "le la les et est vous je que une des pas pour avec ce qui dans sur nous il elle sont bonjour merci",
+    "German": "der die das und ist ich nicht sie wir ein eine mit zu auf für den dem es sind haben bitte danke",
+    "Spanish": "el la los las y es que de un una por con para no está están usted yo muy gracias hola dónde",
+    "Portuguese": "o a os as e é que de um uma por com para não está você eu muito obrigado olá onde fica",
+}
+_PAROLE = {k: set(v.split()) for k, v in _PAROLE.items()}
+
+
+def lingua_del_testo(testo):
+    if re.search(r"[\uac00-\ud7af\u1100-\u11ff]", testo):
+        return "Korean"
+    if re.search(r"[\u3040-\u30ff]", testo):
+        return "Japanese"
+    if re.search(r"[\u4e00-\u9fff]", testo):
+        return "Chinese"
+    if re.search(r"[\u0400-\u04ff]", testo):
+        return "Russian"
+    parole = re.findall(r"[a-zà-ÿßœ']+", testo.lower())
+    punti = {k: sum(w in v for w in parole) for k, v in _PAROLE.items()}
+    # lettere che l'italiano non usa
+    punti["German"] += 2 * len(re.findall(r"[äöüß]", testo.lower()))
+    punti["Spanish"] += 2 * len(re.findall(r"[ñ¿¡]", testo.lower()))
+    punti["Portuguese"] += 2 * len(re.findall(r"[ãõç]", testo.lower()))
+    punti["French"] += 2 * len(re.findall(r"[çêâîôûëœ]", testo.lower()))
+    migliore = max(punti, key=punti.get)
+    if migliore != "Italian" and punti[migliore] >= 2 and punti[migliore] > punti["Italian"]:
+        return migliore
+    return LINGUA
+
+
+def _lingua(req):
+    return req.lingua if req.lingua in LINGUE_TTS else lingua_del_testo(req.testo)
 
 
 @app.get("/stato")
@@ -285,8 +328,9 @@ def parla(req: Richiesta):
     testo = " ".join(req.testo.split())[:600]
     if not testo:
         return Response(status_code=400)
+    lingua = _lingua(req)
     with _blocco:  # una frase alla volta sulla GPU
-        wavs, sr = _modello.generate_voice_clone(text=testo, language=LINGUA, **_prompt)
+        wavs, sr = _modello.generate_voice_clone(text=testo, language=lingua, **_prompt)
     audio = np.asarray(wavs[0], dtype=np.float32)
     buf = io.BytesIO()
     sf.write(buf, audio, sr, format="WAV", subtype="PCM_16")
@@ -312,16 +356,17 @@ def parla_flusso(req: Richiesta):
     testo = " ".join(req.testo.split())[:600]
     if not testo:
         return Response(status_code=400)
+    lingua = _lingua(req)
 
     def pezzi():
         with _blocco:  # una frase alla volta sulla GPU
             if _veloce:
-                for audio, sr, _t in _modello.generate_voice_clone_streaming(text=testo, language=LINGUA, chunk_size=PEZZO_FLUSSO, **_prompt):
+                for audio, sr, _t in _modello.generate_voice_clone_streaming(text=testo, language=lingua, chunk_size=PEZZO_FLUSSO, **_prompt):
                     if sr != CAMPIONI:
                         audio = np.interp(np.linspace(0, len(audio), int(len(audio) * CAMPIONI / sr), endpoint=False), np.arange(len(audio)), np.asarray(audio, dtype=np.float32).reshape(-1))
                     yield _pcm(audio)
             else:
-                wavs, sr = _modello.generate_voice_clone(text=testo, language=LINGUA, **_prompt)
+                wavs, sr = _modello.generate_voice_clone(text=testo, language=lingua, **_prompt)
                 audio = np.asarray(wavs[0], dtype=np.float32)
                 if sr != CAMPIONI:
                     audio = np.interp(np.linspace(0, len(audio), int(len(audio) * CAMPIONI / sr), endpoint=False), np.arange(len(audio)), audio)

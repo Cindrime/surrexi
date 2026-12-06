@@ -6,9 +6,11 @@ import 'package:image/image.dart' as img;
 abstract final class AllegatiSurrexi2 {
   static const byteFile = 5 * 1024 * 1024;
   static const byteTesto = 4400;
+  /// Ripasso (6/12/2026): il testo va nelle istruzioni di Mira, non nel messaggio; il pod accetta fino a 9000 byte.
+  static const byteRipasso = 8000;
   static const byteFoto = 220 * 1024;
 
-  static ({String nome, String testo, bool troncato}) preparaFile(String nome, String testo) {
+  static ({String nome, String testo, bool troncato}) preparaFile(String nome, String testo, {int byte = byteTesto}) {
     final s = testo.trim();
     if (s.isEmpty) throw const FormatException('Il file non contiene testo estraibile. Se è una scansione, prova a inviare una foto.');
     var n = 0;
@@ -16,7 +18,7 @@ abstract final class AllegatiSurrexi2 {
     for (final codice in s.runes) {
       final c = String.fromCharCode(codice);
       final lung = utf8.encode(c).length;
-      if (n + lung > byteTesto) break;
+      if (n + lung > byte) break;
       n += lung;
       b.write(c);
     }

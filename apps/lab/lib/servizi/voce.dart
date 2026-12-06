@@ -54,7 +54,8 @@ class Dettatura {
   /// Ascolta una frase: [onTesto] riceve il testo man mano, con finito=true
   /// quando hai smesso di parlare (circa un secondo di pausa), dopo 60 secondi, o se
   /// il riconoscimento si ferma da solo. «finito» arriva una volta sola.
-  static Future<void> avvia(void Function(String testo, bool finito) onTesto) async {
+  /// [localeId]: lingua del riconoscimento (l'interprete di Mira la cambia a ogni turno).
+  static Future<void> avvia(void Function(String testo, bool finito) onTesto, {String localeId = 'it_IT'}) async {
     _ultimo = '';
     _cb = onTesto;
     try {
@@ -68,7 +69,7 @@ class Dettatura {
             _cb?.call(_ultimo, false);
           }
         },
-        localeId: 'it_IT',
+        localeId: localeId,
         listenFor: const Duration(seconds: 60),
         // 2/12/2026: da 2 s a 1,1 s di silenzio per capire che hai finito di parlare
         pauseFor: const Duration(milliseconds: 1100),
@@ -177,7 +178,8 @@ class Lettore {
     final nuovo = testoFinora.substring(_consumato);
     var fine = nuovo.length;
     if (!tutto) {
-      final m = RegExp(r'[.!?…]["»”)]?\s').allMatches(nuovo);
+      // 。！？ per cinese e giapponese (interprete): lì dopo il punto non c'è spazio
+      final m = RegExp(r'[.!?…]["»”)]?\s|[。！？]').allMatches(nuovo);
       if (m.isEmpty) {
         // 2/12/2026: per il primissimo pezzo basta una virgola dopo almeno 25 caratteri:
         // la voce parte senza aspettare la fine di una frase lunga

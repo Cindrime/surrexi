@@ -1,3 +1,5 @@
+import {datiPratici} from './pratici.js';
+
 // Il dominio precedente serve ancora i client installati e lo stesso archivio.
 const origine = 'aehtra.giveme1m.it';
 const intestazioni = ['admin', 'sessione', 'utente', 'dispositivo', 'ricerca', 'nome'];
@@ -185,15 +187,23 @@ export default {
         delete domanda.ricercaServer;  // Mai accettare fonti o istruzioni dal client.
         const ultimo=domanda.messages.at(-1);
         const testo=ultimo?.role==='user' && typeof ultimo.content==='string' ? ultimo.content.trim() : '';
-        const esplicitaWeb=/^(?:cerca(?:mi)?|trova(?:mi)?|verifica)\b.{0,80}\b(?:online|sul web|su internet)\b/i.test(testo);
-        const query=typeof ultimo?.content==='string' && !testo.includes('Considera questo estratto del file') ? domandaWeb(testo) : null;
+        // Ripasso e interprete (6/12/2026): le risposte e le frasi da tradurre non sono ricerche.
+        const modoSpeciale=domanda.ripasso!=null||domanda.interprete!=null;
+        const esplicitaWeb=!modoSpeciale&&/^(?:cerca(?:mi)?|trova(?:mi)?|verifica)\b.{0,80}\b(?:online|sul web|su internet)\b/i.test(testo);
+        const query=!modoSpeciale&&typeof ultimo?.content==='string' && !testo.includes('Considera questo estratto del file') ? domandaWeb(testo) : null;
         const webAcceso=request.headers.get('x-surrexi-ricerca')!=='0';
         const richiestaWeb=esplicitaWeb||Boolean(query&&webAcceso);
         if(esplicitaWeb&&!webAcceso)
           return rispostaRicerca('La ricerca web è disattivata. Apri il menu +, attiva Ricerca web e riprova.',domanda.stream===true);
-        if(webAcceso && testo.length<=220 && !testo.includes('Considera questo estratto del file')) {
+        if(webAcceso && !modoSpeciale && testo.length<=220 && !testo.includes('Considera questo estratto del file')) {
           try {
-            if(query) {
+            // Meteo (Open-Meteo) e cambi (BCE): dati esatti al posto della ricerca generica.
+            const pratico=await datiPratici(testo);
+            if(pratico?.risposta) return rispostaRicerca(pratico.risposta,domanda.stream===true);
+            if(pratico) {
+              fontiMostrate=pratico.fonti;
+              domanda.ricercaServer=pratico.dati;
+            } else if(query) {
               const {fonti,soloWikipedia,chiaveConfigurata,esiti}=await ricercaChat(query,env);
               if(richiestaWeb&&!fonti.length)
                 return rispostaRicerca('Non ho trovato fonti utilizzabili. '+esiti,domanda.stream===true);
