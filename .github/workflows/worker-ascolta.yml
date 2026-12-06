@@ -19,10 +19,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: |
-          (timeout 600 npx --yes wrangler@4 tail surrexi --format json > surrexi.jsonl 2> err1.txt || true) &
-          (timeout 600 npx --yes wrangler@4 tail aehtra --format json > aehtra.jsonl 2> err2.txt || true) &
+          (timeout 420 npx --yes wrangler@4 tail surrexi --format json > surrexi.jsonl 2> err1.txt || true) &
+          (timeout 420 npx --yes wrangler@4 tail aehtra --format json > aehtra.jsonl 2> err2.txt || true) &
           wait
-          tail -3 err1.txt err2.txt
+          tail -n 3 err1.txt err2.txt || true
           for f in surrexi aehtra; do
             echo "=== $f: richieste per percorso"
             jq -r '(.event.request.url // "-") | sub("\\?.*";"") | sub("https://[^/]+";"")' $f.jsonl | sort | uniq -c | sort -rn | head -25
