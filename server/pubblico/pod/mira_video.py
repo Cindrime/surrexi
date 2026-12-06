@@ -50,7 +50,7 @@ from pydantic import BaseModel, Field
 MODELLO = os.environ.get("VIDEO_MODELLO", "/workspace/video/modelli/ltxv-13b-distilled")
 USCITE = os.environ.get("VIDEO_USCITE", "/workspace/video/uscite")
 TIENI_FILE = 20
-SCARICA_DOPO = int(os.environ.get("VIDEO_SCARICA_DOPO", "300"))
+SCARICA_DOPO = int(os.environ.get("VIDEO_SCARICA_DOPO", "120"))  # poi la VRAM torna alle immagini
 SERVE_GB = float(os.environ.get("VIDEO_SERVE_GB", "40"))
 VRAM_MIN_GB = float(os.environ.get("VIDEO_VRAM_MIN_GB", "70"))
 MIRA_SLOTS = os.environ.get("VIDEO_MIRA_SLOTS", "http://127.0.0.1:8086/slots")
