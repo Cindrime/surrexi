@@ -10,6 +10,7 @@ import 'personaggi.dart';
 import 'conversazioni.dart';
 import 'nota_contesto.dart';
 import 'memoria_personale.dart';
+import 'memoria_significato.dart';
 import 'server.dart';
 
 /// Un turno della conversazione.
@@ -275,8 +276,27 @@ class Modello {
           personali = personale?.pertinenti(domanda).map((v) => v.testo).toList() ?? [];
         }
       } catch (_) {}
+      // Memoria per significato (6/12/2026): scambi di altre chat e voci personali
+      // vicini alla domanda anche con parole diverse. Se il pod non risponde in
+      // pochi secondi, Mira risponde come prima.
+      List<String> ricordi = const [];
+      final sig = significato;
+      final domandaSig = domandaPersonale ?? storia.last.testo;
+      if (sig != null && personale != null && sig.attiva && conversazione != null &&
+          !domandaSig.contains('Considera questo estratto del file')) {
+        try {
+          await sig.sincronizzaVoci(personale.attiva ? [for (final v in personale.voci) v.testo] : const [])
+              .timeout(const Duration(seconds: 4));
+        } catch (_) {}
+        try {
+          final trovati = await sig.cerca(domandaSig, chatAperta: conversazione.id, conVoci: personale.attiva)
+              .timeout(const Duration(seconds: 4));
+          ricordi = [for (final r in trovati.chat) r.testo];
+          personali = [...personali, for (final v in trovati.voci) if (!personali.contains(v.testo)) v.testo].take(10).toList();
+        } catch (_) {}
+      }
       try {
-        storia = NotaContesto.prepara(temporanea, storia, formato: formato, rigenerata: conversazione != null && rigenerata, personali: personali, archivio: fattiChat, usaNota: conversazione != null);
+        storia = NotaContesto.prepara(temporanea, storia, formato: formato, rigenerata: conversazione != null && rigenerata, personali: personali, ricordi: ricordi, archivio: fattiChat, usaNota: conversazione != null);
       } catch (_) {
         storia = NotaContesto.prepara(temporanea, storia, formato: formato, rigenerata: conversazione != null && rigenerata, usaNota: false);
       }
@@ -331,6 +351,21 @@ class Modello {
         .timeout(const Duration(seconds: 60));
     _verificaPersonalita(personalita, r);
     return _leggiChat(r);
+  }
+
+  /// Memoria per significato di Mira (vedi memoria_significato.dart): impostata da Surrexi.avvia.
+  MemoriaSignificato? significato;
+
+  /// Vettori dei testi dal servizio su CPU del pod: nessun testo resta sul server.
+  Future<List<Int8List>> vettoriTesti(List<String> testi) async {
+    final r = await _http
+        .post(Uri.parse('$serverBase/api/surrexi/significato-qwen4'),
+            headers: {..._intestazioniChat('surrexi2'), 'x-surrexi-ricerca': '0'}, body: jsonEncode({'testi': testi}))
+        .timeout(const Duration(seconds: 30));
+    if (r.statusCode != 200) throw 'Memoria per significato non disponibile.';
+    final v = MemoriaSignificato.leggiVettori(utf8.decode(r.bodyBytes));
+    if (v.length != testi.length) throw 'Risposta non valida.';
+    return v;
   }
 
   Future<List<dynamic>> selezionaRicordi(List<String> nuove, List<String> precedenti) async {

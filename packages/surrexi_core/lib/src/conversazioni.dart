@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'archivio.dart';
 import 'archivio_fatti.dart';
+import 'memoria_significato.dart';
 import 'nota_contesto.dart';
 
 String normalizzaPersonalitaChat(Object? valore) => switch (valore) {
@@ -110,7 +112,10 @@ class Conversazioni {
   static const massimo = 60;
   final Archivio _a;
   final ArchivioFatti? fatti;
-  Conversazioni(this._a, {this.fatti});
+  /// Vettori per la memoria per significato di Mira (6/12/2026): si aggiornano
+  /// dopo ogni salvataggio e spariscono con la chat.
+  MemoriaSignificato? significato;
+  Conversazioni(this._a, {this.fatti, this.significato});
   bool esisteAncora(String id) => !_eliminate.contains(id);
 
   List<String> get _ids {
@@ -170,16 +175,26 @@ class Conversazioni {
         final via = ids.removeAt(0);
         _eliminate.add(via);
         fatti?.elimina(via);
+        _eliminaVettori(via);
         await _a.scrivi('conv-$via', '');
       }
       await _salvaIds(ids);
     }
+    final sig = significato;
+    if (sig != null && c.personalita == 'surrexi2') unawaited(sig.indicizza(c).catchError((Object _) {}));
   });
+
+  void _eliminaVettori(String id) {
+    try {
+      significato?.eliminaChat(id);
+    } catch (_) {}
+  }
 
   Future<void> elimina(String id) {
     _eliminate.add(id);
     return _inOrdine(() async {
       fatti?.elimina(id);
+      _eliminaVettori(id);
       await _a.scrivi('conv-$id', '');
       await _salvaIds(_ids..remove(id));
     });
@@ -189,6 +204,7 @@ class Conversazioni {
     _eliminate.addAll(_ids);
     for (final id in _ids) {
       fatti?.elimina(id);
+      _eliminaVettori(id);
       await _a.scrivi('conv-$id', '');
     }
     await _salvaIds([]);

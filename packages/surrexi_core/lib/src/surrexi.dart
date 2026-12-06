@@ -10,6 +10,7 @@ import 'conversazioni.dart';
 import 'feedback.dart';
 import 'memoria.dart';
 import 'memoria_personale.dart';
+import 'memoria_significato.dart';
 import 'modello.dart';
 import 'nlm.dart';
 import 'personaggi.dart';
@@ -110,8 +111,20 @@ class Surrexi {
       feedback: CodaFeedback(cartella, archivio, s),
       archivio: archivio,
     );
+    // Memoria per significato di Mira: vettori sul telefono, calcolati dal pod.
+    final sig = MemoriaSignificato(File('${cartella.path}/mira/significato.sqlite'), archivio, a.modello.vettoriTesti);
+    a.modello.significato = sig;
+    a.conversazioni.significato = sig;
     await a.ricaricaFile();
     return a;
+  }
+
+  /// Dà i vettori alle chat di Mira salvate prima della memoria per significato
+  /// (o mentre il pod era spento). Si chiama in sottofondo quando Mira è pronta.
+  Future<void> recuperaSignificato() async {
+    final sig = modello.significato;
+    if (sig == null || !sig.attiva) return;
+    await sig.recupera(conversazioni.elenco().where((c) => c.personalita == 'surrexi2'));
   }
 
   /// Rilegge la piccola rete e la conoscenza di base dai file già scaricati.
