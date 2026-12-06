@@ -510,6 +510,47 @@ def _prompt_inglese(richiesta):
         return richiesta
 
 
+# Video (6/12/2026): LTX-Video segue bene solo prompt in inglese lunghi e descrittivi, centrati sul movimento.
+# Il prompt da immagine (due frasi, timeout 20 s) dava video fuori tema: qui uno apposta, con la foto se c'è.
+_ISTRUZIONI_VIDEO = (
+    "Trasforma la richiesta dell'utente in un prompt in inglese per un generatore di video (LTX-Video). "
+    "Scrivi UN solo paragrafo di 4-6 frasi, al presente, in ordine cronologico: "
+    "1) l'azione principale e chi la compie, subito nella prima frase; "
+    "2) i movimenti e i gesti precisi; 3) l'aspetto di soggetti e oggetti; 4) l'ambiente; "
+    "5) il movimento della camera (fissa, carrellata, zoom lento...); 6) luce, colori e stile (realistico se non è chiesto altro). "
+    "Mantieni OGNI dettaglio chiesto e non aggiungere soggetti, animali o oggetti che l'utente non ha chiesto. "
+    "Non mettere scritte a schermo se non sono chieste. "
+    "Se c'è una foto allegata, il video parte da quella foto: descrivi con precisione cosa si vede nella foto "
+    "e poi come si muove, senza cambiare la scena. Rispondi SOLO con il prompt, senza commenti."
+)
+
+
+def _prompt_video(richiesta, immagine=None):
+    """Qwen4 (che vede anche la foto allegata) scrive il prompt inglese per LTX; due tentativi, poi il testo così com'è."""
+    contenuto = richiesta
+    if immagine:
+        tipo = "png" if immagine.startswith("iVBOR") else "jpeg"
+        contenuto = [{"type": "text", "text": "Richiesta: " + richiesta},
+                     {"type": "image_url", "image_url": {"url": f"data:image/{tipo};base64,{immagine}"}}]
+    corpo = {
+        "model": MODEL, "stream": False, "max_tokens": 400, "temperature": 0.3,
+        "chat_template_kwargs": {"enable_thinking": False},
+        "messages": [{"role": "system", "content": _ISTRUZIONI_VIDEO}, {"role": "user", "content": contenuto}],
+    }
+    for _ in range(2):
+        try:
+            r = urllib.request.Request(UPSTREAM, data=json.dumps(corpo).encode(),
+                                       headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(r, timeout=60) as risposta:
+                testo = json.load(risposta)["choices"][0]["message"]["content"] or ""
+            testo = solo_latino(testo).strip().strip('"').strip()
+            if len(testo) >= 40:
+                return testo[:1500]
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+            print("prompt video non riscritto:", str(e)[:200], flush=True)
+    return richiesta
+
+
 async def immagine_surrexi2(req: Request, token: str):
     """POST {"prompt": "...", "larghezza"?, "altezza"?, "seme"?, "riscrivi"?: true}
     -> 200 {"immagine": "<jpeg base64>", "prompt": "...", "seme": n, "ms": n}
@@ -608,7 +649,11 @@ async def video_surrexi2(req: Request, token: str):
             corpo["immagine"] = str(d["immagine"])
     except (ValueError, TypeError, AttributeError):
         return errore(400, "Scrivi cosa vuoi nel video.")
-    corpo["prompt"] = await run_in_threadpool(_prompt_inglese, richiesta) if d.get("riscrivi", True) else richiesta
+    corpo["prompt"] = (await run_in_threadpool(_prompt_video, richiesta, corpo.get("immagine"))
+                       if d.get("riscrivi", True) else richiesta)
+    # Nel log richiesta e prompt finale: serve per capire un video fuori tema.
+    print("video richiesto:", richiesta[:300].replace("\n", " "), "| foto:", bool(corpo.get("immagine")),
+          "| prompt LTX:", corpo["prompt"][:1500].replace("\n", " "), flush=True)
     r = urllib.request.Request(VIDEO + "/lavori", data=json.dumps(corpo).encode(),
                                headers={"Content-Type": "application/json"}, method="POST")
     return await _video_dal_servizio(r)

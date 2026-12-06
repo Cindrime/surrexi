@@ -58,7 +58,8 @@ PAUSA_SLOT = max(1, int(os.environ.get("VIDEO_PAUSA_SLOT", "2")))
 ATTESA_PASSO = float(os.environ.get("VIDEO_ATTESA_PASSO", "3"))
 FPS = 24
 GB = 1024 ** 3
-NEGATIVO = "worst quality, inconsistent motion, blurry, jittery, distorted, watermark, text"
+NEGATIVO = ("worst quality, inconsistent motion, blurry, jittery, distorted, watermark, text, subtitles, logo, "
+            "deformed, extra limbs")
 # Passi fissi del modello distillato (documentazione diffusers per LTX-Video 0.9.7/0.9.8 distilled).
 PASSI = [1000, 993, 987, 981, 975, 909, 725, 0.03]
 
