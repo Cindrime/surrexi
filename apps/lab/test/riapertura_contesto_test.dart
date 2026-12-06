@@ -157,10 +157,10 @@ void main() {
     await tester.ensureVisible(find.text('Memoria personale'));
     await tester.tap(find.text('Memoria personale'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
-    await tester.tap(find.byType(Switch));
+    expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
+    await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
     await tester.pageBack();
     await tester.pumpAndSettle();
     final percorso = Platform.environment['SURREXI_TEST_STILE'];

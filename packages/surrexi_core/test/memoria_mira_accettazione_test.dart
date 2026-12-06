@@ -27,6 +27,9 @@ class _App {
         feedback: CodaFeedback(Directory.systemTemp, archivio, srv),
         archivio: archivio)
       ..personalita = 'surrexi2';
+    // Questi test guardano l'ultima richiesta di chat: il quaderno di Mira (che parte
+    // in sottofondo dopo la risposta) ha i suoi test in quaderno_test.dart.
+    motore.quaderno.impostaAttivo(false);
   }
 
   MemoriaPersonale get personale => motore.personale;

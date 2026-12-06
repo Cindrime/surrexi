@@ -8,6 +8,12 @@ cd "$root"
 exec 9>.avvio-duale.lock
 flock -n 9 || exit 0
 
+# Memoria per significato (CPU, cartella /workspace/mira-significato): parte da sola in
+# sottofondo e non aspetta Qwen4. Se manca lo script, Mira funziona come prima.
+if [[ -f "$script_dir/surrexi2_significato.sh" ]]; then
+  nohup bash "$script_dir/surrexi2_significato.sh" >/dev/null 2>&1 &
+fi
+
 # Ambiente Python separato per i calcoli di Mira (surrexi2_calcolo.py): pandas e
 # numpy fuori dal Python del server, preparati in sottofondo una volta sola.
 calcolo=${SURREXI2_CALCOLO_VENV:-/workspace/aehtra/venv-calcolo}
