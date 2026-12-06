@@ -5,6 +5,7 @@ import io
 import base64
 from PIL import Image, UnidentifiedImageError
 import json
+import re
 import os
 import urllib.error
 import urllib.request
@@ -44,6 +45,56 @@ def _immagine(url, lato=1280):
             im.convert("RGB").save(out, format="JPEG", quality=78)
             return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
     return url
+
+# Qwen a volte infila parole cinesi, coreane o cirilliche in una risposta italiana.
+# Se chi scrive usa l'alfabeto latino, quei caratteri si tolgono dalla risposta.
+_NON_LATINI = re.compile(
+    "[\u0400-\u052F\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u097F\u0E00-\u0E7F"
+    "\u1100-\u11FF\u2E80-\u2FDF\u3000-\u303F\u3040-\u30FF\u3100-\u31FF\u3400-\u4DBF"
+    "\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F]+")
+_PUNTEGGIATURA = str.maketrans({"，": ", ", "。": ". ", "：": ": ", "；": "; ", "！": "! ", "？": "? ",
+                                "（": " (", "）": ") ", "、": ", ", "「": "«", "」": "»", "“": "“", "”": "”"})
+
+
+def scrittura_latina(messaggi):
+    """Vero se nei messaggi dell'utente non ci sono lettere di altri alfabeti."""
+    testo = ""
+    for m in messaggi:
+        if m.get("role") != "user":
+            continue
+        c = m.get("content")
+        if isinstance(c, list):
+            c = " ".join(p.get("text", "") for p in c if isinstance(p, dict))
+        testo += c if isinstance(c, str) else ""
+    return not _NON_LATINI.search(testo)
+
+
+def solo_latino(testo):
+    if not isinstance(testo, str) or not testo:
+        return testo
+    nuovo = _NON_LATINI.sub("", testo.translate(_PUNTEGGIATURA))
+    if nuovo == testo:
+        return testo
+    return re.sub(r"(?<=\S)  +(?=\S)", " ", re.sub(r" +([,.;:!?)»])", r"\1", nuovo))
+
+
+def _pulisci_evento(riga):
+    """Ripulisce una riga «data: {...}» dello streaming; le altre passano intatte."""
+    if not riga.startswith(b"data:"):
+        return riga
+    corpo = riga[5:].strip()
+    if not corpo or corpo == b"[DONE]":
+        return riga
+    try:
+        j = json.loads(corpo)
+        for scelta in j.get("choices") or []:
+            delta = scelta.get("delta") or {}
+            if isinstance(delta.get("content"), str):
+                delta["content"] = solo_latino(delta["content"])
+    except (ValueError, AttributeError):
+        return riga
+    return b"data: " + json.dumps(j, ensure_ascii=False).encode() + b"\n"
+
 
 def prepara(data):
     if not isinstance(data, dict) or data.get("personalita") != "surrexi2":
@@ -105,6 +156,8 @@ def prepara(data):
             istruzioni += " Vai subito al punto, senza titoli o elenchi."
     if isinstance(ultimo, list):
         istruzioni += " Se non leggi un dettaglio della foto, dillo."
+    if scrittura_latina(puliti):
+        istruzioni += " Scrivi solo con l’alfabeto latino: niente caratteri cinesi, giapponesi, coreani, cirillici o arabi."
     # Campo riservato: il Worker scarta l'eventuale valore del client e il
     # gateway consente l'accesso soltanto alla richiesta con token server.
     ricerca = data.get("ricercaServer")
@@ -150,16 +203,28 @@ async def chat_surrexi2(req: Request, x_surrexi2_token: str = Header(default="")
     except OSError:
         return errore(503, "Mira non è pronta sul pod.")
     headers = {"X-Surrexi-Personalita": "surrexi2", "Cache-Control": "no-store"}
+    latino = scrittura_latina(payload["messages"])
     if payload["stream"] and upstream.headers.get_content_type() == "text/event-stream":
         def pezzi():
             try:
-                yield from iter(upstream.readline, b"")
+                for riga in iter(upstream.readline, b""):
+                    yield _pulisci_evento(riga) if latino else riga
             finally:
                 upstream.close()
         return StreamingResponse(pezzi(), media_type="text/event-stream", headers=headers,
                                  background=None)
     try:
         corpo = await run_in_threadpool(upstream.read)
+        if latino:
+            try:
+                j = json.loads(corpo)
+                for scelta in j.get("choices") or []:
+                    msg = scelta.get("message") or {}
+                    pulito = solo_latino(msg.get("content"))
+                    msg["content"] = pulito.rstrip() if isinstance(pulito, str) and pulito != msg.get("content") else pulito
+                corpo = json.dumps(j, ensure_ascii=False).encode()
+            except (ValueError, AttributeError):
+                pass
         return Response(corpo, media_type="application/json", headers=headers)
     finally:
         upstream.close()
