@@ -28,6 +28,21 @@ class Dettatura {
   // non andava avanti. Ora la fine arriva sempre, anche dallo stato o da un errore.
   static void Function(String testo, bool finito)? _cb;
   static String _ultimo = '';
+  // Si completa quando iOS ha chiuso davvero l'ascolto («done»): ripartire prima
+  // faceva rifiutare il nuovo ascolto o arrivare il «done» vecchio a quello nuovo.
+  static Completer<void>? _spento;
+
+  static void _segnaSpento() {
+    final c = _spento;
+    if (c != null && !c.isCompleted) c.complete();
+  }
+
+  /// Aspetta che l'ascolto precedente sia chiuso del tutto (al massimo [max]).
+  static Future<void> attendiFine({Duration max = const Duration(seconds: 3)}) async {
+    final c = _spento;
+    if (c == null || c.isCompleted) return;
+    await c.future.timeout(max, onTimeout: () {});
+  }
 
   static void _chiudi() {
     final cb = _cb;
@@ -42,6 +57,7 @@ class Dettatura {
         onError: (_) => _chiudi(),
         onStatus: (s) {
           if (s == SpeechToText.doneStatus || s == SpeechToText.notListeningStatus) _chiudi();
+          if (s == SpeechToText.doneStatus) _segnaSpento();
         },
       );
     } catch (_) {
@@ -60,6 +76,8 @@ class Dettatura {
       {String localeId = 'it_IT', Duration ascolto = const Duration(seconds: 60), Duration pausa = const Duration(milliseconds: 1100), bool dettatura = false}) async {
     _ultimo = '';
     _cb = onTesto;
+    _segnaSpento();
+    _spento = Completer<void>();
     try {
       await _stt.listen(
         onResult: (SpeechRecognitionResult r) {
@@ -78,7 +96,17 @@ class Dettatura {
         listenOptions: SpeechListenOptions(
             partialResults: true, cancelOnError: true, listenMode: dettatura ? ListenMode.dictation : ListenMode.confirmation),
       );
+      // Se iOS rifiuta l'ascolto (il precedente non era ancora chiuso) non arriva più
+      // nessun segnale: per la dettatura lunga lo si tratta come una fine, così riparte.
+      if (dettatura && _cb == onTesto && !_stt.isListening) {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        if (_cb == onTesto && !_stt.isListening) {
+          _segnaSpento();
+          _chiudi();
+        }
+      }
     } catch (_) {
+      _segnaSpento();
       _chiudi();
     }
   }
@@ -133,7 +161,8 @@ class DettaturaContinua {
       if (finito) {
         if (t.trim().isNotEmpty) _pezzi.add(t.trim());
         _corrente = '';
-        Future<void>.delayed(const Duration(milliseconds: 200), _giro);
+        // si riparte solo quando iOS ha chiuso l'ascolto precedente
+        Dettatura.attendiFine().then((_) => Future<void>.delayed(const Duration(milliseconds: 250), _giro));
       }
       onTesto?.call(testo);
     }, ascolto: const Duration(seconds: 59), pausa: const Duration(seconds: 6), dettatura: true);
@@ -150,6 +179,7 @@ class DettaturaContinua {
   Future<void> riprendi() async {
     if (!_attiva) return;
     await Dettatura.ferma();
+    await Dettatura.attendiFine();
     _ripartenze.clear();
     _giro();
   }
