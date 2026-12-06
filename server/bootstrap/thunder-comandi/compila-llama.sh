@@ -7,10 +7,11 @@ echo "inizio $(date -u)"
 # Lo snapshot surrexi-duale-v1 ha lasciato file di sistema vuoti (es. libarchive, librhash): si
 # reinstallano i pacchetti che li contengono, altrimenti cmake e altri programmi non partono.
 vuoti=$(find /usr /lib /etc -xdev -type f -size 0 2>/dev/null || true)
-pacchetti=$(for f in $vuoti; do dpkg -S "$f" 2>/dev/null | cut -d: -f1; done | tr ', ' '\n\n' | sort -u | grep -v '^$' || true)
+pacchetti=$(for f in $vuoti; do dpkg -S "$f" 2>/dev/null; done | grep -v '^diversion' | sed 's/: .*//' | tr ',' '\n' | tr -d ' ' | sed 's/:amd64$//' | sort -u | grep -E '^[a-z0-9][a-z0-9.+-]+$' || true)
 echo "file vuoti: $(echo "$vuoti" | grep -c . || true); pacchetti da reinstallare: $(echo $pacchetti)"
 pacchetti="$pacchetti build-essential make gcc g++ cpp binutils libc6-dev libstdc++-12-dev"
-if [[ -n $pacchetti ]]; then rm -rf /var/lib/apt/lists/*; apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall $pacchetti; fi
+if [[ -n $pacchetti ]]; then rm -rf /var/lib/apt/lists/*; apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall -o Dpkg::Options::=--force-confnew $pacchetti; fi
+echo "reinstallati: $(date -u)" 
 root=/workspace/surrexi2-qwen4; runtime=1579b02545274244eb159d204218d8dfab37baf0
 v=$(. /etc/os-release && echo "${VERSION_ID//./}")
 if [[ ! -x /usr/local/cuda/bin/nvcc ]]; then
