@@ -4,8 +4,15 @@ import 'archivio.dart';
 class VocePersonale {
   final String id, tipo, valore;
   final int revisione;
-  const VocePersonale(this.id, this.tipo, this.valore, this.revisione);
+  /// Data (AAAA-MM-GG) dopo la quale la voce non vale più: «questa settimana sono a Roma».
+  final String? scade;
+  const VocePersonale(this.id, this.tipo, this.valore, this.revisione, {this.scade});
+  bool scadutaIl(DateTime oggi) {
+    final d = scade == null ? null : DateTime.tryParse(scade!);
+    return d != null && DateTime(oggi.year, oggi.month, oggi.day).isAfter(d);
+  }
   String get testo => switch (tipo) {
+        'nota' => valore,
         'nome' => 'Mi chiamo $valore',
         'pensione' => valore,
         'zio' => 'Ho uno zio di nome $valore',
@@ -22,7 +29,7 @@ class VocePersonale {
         _ => 'Ho un parente di nome $valore',
       };
   Map<String, Object> toJson() =>
-      {'id': id, 'tipo': tipo, 'valore': valore, 'revisione': revisione};
+      {'id': id, 'tipo': tipo, 'valore': valore, 'revisione': revisione, if (scade != null) 'scade': scade!};
 }
 
 class ModificaPersonale {
@@ -30,8 +37,10 @@ class ModificaPersonale {
   final VocePersonale dopo;
   final int versione;
   final List<ModificaPersonale> precedenti;
+  /// Vero se la modifica ha tolto «dopo» dalla memoria (Annulla la rimette).
+  final bool rimossa;
   const ModificaPersonale(this.prima, this.dopo, this.versione,
-      [this.precedenti = const []]);
+      [this.precedenti = const [], this.rimossa = false]);
   Iterable<ModificaPersonale> get tutte => [...precedenti, this];
 }
 
@@ -105,7 +114,8 @@ class MemoriaPersonale {
     'gusti',
     'citta',
     'professione',
-    'incarico'
+    'incarico',
+    'nota'
   };
   static const _lettere = r"A-Za-zÀ-ÖØ-öø-ÿ";
   static final _parolaNome = RegExp("^[$_lettere][$_lettere'’-]{1,30}\$");
@@ -197,7 +207,11 @@ class MemoriaPersonale {
       }
       final revisione = m['revisione'] ?? 0;
       if (revisione is! int) return null;
-      voci.add(VocePersonale(m['id'], m['tipo'], m['valore'], revisione));
+      final scade = m['scade'];
+      if (scade != null && scade is! String) return null;
+      final voce = VocePersonale(m['id'], m['tipo'], m['valore'], revisione, scade: scade as String?);
+      // Le voci scadute spariscono: al prossimo salvataggio non vengono più scritte.
+      if (!voce.scadutaIl(DateTime.now())) voci.add(voce);
     }
     return (versione: versione, voci: voci);
   }
@@ -258,6 +272,7 @@ class MemoriaPersonale {
 
   Future<ModificaPersonale?> osserva(String testo,
       {Iterable<String> contesto = const []}) async {
+    if (attiva && (_ricorda.hasMatch(testo) || _dimentica.hasMatch(testo))) return comando(testo);
     if (!attiva ||
         testo.length > 420 ||
         testo.contains('\n') ||
@@ -470,6 +485,12 @@ class MemoriaPersonale {
     if (s == null) return;
     var cambiato = false;
     for (final m in modifica.tutte.toList().reversed) {
+      if (m.rimossa) {
+        if (s.voci.any((v) => v.id == m.dopo.id)) continue;
+        s.voci.add(m.dopo);
+        cambiato = true;
+        continue;
+      }
       if (!s.voci.any((v) => v.id == m.dopo.id && v.revisione == m.versione))
         continue;
       s.voci.removeWhere((v) => v.id == m.dopo.id);
@@ -525,9 +546,11 @@ class MemoriaPersonale {
   List<VocePersonale> pertinenti(String domanda) {
     if (!attiva) return [];
     final q = domanda.toLowerCase();
-    if (_domandaGenerale.hasMatch(q)) return voci.take(12).toList();
-    return voci
+    if (_domandaGenerale.hasMatch(q)) return voci.take(20).toList();
+    final chiave = paroleChiave(q);
+    final scelte = voci
         .where((v) {
+          if (v.tipo == 'nota') return paroleChiave(v.valore).intersection(chiave).isNotEmpty;
           final parole = switch (v.tipo) {
             'animali' => r'\b(animali|cani|gatti|mi piace|mi piacciono|piacciono|gusti)\b',
             'gusti' => r'\b(mi piace|mi piacciono|piacciono|gusti|preferisc\w*|passioni|adoro)\b',
@@ -548,7 +571,167 @@ class MemoriaPersonale {
           return RegExp(parole).hasMatch(q) ||
               RegExp('\\b$nome\\b').hasMatch(q);
         })
-        .take(6)
+        .take(10)
         .toList();
+    return scelte;
+  }
+
+  // ---- Memoria libera (6/12/2026): Mira ricorda qualsiasi fatto stabile su di te ----
+
+  static const _vuote = {
+    'sono', 'come', 'cosa', 'della', 'delle', 'dello', 'degli', 'nella', 'nelle', 'questo', 'questa',
+    'quello', 'quella', 'anche', 'molto', 'perché', 'perche', 'quando', 'dove', 'quale', 'quali',
+    'ricordi', 'ricorda', 'ricordati', 'dimmi', 'fammi', 'vorrei', 'voglio', 'posso', 'puoi', 'essere',
+    'avere', 'fatto', 'fare', 'tutto', 'tutti', 'miei', 'sulla', 'sullo', 'dalla', 'alla', 'allo',
+    'agli', 'alle', 'negli', 'oggi', 'ciao', 'grazie', 'dopo', 'prima', 'ancora', 'sempre', 'proprio',
+    'solo', 'cose', 'stato', 'stata', 'loro', 'mira', 'sarà'
+  };
+
+  /// Parole significative ridotte alle prime 5 lettere (figlia/figlie, allergico/allergia).
+  static Set<String> paroleChiave(String t) => {
+        for (final m in RegExp(r'[a-zà-ÿ0-9]+').allMatches(t.toLowerCase()))
+          if (m[0]!.length >= 4 && !_vuote.contains(m[0])) m[0]!.length > 5 ? m[0]!.substring(0, 5) : m[0]!
+      };
+  static bool _simile(Set<String> a, Set<String> b) =>
+      a.isNotEmpty && b.isNotEmpty && a.intersection(b).length >= 0.75 * (a.length < b.length ? a.length : b.length);
+
+  static final _ricorda = RegExp(
+      r'^\s*(?:(?:mira|ehi|ok)[,\s]+)?(?:ricordati|ricorda|memorizza|tieni a mente|segnati)\s*:?\s+(?:(?:che|di|questo)\s*:?\s*)?(.{3,200}?)[.!]?\s*$',
+      caseSensitive: false);
+  static final _dimentica = RegExp(
+      r'^\s*(?:(?:mira|ehi|ok)[,\s]+)?(?:dimenticati|dimentica|scordati|cancella dalla memoria)\s*:?\s+(?:(?:che|di|il fatto che)\s+)?(.{3,200}?)[.!]?\s*$',
+      caseSensitive: false);
+  static final _esplicito =
+      RegExp(r'\b(ricordati|ricorda|memorizza|tieni a mente|segnati)\b', caseSensitive: false);
+  static final _scadenza = RegExp(
+      r"\b(oggi|domani|stasera|stanotte|questa settimana|questo weekend|questo fine settimana|questo mese|per ora|al momento|in questi giorni|fino a)\b",
+      caseSensitive: false);
+  // Mai in memoria, nemmeno se richiesto: credenziali, dati di pagamento, codici lunghi.
+  static final _segreti = RegExp(
+      r"\b(password|passcode|pin|token|iban|carta di credito|cvv|otp|chiave api|codice fiscale|credenzial\w*)\b|@|\d{6,}",
+      caseSensitive: false);
+  static final _smentita = RegExp(
+      r"\b(non|più|piu|dimentica\w*|cancella|sbagliat\w*|in realtà|anzi|invece|ormai|ex)\b",
+      caseSensitive: false);
+
+  static String _traSetteGiorni() {
+    final d = DateTime.now().add(const Duration(days: 7));
+    String due(int n) => n.toString().padLeft(2, '0');
+    return '${d.year}-${due(d.month)}-${due(d.day)}';
+  }
+
+  /// «Ricordati che…» e «dimentica che…»: eseguiti subito, senza aspettare il modello.
+  /// Restituisce null se il messaggio non è un comando o non cambia nulla.
+  Future<ModificaPersonale?> comando(String testo) async {
+    if (!attiva) return null;
+    final ricorda = _ricorda.firstMatch(testo), dimentica = _dimentica.firstMatch(testo);
+    if (ricorda == null && dimentica == null) return null;
+    final stato = _leggi();
+    if (stato == null) return null;
+    final contenuto = (ricorda ?? dimentica)![1]!.trim();
+    final chiave = paroleChiave(contenuto);
+    if (chiave.isEmpty) return null;
+    if (dimentica != null) {
+      VocePersonale? migliore;
+      var punti = 0.0;
+      for (final v in stato.voci) {
+        final comuni = paroleChiave(v.testo).intersection(chiave).length;
+        final p = comuni / chiave.length;
+        if (comuni > 0 && p >= .5 && p > punti) {
+          punti = p;
+          migliore = v;
+        }
+      }
+      if (migliore == null) return null;
+      stato.voci.remove(migliore);
+      await _scrivi(stato.voci, stato.versione + 1);
+      return ModificaPersonale(null, migliore, stato.versione + 1, const [], true);
+    }
+    if (_segreti.hasMatch(contenuto) || contenuto.contains('?') || contenuto.length > 160) return null;
+    final testoVoce = contenuto[0].toUpperCase() + contenuto.substring(1);
+    final scade = _scadenza.hasMatch(contenuto) ? _traSetteGiorni() : null;
+    final versione = stato.versione + 1;
+    final i = stato.voci.indexWhere((v) => v.tipo == 'nota' && _simile(paroleChiave(v.valore), chiave));
+    if (i >= 0) {
+      final prima = stato.voci[i];
+      if (prima.valore == testoVoce) return null;
+      stato.voci[i] = VocePersonale(prima.id, 'nota', testoVoce, versione, scade: scade);
+      await _scrivi(stato.voci, versione);
+      return ModificaPersonale(prima, stato.voci[i], versione);
+    }
+    if (stato.voci.length >= 200) return null;
+    final nuova = VocePersonale('v$versione', 'nota', testoVoce, versione, scade: scade);
+    stato.voci.add(nuova);
+    await _scrivi(stato.voci, versione);
+    return ModificaPersonale(null, nuova, versione);
+  }
+
+  /// Dopo la risposta, Mira legge il tuo messaggio e propone cosa ricordare, aggiornare o
+  /// dimenticare. Il telefono controlla ogni proposta prima di salvarla.
+  Future<ModificaPersonale?> osservaLibera(
+      String testo,
+      Future<List<dynamic>> Function(String messaggio, List<String> ricordi) scegli,
+      bool Function() valida,
+      {List<String> contesto = const []}) async {
+    if (!attiva ||
+        !valida() ||
+        testo.trim().length < 8 ||
+        testo.length > 1200 ||
+        testo.contains('Considera questo estratto del file') ||
+        _finzione.hasMatch(testo) ||
+        contesto.any(_finzione.hasMatch) ||
+        _segreti.hasMatch(testo) ||
+        _ricorda.hasMatch(testo) ||
+        _dimentica.hasMatch(testo)) return null;
+    final prima = _leggi(), attivazione = _attivazione;
+    if (prima == null) return null;
+    final elenco = [for (final v in prima.voci) '${v.id}: ${v.testo}'];
+    final scelte = await scegli(testo, elenco);
+    if (!valida() || !attiva || _attivazione != attivazione || _leggi()?.versione != prima.versione) return null;
+    final esplicito = _esplicito.hasMatch(testo), smentita = _smentita.hasMatch(testo);
+    var versione = prima.versione;
+    final modifiche = <ModificaPersonale>[];
+    for (final a in scelte.take(6)) {
+      if (a is! Map) continue;
+      final azione = a['azione'];
+      var scade = a['scade'] is String && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(a['scade'] as String)
+          ? a['scade'] as String
+          : null;
+      if (scade == null && azione != 'cancella' && _scadenza.hasMatch(testo)) scade = _traSetteGiorni();
+      if (azione == 'cancella') {
+        // Si dimentica solo se il messaggio corregge o smentisce qualcosa.
+        final v = prima.voci.where((x) => x.id == a['id']).firstOrNull;
+        if (!smentita || v == null) continue;
+        prima.voci.remove(v);
+        versione++;
+        modifiche.add(ModificaPersonale(null, v, versione, const [], true));
+        continue;
+      }
+      final t = (a['testo'] is String ? a['testo'] as String : '').trim();
+      if (t.length < 4 || t.length > 160 || t.contains('?') || _segreti.hasMatch(t)) continue;
+      // Salute, religione, orientamento, politica: solo se l'hai chiesto tu («ricordati…»).
+      if ((a['sensibile'] == true || _sensibile.hasMatch(t)) && !esplicito) continue;
+      final k = paroleChiave(t);
+      if (k.isEmpty) continue;
+      if (azione == 'aggiorna') {
+        final i = prima.voci.indexWhere((x) => x.id == a['id'] && x.tipo == 'nota');
+        if (i < 0 || prima.voci[i].valore == t) continue;
+        final vecchia = prima.voci[i];
+        versione++;
+        prima.voci[i] = VocePersonale(vecchia.id, 'nota', t, versione, scade: scade);
+        modifiche.add(ModificaPersonale(vecchia, prima.voci[i], versione));
+        continue;
+      }
+      if (azione != 'aggiungi' || prima.voci.length >= 200) continue;
+      if (prima.voci.any((x) => _simile(paroleChiave(x.testo), k))) continue;
+      versione++;
+      final nuova = VocePersonale('v$versione', 'nota', t, versione, scade: scade);
+      prima.voci.add(nuova);
+      modifiche.add(ModificaPersonale(null, nuova, versione));
+    }
+    if (modifiche.isEmpty) return null;
+    await _scrivi(prima.voci, versione);
+    final u = modifiche.removeLast();
+    return ModificaPersonale(u.prima, u.dopo, versione, modifiche, u.rimossa);
   }
 }
