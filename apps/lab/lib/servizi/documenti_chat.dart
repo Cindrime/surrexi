@@ -458,8 +458,8 @@ abstract final class DocumentiChat {
     return valore.trim();
   }
 
-  /// Immagini salvate in chat (FLUX di Mira): non sono formati che Mira scrive, ma si conservano.
-  static const _immagini = {'jpg': 'image/jpeg', 'png': 'image/png'};
+  /// Immagini (FLUX di Mira) e video (Wan 2.2) salvati in chat: non sono formati che Mira scrive, ma si conservano.
+  static const _immagini = {'jpg': 'image/jpeg', 'png': 'image/png', 'mp4': 'video/mp4'};
 
   static String mime(String nome) {
     final punto = nome.lastIndexOf('.');
