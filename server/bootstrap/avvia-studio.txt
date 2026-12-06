@@ -1,1 +1,1 @@
-5qbvdn14 studio-aggiorna.sh 1796600117
+5qbvdn14 studio-ripristina.sh 1796600637
