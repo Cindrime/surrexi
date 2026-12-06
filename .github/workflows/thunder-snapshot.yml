@@ -21,7 +21,9 @@ jobs:
       TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
       API: https://api.thundercompute.com:8443
       NOME: surrexi-duale-v1
-      SCRIPT: https://raw.githubusercontent.com/Cindrime/surrexi/feature/mira-thunder-68/server/bootstrap/prepara-template.sh
+      SCRIPT: https://raw.githubusercontent.com/Cindrime/surrexi/${{ github.sha }}/server/bootstrap/prepara-template.sh
+      # Se presente, cancella prima lo snapshot con questo id (quello rovinato del 6/12).
+      VECCHIO: 7slkhTixGXVIfw6scq5j
     steps:
       - name: Controlli
         id: controlli
@@ -29,6 +31,9 @@ jobs:
           set -euo pipefail
           if [ -z "$TOKEN" ]; then echo "::error::Manca il segreto THUNDER_API_TOKEN."; exit 1; fi
           api() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API$1"; }
+          if api /v1/snapshots/list | jq -e --arg i "$VECCHIO" 'any(.[]; .id==$i)' >/dev/null; then
+            curl -fsS -X DELETE -H "Authorization: Bearer $TOKEN" "$API/v1/snapshots/$VECCHIO"; echo; sleep 20
+          fi
           stato=$(api /v1/snapshots/list | jq -r --arg n "$NOME" '[.[] | select(.name==$n)][0].status // ""')
           echo "Snapshot $NOME: ${stato:-assente}"
           if [ "${stato^^}" = READY ]; then echo "fatto=1" >> "$GITHUB_OUTPUT"; exit 0; fi
@@ -82,12 +87,14 @@ jobs:
         run: |
           set -euo pipefail
           api() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API$1"; }
+          vm=$(api /v1/instances/list | jq -c --arg u "$UUID" '[.[] | select(.uuid==$u)][0]')
+          ssh -i ~/.ssh/thunder -p "$(echo "$vm" | jq -r '.port // 22')" -o StrictHostKeyChecking=no -o BatchMode=yes ubuntu@"$(echo "$vm" | jq -r .ip)" 'sudo sync; sleep 10; sudo sync'
           curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
             -d "$(jq -n --arg i "$UUID" --arg n "$NOME" '{instanceId:$i, name:$n}')" "$API/v1/snapshots/create"
           for i in $(seq 180); do
             stato=$(api /v1/snapshots/list | jq -r --arg n "$NOME" '[.[] | select(.name==$n)][0].status // ""')
             echo "$(date +%H:%M) snapshot: $stato"
-            [ "${stato^^}" = READY ] && exit 0
+            if [ "${stato^^}" = READY ]; then sleep 300; exit 0; fi
             case "${stato^^}" in FAILED|ERROR) exit 1 ;; esac
             sleep 20
           done
@@ -103,3 +110,40 @@ jobs:
           [ -n "$indice" ] || { echo "Macchina $UUID già cancellata."; exit 0; }
           curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{}' \
             "$API/v1/instances/$indice/delete" && echo "Macchina $UUID cancellata."
+
+      - name: Prova lo snapshot nuovo su una macchina di prova
+        if: steps.crea.outputs.uuid != ''
+        run: |
+          set -euo pipefail
+          api() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API$1"; }
+          minimo=$(api /v1/snapshots/list | jq -r --arg n "$NOME" '[.[] | select(.name==$n)][0].minimumDiskSizeGb // 100')
+          scelta=$(jq -n --slurpfile p prezzi.json --slurpfile s specs.json --slurpfile d stato.json --argjson m "$minimo" '
+            [$s[0].specs | to_entries[] | select(.value.gpuCount==1 and $d[0].specs[.key]=="available" and ($p[0].pricing[.key]//0) > 0)
+             | {k:.key, prezzo:$p[0].pricing[.key], cpu:.value.vcpuOptions[0], disco:([.value.storageGB.min,$m]|max)}] | sort_by(.prezzo) | .[0]')
+          corpo=$(jq -n --argjson s "$scelta" --arg t "$NOME" --arg k "$(cat ~/.ssh/thunder.pub)" \
+            '{gpu_type:($s.k|split("_")[0]), num_gpus:1, cpu_cores:$s.cpu, disk_size_gb:$s.disco, template:$t, public_key:$k}')
+          UUID=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "$corpo" "$API/v1/instances/create" | jq -r .uuid)
+          echo "Macchina di prova: $UUID"
+          esito=1
+          for i in $(seq 90); do
+            vm=$(api /v1/instances/list | jq -c --arg u "$UUID" '[.[] | select(.uuid==$u)][0]')
+            ip=$(echo "$vm" | jq -r '.ip // ""'); porta=$(echo "$vm" | jq -r '.port // 22')
+            if [ -n "$ip" ] && ssh -i ~/.ssh/thunder -p "$porta" -o StrictHostKeyChecking=no -o ConnectTimeout=10 -o BatchMode=yes ubuntu@"$ip" true 2>/dev/null; then
+              ssh -i ~/.ssh/thunder -p "$porta" -o StrictHostKeyChecking=no -o BatchMode=yes ubuntu@"$ip" 'sudo bash -s' <<'PROVA' && esito=0
+          set -e
+          tutti=$(find /usr/bin /usr/lib/x86_64-linux-gnu /usr/local/cuda-12.8 -xdev -type f -size 0 2>/dev/null | wc -l)
+          echo "file vuoti di sistema: $tutti"
+          test "$tutti" -lt 50
+          systemctl is-enabled surrexi-thunder.service
+          test -x /usr/local/cuda/bin/nvcc && /usr/local/cuda/bin/nvcc --version | tail -1
+          test -f /usr/local/cuda/include/nvml.h
+          cmake --version | head -1
+          test -s /etc/ssl/certs/ca-certificates.crt && curl -fsS -o /dev/null https://huggingface.co && echo "rete e certificati ok"
+          PROVA
+              break
+            fi
+            sleep 20
+          done
+          indice=$(api /v1/instances/list | jq -r --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | .key')
+          [ -n "$indice" ] && curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{}' "$API/v1/instances/$indice/delete" && echo "Macchina di prova cancellata."
+          [ "$esito" = 0 ] && echo "SNAPSHOT VERIFICATO" || { echo "::error::Lo snapshot nuovo non passa la prova."; exit 1; }
