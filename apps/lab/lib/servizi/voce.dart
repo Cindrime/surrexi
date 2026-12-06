@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:surrexi_core/surrexi_core.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_pcm_sound/flutter_pcm_sound.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -97,6 +98,16 @@ class Lettore {
   bool parlando = false;
   void Function()? onCambio;
 
+  // Velocità e scelta della voce (6/12/2026), dal menu Risposte.
+  /// Velocità di lettura: 1.0 normale, da 0.75 a 1.5. Con la voce del pod e una
+  /// velocità diversa da 1 si usa il file .wav (il flusso PCM non si accelera).
+  double velocita = 1.0;
+  /// Voce dell'iPhone scelta: null = voce del pod (se c'è), {} = voce italiana
+  /// predefinita del telefono, altrimenti {name, locale} di [VociTelefono.elenco].
+  Map<String, String>? voceTelefono;
+  FlutterTts? _tts;
+  bool _telefono = false; // la lettura in corso usa la voce del telefono
+
   /// Divide il testo in frasi brevi (al massimo ~300 caratteri ciascuna).
   /// Con [primaCorta] il primo pezzo resta breve (frase da sola, spezzata
   /// alla prima virgola se lunga): così la voce parte prima.
@@ -141,8 +152,9 @@ class Lettore {
 
   /// Legge [testo] ad alta voce tutto insieme. Restituisce un messaggio
   /// d'errore se la voce non è disponibile, altrimenti null a lettura finita.
-  Future<String?> leggi(String testo, {bool frasiIntere = false}) async {
-    await inizia(frasiIntere: frasiIntere);
+  /// Con [telefono] usa comunque la voce dell'iPhone (per esempio se il pod non ha la voce).
+  Future<String?> leggi(String testo, {bool frasiIntere = false, bool telefono = false}) async {
+    await inizia(frasiIntere: frasiIntere, telefono: telefono);
     aggiungi(testo);
     return concludi();
   }
@@ -158,9 +170,10 @@ class Lettore {
   Completer<void>? _novita;
   Completer<String?>? _finito;
 
-  Future<void> inizia({bool frasiIntere = false}) async {
+  Future<void> inizia({bool frasiIntere = false, bool telefono = false}) async {
     await ferma();
     _frasiIntere = frasiIntere;
+    _telefono = telefono || voceTelefono != null;
     _giro++;
     _segnalaStop();
     _coda.clear();
@@ -214,7 +227,7 @@ class Lettore {
   /// Chiede subito al server l'audio delle prossime frasi in coda: il pod le
   /// genera una dopo l'altra mentre la precedente sta suonando.
   void _prepara() {
-    if (!_flussoNo) return; // con la voce a flusso le frasi si chiedono una alla volta, in ordine
+    if (_telefono || (!_flussoNo && velocita == 1.0)) return; // con la voce a flusso le frasi si chiedono una alla volta, in ordine
     for (final f in _coda.take(2)) {
       f.audio ??= _modello.parla(f.testo);
     }
@@ -238,9 +251,13 @@ class Lettore {
           continue;
         }
         final frase = _coda.removeAt(0);
+        if (_telefono) {
+          await _parlaTelefono(frase.testo, giro);
+          continue;
+        }
         // Voce a flusso (2/12/2026): i pezzi di audio suonano mentre il pod li genera.
         // Non si aspetta la fine della frase: si passa subito a chiedere la successiva.
-        if (!_flussoNo && frase.audio == null) {
+        if (!_flussoNo && velocita == 1.0 && frase.audio == null) {
           try {
             await _suonaFlusso(frase.testo, giro);
             continue;
@@ -270,7 +287,9 @@ class Lettore {
         try {
           await _player.setAudioContext(AudioContextConfig(route: AudioContextConfigRoute.speaker).build());
         } catch (_) {}
+        await _player.setPlaybackRate(velocita);
         await _player.play(DeviceFileSource(file.path));
+        if (velocita != 1.0) await _player.setPlaybackRate(velocita);
         await Future.any([fine.future, _attendiStop(giro)]);
         await sub.cancel();
       }
@@ -289,6 +308,26 @@ class Lettore {
       final f = _finito;
       if (f != null && !f.isCompleted) f.complete(errore);
     }
+  }
+
+  /// Una frase con la voce dell'iPhone, alla velocità scelta. Finisce quando ha
+  /// finito di parlare o quando la lettura viene fermata.
+  Future<void> _parlaTelefono(String testo, int giro) async {
+    final tts = _tts ??= FlutterTts();
+    await tts.awaitSpeakCompletion(true);
+    // Dopo il microfono iOS manda l'audio all'auricolare: si chiede l'altoparlante.
+    try {
+      await tts.setIosAudioCategory(IosTextToSpeechAudioCategory.playback, const [IosTextToSpeechAudioCategoryOptions.duckOthers]);
+    } catch (_) {}
+    final v = voceTelefono;
+    if (v != null && v['name'] != null && v['locale'] != null) {
+      await tts.setVoice({'name': v['name']!, 'locale': v['locale']!});
+    } else {
+      await tts.setLanguage('it-IT');
+    }
+    await tts.setSpeechRate(VociTelefono.rateIos(velocita));
+    if (giro != _giro) return;
+    await Future.any([tts.speak(testo), _attendiStop(giro)]);
   }
 
   // --- Voce a flusso (2/12/2026) ---------------------------------------------
@@ -361,6 +400,9 @@ class Lettore {
     try {
       await _player.stop();
     } catch (_) {}
+    try {
+      await _tts?.stop();
+    } catch (_) {}
     await _chiudiFlusso();
     _imposta(false);
   }
@@ -376,6 +418,40 @@ class Lettore {
     _segnalaStop();
     _player.dispose();
   }
+}
+
+/// Le voci dell'iPhone per leggere le risposte (6/12/2026).
+abstract final class VociTelefono {
+  /// Su iOS 0.5 è la velocità normale di AVSpeechUtterance.
+  static double rateIos(double velocita) => (0.5 * velocita).clamp(0.1, 1.0).toDouble();
+
+  /// Voci italiane installate sul telefono: {name, locale}, ordinate per nome.
+  static Future<List<Map<String, String>>> elenco() async {
+    try {
+      final grezze = await FlutterTts().getVoices as List?;
+      final voci = <Map<String, String>>[
+        for (final v in grezze ?? const [])
+          if (v is Map && '${v['locale']}'.toLowerCase().startsWith('it') && v['name'] != null)
+            {'name': '${v['name']}', 'locale': '${v['locale']}'},
+      ];
+      voci.sort((a, b) => a['name']!.compareTo(b['name']!));
+      return voci;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Valore salvato nelle impostazioni ↔ voce: '' = voce del pod, 'telefono' =
+  /// voce italiana predefinita dell'iPhone, 'nome|locale' = una voce precisa.
+  static Map<String, String>? daSalvata(String s) {
+    if (s.isEmpty) return null;
+    final i = s.indexOf('|');
+    if (i <= 0) return const {};
+    return {'name': s.substring(0, i), 'locale': s.substring(i + 1)};
+  }
+
+  static String salvata(Map<String, String>? v) =>
+      v == null ? '' : (v['name'] == null ? 'telefono' : '${v['name']}|${v['locale']}');
 }
 
 class _Frase {

@@ -190,7 +190,11 @@ class _ChatPageState extends State<ChatPage> {
       _imp = imp;
       // La voce parte spenta: parla solo se chi usa l'app la accende.
       _voceAttiva = a.archivio.leggi('voce-attiva') == '1';
-      _lettore = Lettore(a.modello)..onCambio = () { if (mounted) setState(() {}); };
+      _lettore = Lettore(a.modello)..onCambio = () {
+        if (!(_lettore?.parlando ?? false)) _inLettura = null;
+        if (mounted) setState(() {});
+      };
+      _applicaVoce();
       if (imp.bozza.isNotEmpty) _ctl.text = imp.bozza;
       // La conversazione lasciata aperta torna com'era.
       final id = imp.conversazioneAperta;
@@ -517,8 +521,9 @@ class _ChatPageState extends State<ChatPage> {
     _giu();
     // Parla solo se chi usa l'app l'ha chiesto: altoparlante acceso o
     // conversazione a voce in corso.
-    final parla = (_voceAttiva || _conversazione) && a.modello.voceDisponibile;
-    if (parla) await _lettore?.inizia(frasiIntere: _modo == 'surrexi2');
+    // Senza la voce del pod legge la voce dell'iPhone (come promette il menu Risposte).
+    final parla = _voceAttiva || _conversazione;
+    if (parla) await _lettore?.inizia(frasiIntere: _modo == 'surrexi2', telefono: !a.modello.voceDisponibile);
     // Streaming: la bolla si riempie mentre Surrexi scrive, e la voce legge
     // ogni frase appena è conclusa.
     if (sessione != _sessione) return;
@@ -891,19 +896,41 @@ class _ChatPageState extends State<ChatPage> {
     _avviso('Segnalata: servirà per il prossimo addestramento.');
   }
 
+  /// Velocità e voce scelte nel menu Risposte (6/12/2026).
+  void _applicaVoce() {
+    final l = _lettore, imp = _imp;
+    if (l == null || imp == null) return;
+    l.velocita = imp.velocitaVoce;
+    l.voceTelefono = VociTelefono.daSalvata(imp.voce);
+  }
+
+  /// Risposta che si sta leggendo col tasto altoparlante della bolla.
+  Msg? _inLettura;
+
+  /// «Ascolta questa risposta» (6/12/2026): legge solo questa risposta, senza
+  /// accendere la lettura di tutte. Un secondo tocco la ferma.
   Future<void> _ascoltaRisposta(Msg x) async {
     final a = _surrexi;
-    if (a == null) return;
-    if (a.modello.voceDisponibile && _lettore != null) {
-      final errore = await _lettore!.leggi(x.testo, frasiIntere: _modo == 'surrexi2');
-      if (errore == null) return;
-      a.modello.voceDisponibile = false;
+    final l = _lettore;
+    if (a == null || l == null) return;
+    if (identical(_inLettura, x)) {
+      _inLettura = null;
+      await l.ferma();
+      if (mounted) setState(() {});
+      return;
     }
-    // Senza la voce di Surrexi (pod spento): la voce del telefono.
-    final tts = _tts ??= FlutterTts();
-    await tts.setLanguage('it-IT');
-    await tts.stop();
-    await tts.speak(x.testo.replaceAll('```', ''));
+    await _tts?.stop();
+    await l.ferma(); // prima si ferma l'altra lettura, poi si segna questa
+    if (!mounted) return;
+    setState(() => _inLettura = x);
+    // Senza la voce del pod (spento o solo Mira): la voce del telefono, con la velocità scelta.
+    final telefono = !a.modello.voceDisponibile;
+    final errore = await l.leggi(x.testo, frasiIntere: _modo == 'surrexi2', telefono: telefono);
+    if (errore != null && !telefono) {
+      a.modello.voceDisponibile = false;
+      if (identical(_inLettura, x)) await l.leggi(x.testo, frasiIntere: _modo == 'surrexi2', telefono: true);
+    }
+    if (identical(_inLettura, x) && mounted) setState(() => _inLettura = null);
   }
 
   void _copia(String t) {
@@ -1032,6 +1059,7 @@ class _ChatPageState extends State<ChatPage> {
       pannelloAdmin: _apriAdmin,
       cambiato: () {
         if (!mounted) return;
+        _applicaVoce();
         final c = _conv;
         if (c != null && c.personalita == 'surrexi2' && _surrexi?.archivio.leggi('conv-${c.id}') == '') {
           _nuovaChat();
@@ -1240,6 +1268,8 @@ class _ChatPageState extends State<ChatPage> {
                     x,
                     scala: scala,
                     mostraTempo: _admin,
+                    inLettura: identical(_inLettura, x),
+                    onAscolta: x.io || x.pensa || x.inDiretta || x.documento != null || x.testo.trim().isEmpty ? null : () => _ascoltaRisposta(x),
                     onTieniPremuto: x.domanda == null ? null : () => _alternaAzioni(x),
                     onRipetiFoto: x.io && x.foto.isNotEmpty ? () => _ripetiFoto(x) : null,
                     azioni: x.documento != null ? _tastoDocumento(x.documento!) : (!x.io && !x.pensa && !x.inDiretta && x.domanda != null && (x.riprova || identical(_azioniAperte, x)))

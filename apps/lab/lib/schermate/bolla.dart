@@ -151,8 +151,13 @@ class Bolla extends StatelessWidget {
   final double scala;
   /// Mostra il tempo di risposta (solo admin).
   final bool mostraTempo;
+  /// Tasto altoparlante sotto la risposta: legge solo questa (6/12/2026).
+  final VoidCallback? onAscolta;
+  /// Questa risposta si sta leggendo: il tasto diventa «ferma».
+  final bool inLettura;
   const Bolla(this.msg,
-      {super.key, this.onTieniPremuto, this.azioni, this.onRipetiFoto, this.scala = 1.0, this.mostraTempo = false});
+      {super.key, this.onTieniPremuto, this.azioni, this.onRipetiFoto, this.scala = 1.0, this.mostraTempo = false,
+      this.onAscolta, this.inLettura = false});
 
   Widget _testo(BuildContext context, Tinte t) {
     final x = msg;
@@ -208,11 +213,23 @@ class Bolla extends StatelessWidget {
           child: Text(x.nota!, style: TextStyle(fontSize: 12.5 * scala, color: t.testo3)),
         ),
       _testo(context, t),
-      if (mostraTempo && x.ms != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text(tempiRisposta(x.ms!, x.msPrima), style: TextStyle(fontSize: 11, color: t.testo3)),
-        ),
+      if ((mostraTempo && x.ms != null) || (!x.io && onAscolta != null))
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          if (!x.io && onAscolta != null)
+            IconButton(
+              icon: Icon(inLettura ? Icons.stop_circle_outlined : Icons.volume_up_outlined, size: 18, color: inLettura ? kOro : t.testo3),
+              tooltip: inLettura ? 'Ferma la lettura' : 'Ascolta questa risposta',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              onPressed: onAscolta,
+            ),
+          if (mostraTempo && x.ms != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(tempiRisposta(x.ms!, x.msPrima), style: TextStyle(fontSize: 11, color: t.testo3)),
+            ),
+        ]),
     ]);
     // Stile minimale: i tuoi messaggi in una bolla discreta a destra, le
     // risposte di Surrexi come semplice testo a tutta larghezza.

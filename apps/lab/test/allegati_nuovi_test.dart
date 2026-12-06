@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 import 'package:surrexi/schermate/bolla.dart';
 import 'package:surrexi/servizi/allegati_surrexi2.dart';
 import 'package:surrexi/servizi/scansione.dart';
+import 'package:surrexi/servizi/voce.dart';
 
 void main() {
   test('Più file: insieme restano nel limite di testo del gateway', () {
@@ -44,5 +45,16 @@ void main() {
   test('Tempi sotto la risposta: prima parola e completa', () {
     expect(tempiRisposta(5300, 820), '⏱ prima parola 0,8 s · completa 5,3 s');
     expect(tempiRisposta(5300, null), '⏱ 5,3 s');
+  });
+
+  test('Voce: scelta salvata e velocità per iOS', () {
+    expect(VociTelefono.daSalvata(''), isNull);
+    expect(VociTelefono.daSalvata('telefono'), isEmpty);
+    expect(VociTelefono.daSalvata('Alice|it-IT'), {'name': 'Alice', 'locale': 'it-IT'});
+    for (final s in ['', 'telefono', 'Alice|it-IT']) {
+      expect(VociTelefono.salvata(VociTelefono.daSalvata(s)), s);
+    }
+    expect(VociTelefono.rateIos(1.0), 0.5);
+    expect(VociTelefono.rateIos(1.5), 0.75);
   });
 }

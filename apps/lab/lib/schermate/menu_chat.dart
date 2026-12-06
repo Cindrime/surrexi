@@ -1,7 +1,9 @@
 import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:share_plus/share_plus.dart';
 import '../servizi/impostazioni.dart';
+import '../servizi/voce.dart';
 import '../tema.dart';
 import 'indietro.dart';
 import 'memoria_personale.dart';
@@ -348,6 +350,101 @@ class _PaginaImpostazioni extends StatefulWidget {
 
 class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
   late bool _voce = widget.voceAttiva;
+  List<Map<String, String>> _vociTelefono = const [];
+  FlutterTts? _prova;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.quale == 'risposte') {
+      VociTelefono.elenco().then((v) {
+        if (mounted) setState(() => _vociTelefono = v);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _prova?.stop();
+    super.dispose();
+  }
+
+  /// Fa sentire la voce dell'iPhone scelta, alla velocità scelta.
+  Future<void> _provaVoce() async {
+    final imp = widget.imp;
+    final tts = _prova ??= FlutterTts();
+    await tts.stop();
+    final v = VociTelefono.daSalvata(imp.voce);
+    if (v != null && v['name'] != null) {
+      await tts.setVoice({'name': v['name']!, 'locale': v['locale']!});
+    } else {
+      await tts.setLanguage('it-IT');
+    }
+    await tts.setSpeechRate(VociTelefono.rateIos(imp.velocitaVoce));
+    await tts.speak('Ciao, sono ${nomePersonalitaChat(widget.surrexi.personalita)}. Così leggo le mie risposte.');
+  }
+
+  /// Velocità e scelta della voce (6/12/2026).
+  List<Widget> _sceltaVoce() {
+    final imp = widget.imp;
+    final t = Tinte.di(context);
+    final scelta = imp.voce;
+    final telefono = scelta.isNotEmpty;
+    final nomi = {for (final v in _vociTelefono) VociTelefono.salvata(v): v['name']!};
+    String velocita(double v) => '${v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '').replaceAll('.', ',')}×';
+    return [
+      _scelta('Voce che legge', const {'': 'Voce del pod', 'telefono': 'Voce dell\'iPhone'}, telefono ? 'telefono' : '',
+          (v) => imp.impostaVoce(v)),
+      if (!telefono && !widget.voceDisponibile)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Text('La voce del pod ora non è accesa: finché manca legge la voce dell\'iPhone.', style: TextStyle(color: t.testo3, fontSize: 12)),
+        ),
+      if (telefono && nomi.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+          child: DropdownButton<String>(
+            isExpanded: true,
+            value: nomi.containsKey(scelta) ? scelta : 'telefono',
+            items: [
+              const DropdownMenuItem(value: 'telefono', child: Text('Predefinita (italiano)')),
+              for (final e in nomi.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) async {
+              if (v == null) return;
+              await imp.impostaVoce(v);
+              widget.cambiato();
+              if (mounted) setState(() {});
+              _provaVoce();
+            },
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        child: Text('Velocità della voce: ${velocita(imp.velocitaVoce)}', style: TextStyle(color: t.testo2, fontWeight: FontWeight.w600)),
+      ),
+      Slider(
+        min: 0.75,
+        max: 1.5,
+        divisions: 6,
+        value: imp.velocitaVoce,
+        label: velocita(imp.velocitaVoce),
+        onChanged: (v) async {
+          await imp.impostaVelocitaVoce(v);
+          widget.cambiato();
+          if (mounted) setState(() {});
+        },
+      ),
+      if (telefono || !widget.voceDisponibile)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: TextButton.icon(onPressed: _provaVoce, icon: const Icon(Icons.play_arrow_rounded), label: const Text('Prova la voce')),
+          ),
+        ),
+    ];
+  }
 
   Stile get _s => widget.surrexi.stile;
 
@@ -391,6 +488,7 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
             setState(() => _voce = v);
           },
         ),
+        ..._sceltaVoce(),
       ];
 
   List<Widget> _aspetto() {
