@@ -5,13 +5,16 @@ import agente from './archivio-agent.py';
 import server from '../pubblico/pod/aehtra_server.py';
 import adattatore from '../pubblico/pod/aehtra_adattatore.py';
 import gateway from '../pubblico/pod/surrexi2_proxy_vision.py';
+import significato from '../pubblico/pod/surrexi2_significato.py';
+import significatoAvvio from '../pubblico/pod/surrexi2_significato.sh';
 import qwen from '../pubblico/pod/surrexi2_avvio.sh';
 import pesi from '../pubblico/pod/qwen4-files.tsv';
 import voce from '../pubblico/pod/voce_avvia.sh';
 import sintesi from '../pubblico/pod/aehtra_voce.py';
 const file = new Map(Object.entries({
   'avvio.sh': avvio, 'inferenza.sh':inferenza, 'archivio-agent.py':agente, 'aehtra_server.py': server, 'aehtra_adattatore.py': adattatore,
-  'surrexi2_proxy_vision.py': gateway, 'surrexi2_avvio.sh': qwen, 'qwen4-files.tsv': pesi,
+  'surrexi2_proxy_vision.py': gateway, 'surrexi2_significato.py': significato, 'surrexi2_significato.sh': significatoAvvio,
+  'surrexi2_avvio.sh': qwen, 'qwen4-files.tsv': pesi,
   'voce_avvia.sh': voce, 'aehtra_voce.py': sintesi,
 }));
 export function assetDuale(path) {

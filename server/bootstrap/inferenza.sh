@@ -5,7 +5,7 @@ export SURREXI_DUALE=1
 base=https://aehtra.giveme1m.it/bootstrap-duale/v1
 mkdir -p /workspace/aehtra/script
 cd /workspace/aehtra/script
-for f in aehtra_server.py aehtra_adattatore.py surrexi2_proxy_vision.py surrexi2_avvio.sh qwen4-files.tsv voce_avvia.sh aehtra_voce.py; do
+for f in aehtra_server.py aehtra_adattatore.py surrexi2_proxy_vision.py surrexi2_significato.py surrexi2_significato.sh surrexi2_avvio.sh qwen4-files.tsv voce_avvia.sh aehtra_voce.py; do
   curl -fsSL --retry 5 --connect-timeout 20 "$base/$f" -o "$f.tmp"
   test -s "$f.tmp"
   mv "$f.tmp" "$f"

@@ -8,6 +8,12 @@ cd "$root"
 exec 9>.avvio-duale.lock
 flock -n 9 || exit 0
 
+# Memoria per significato (CPU, cartella /workspace/mira-significato): parte da sola in
+# sottofondo e non aspetta Qwen4. Se manca lo script, Mira funziona come prima.
+if [[ -f "$script_dir/surrexi2_significato.sh" ]]; then
+  nohup bash "$script_dir/surrexi2_significato.sh" >/dev/null 2>&1 &
+fi
+
 # Lascia caricare il primo modello e il suo adattatore prima di occupare disco e GPU
 # (su una macchina solo per Mira, Surrexi risulta «disattivata» e si parte subito).
 until curl --fail --silent --max-time 5 http://127.0.0.1:8000/salute |

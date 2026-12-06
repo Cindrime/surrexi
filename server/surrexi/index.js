@@ -156,6 +156,39 @@ export default {
     const url = new URL(request.url);
 
 
+    // Memoria per significato di Mira (6/12/2026): solo vettori, nessuna ricerca web e
+    // nessun salvataggio. Il telefono confronta i vettori e decide cosa ricordare.
+    if (url.pathname === '/api/surrexi/significato-qwen4') {
+      const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
+      if(request.method!=='POST')return errore('Metodo non consentito.',405);
+      const admin=request.headers.get('x-surrexi-admin')||'';
+      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare Surrexi 2.0.',403);
+      try{
+        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Surrexi 2.0 è in prova per l’amministratore.',403);
+      }catch(e){return errore('Impossibile verificare l’accesso admin a Surrexi 2.0.',503);}
+      const corpo=await request.text();
+      if(corpo.length>128*1024)return errore('Troppo testo.',413);
+      let dati;
+      try { dati=JSON.parse(corpo); } catch { return errore('Richiesta non valida.',400); }
+      if(!Array.isArray(dati?.testi)||!dati.testi.length||dati.testi.length>32||!dati.testi.every(t=>typeof t==='string'&&t.trim()))
+        return errore('Servono da 1 a 32 testi.',400);
+      try{
+        const pod = await env.CHAT_POD.attuale();
+        if (!pod) return errore('Le chatbot sono in preparazione.',503);
+        const thunder = pod.provider === 'thunder' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pod.id);
+        if (!thunder && !/^[a-z0-9]{1,40}$/.test(pod.id)) return errore('Istanza non valida.',503);
+        const host = thunder ? pod.id+'-8000.thundercompute.net' : pod.id+'-'+(pod.legacy?8888:8000)+'.proxy.runpod.net';
+        const token = pod.legacy ? env.SURREXI2_TOKEN : pod.token;
+        if (!token) return errore('Manca la configurazione del modello.',503);
+        const res=await fetch('https://'+host+'/v1/surrexi2/significato',{
+          method:'POST',redirect:'manual',body:JSON.stringify({testi:dati.testi}),
+          headers:{'content-type':'application/json','x-surrexi2-token':token},
+          signal:AbortSignal.timeout(35000),
+        });
+        if(!res.ok)return errore('Memoria per significato non disponibile sul pod.',503);
+        return new Response(res.body,{status:200,headers:{'cache-control':'no-store','content-type':'application/json'}});
+      }catch(e){return errore('Connessione tra il server e il pod Qwen4 non riuscita.',503);}
+    }
     if (url.pathname === '/api/surrexi/chat-qwen4') {
       const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
       if(request.method!=='POST')return errore('Metodo non consentito.',405);
