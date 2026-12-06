@@ -103,6 +103,15 @@ function testoDaHtml(html) {
     .replace(/<(script|style|noscript|svg|template|iframe|head|nav|footer|form|aside)\b[\s\S]*?<\/\1\s*>/gi,' ');
   const principale = /<article\b[\s\S]*?<\/article>/i.exec(corpo)?.[0] || /<main\b[\s\S]*?<\/main>/i.exec(corpo)?.[0];
   if (principale && principale.length > 600) corpo = principale;
+  // Prima i paragrafi e i titoli: lasciano fuori menu, elenchi di lingue e link sparsi.
+  const pulisci = (h) => entita(h.replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim();
+  const blocchi = [...corpo.matchAll(/<(p|h[1-3]|li|blockquote|pre|td)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)]
+    .map(m => [m[1].toLowerCase(), pulisci(m[2])])
+    .filter(([tag,t]) => tag==='p'||tag==='pre'||tag==='blockquote' ? t.length >= 30 : tag[0]==='h' ? t.length >= 3 : t.length >= 60)
+    .map(([tag,t]) => tag[0]==='h' ? '## '+t : t);
+  const paragrafi = blocchi.join('\n');
+  if (paragrafi.replace(/## [^\n]*\n?/g,'').length >= 400)
+    return {titolo: titolo.slice(0,140), testo: (descrizione && !paragrafi.includes(descrizione) ? descrizione+'\n' : '')+paragrafi};
   const testo = entita(corpo.replace(/<(?:br|\/p|\/div|\/h[1-6]|\/li|\/tr|\/section|\/article)\b[^>]*>/gi,'\n').replace(/<[^>]+>/g,' '))
     .replace(/[ \t\f\v ]+/g,' ').replace(/ *\n[\s]*/g,'\n').trim();
   return {titolo: titolo.slice(0,140), testo: (descrizione && !testo.includes(descrizione) ? descrizione+'\n' : '')+testo};
@@ -172,7 +181,7 @@ async function decidiRicerca(testo, messages, chiamaPod) {
   const contenuto = regoleDecisione + new Date().toISOString().slice(0,10) + '.\n' +
     JSON.stringify({conversazione_precedente: contesto, ultimo_messaggio: testo});
   const res = await chiamaPod({personalita:'surrexi2', model:'surrexi', stream:false, max_tokens:48, temperature:0,
-    decisioneRicerca:true, messages:[{role:'user',content:contenuto}]}, 3000);
+    decisioneRicerca:true, messages:[{role:'user',content:contenuto}]}, 2500);
   if (!res.ok) throw new Error(String(res.status));
   const j = await res.json();
   const grezzo = String(j?.choices?.[0]?.message?.content||'');
