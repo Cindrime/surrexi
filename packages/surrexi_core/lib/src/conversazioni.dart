@@ -16,6 +16,30 @@ String nomePersonalitaChat(String modo) => switch (modo) {
   _ => 'Surrexi',
 };
 
+/// Una fonte web della risposta di Mira (6/12/2026): risultato di ricerca o
+/// pagina di un link incollato. L'app la mostra come link sotto la risposta.
+class FonteWeb {
+  final String titolo;
+  final String url;
+  const FonteWeb(this.titolo, this.url);
+
+  Map<String, dynamic> toJson() => {'t': titolo, 'u': url};
+
+  /// null se l'indirizzo non è un link http(s) valido.
+  static FonteWeb? daJson(Object? j) {
+    if (j is! Map) return null;
+    final url = (j['u'] ?? j['url']);
+    final titolo = (j['t'] ?? j['titolo']);
+    if (url is! String) return null;
+    final u = Uri.tryParse(url);
+    if (u == null || !(u.scheme == 'https' || u.scheme == 'http') || u.host.isEmpty) return null;
+    return FonteWeb(titolo is String && titolo.trim().isNotEmpty ? titolo.trim() : u.host, url);
+  }
+
+  static List<FonteWeb> lista(Object? j) =>
+      j is List ? j.map(daJson).whereType<FonteWeb>().take(6).toList() : const [];
+}
+
 /// Un messaggio salvato sul telefono (senza le foto, che pesano troppo:
 /// resta solo il segno che c'erano).
 class MessaggioSalvato {
@@ -25,6 +49,7 @@ class MessaggioSalvato {
   final int? ms;
   final int foto;
   final String? documento;
+  final List<FonteWeb> fonti;
   // Intervalli nel testo visibile che provengono dal profilo. In questo modo
   // spegnere o cancellare il profilo funziona anche per una chat già aperta.
   final List<int> partiPersonali;
@@ -38,7 +63,7 @@ class MessaggioSalvato {
     }
     return risultato;
   }
-  const MessaggioSalvato(this.io, this.testo, {this.domanda, this.ms, this.foto = 0, this.documento, this.partiPersonali = const []});
+  const MessaggioSalvato(this.io, this.testo, {this.domanda, this.ms, this.foto = 0, this.documento, this.partiPersonali = const [], this.fonti = const []});
 
   Map<String, dynamic> toJson() => {
         'io': io,
@@ -48,11 +73,12 @@ class MessaggioSalvato {
         if (ms != null) 'ms': ms,
         if (foto > 0) 'f': foto,
         if (documento != null) 'doc': documento,
+        if (fonti.isNotEmpty) 'fonti': fonti.map((f) => f.toJson()).toList(),
       };
 
   static MessaggioSalvato daJson(Map j) => MessaggioSalvato(j['io'] == true, (j['t'] as String?) ?? '',
       partiPersonali: (j['partiPersonali'] as List?)?.whereType<int>().toList() ?? const [],
-      domanda: j['d'] as String?, ms: (j['ms'] as num?)?.toInt(), foto: (j['f'] as num?)?.toInt() ?? 0, documento: j['doc'] is String ? j['doc'] as String : null);
+      domanda: j['d'] as String?, ms: (j['ms'] as num?)?.toInt(), foto: (j['f'] as num?)?.toInt() ?? 0, documento: j['doc'] is String ? j['doc'] as String : null, fonti: FonteWeb.lista(j['fonti']));
 }
 
 /// Una conversazione: titolo (la prima domanda), date e messaggi.

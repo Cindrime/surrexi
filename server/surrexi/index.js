@@ -101,7 +101,9 @@ function testoDaHtml(html) {
   const descrizione = meta('og:description') || meta('description');
   let corpo = html.replace(/<!--[\s\S]*?-->/g,' ')
     .replace(/<(script|style|noscript|svg|template|iframe|head|nav|footer|form|aside)\b[\s\S]*?<\/\1\s*>/gi,' ');
-  const principale = /<article\b[\s\S]*?<\/article>/i.exec(corpo)?.[0] || /<main\b[\s\S]*?<\/main>/i.exec(corpo)?.[0];
+  // Un solo <article> è la pagina di una notizia; tanti sono le schede di una home.
+  const articoli = corpo.match(/<article\b[\s\S]*?<\/article>/gi) || [];
+  const principale = (articoli.length === 1 ? articoli[0] : null) || /<main\b[\s\S]*<\/main>/i.exec(corpo)?.[0];
   if (principale && principale.length > 600) corpo = principale;
   // Prima i paragrafi e i titoli: lasciano fuori menu, elenchi di lingue e link sparsi.
   const pulisci = (h) => entita(h.replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim();

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../tema.dart';
 
 /// Un messaggio della chat.
@@ -27,6 +28,8 @@ class Msg {
   /// Foto che il messaggio aveva quando è stato salvato (ma non più in memoria).
   final int fotoSalvate;
   final String? documento;
+  /// Pagine web usate per la risposta: si vedono come link sotto la bolla.
+  final List<FonteWeb> fonti;
   List<int> partiPersonali;
   Msg(this.io, this.testo,
       {this.nota,
@@ -38,7 +41,7 @@ class Msg {
       this.fermata = false,
       this.riprova = false,
       this.voto,
-      this.fotoSalvate = 0, this.partiPersonali = const [], this.documento});
+      this.fotoSalvate = 0, this.partiPersonali = const [], this.documento, this.fonti = const []});
 
   /// Messaggio di Surrexi con la nota giusta secondo da dove arriva la risposta.
   /// 2/12/2026: perché la risposta arriva dalla memoria o dalla piccola rete (pod spento,
@@ -50,6 +53,7 @@ class Msg {
         ms: r.ms,
         fermata: r.fermata,
         riprova: r.fonte != Fonte.modello,
+        fonti: r.fonti,
         nota: switch (r.fonte) {
           Fonte.memoria => admin ? '📴 $perche\nIntanto ti dico ciò che ricordo:' : null,
           Fonte.rete => admin ? '📴 $perche\nIntanto una frase della mia piccola rete:' : null,
@@ -59,9 +63,9 @@ class Msg {
   }
 
   MessaggioSalvato salvato() =>
-      MessaggioSalvato(io, testo, partiPersonali:partiPersonali, domanda: domanda, ms: ms, foto: foto.isNotEmpty ? foto.length : fotoSalvate, documento: documento);
+      MessaggioSalvato(io, testo, partiPersonali:partiPersonali, domanda: domanda, ms: ms, foto: foto.isNotEmpty ? foto.length : fotoSalvate, documento: documento, fonti: fonti);
 
-  static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, fotoSalvate: m.foto, documento: m.documento);
+  static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, fotoSalvate: m.foto, documento: m.documento, fonti: m.fonti);
 }
 
 /// Pezzo di testo: normale o blocco di codice (tra ```), che ha il tasto copia.
@@ -196,6 +200,7 @@ class Bolla extends StatelessWidget {
           child: Text(x.nota!, style: TextStyle(fontSize: 12.5 * scala, color: t.testo3)),
         ),
       _testo(context, t),
+      if (!x.io && x.fonti.isNotEmpty) _Fonti(x.fonti, scala: scala),
       if (mostraTempo && x.ms != null)
         Padding(
           padding: const EdgeInsets.only(top: 2),
@@ -233,6 +238,67 @@ class Bolla extends StatelessWidget {
         padding: const EdgeInsets.only(top: 8, bottom: 2),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [contenuto, if (azioni != null) azioni!]),
       ),
+    );
+  }
+}
+
+/// Link alle fonti sotto la risposta (6/12/2026): un tocco apre la pagina in
+/// Safari, tenendo premuto si copia l'indirizzo.
+class _Fonti extends StatelessWidget {
+  final List<FonteWeb> fonti;
+  final double scala;
+  const _Fonti(this.fonti, {this.scala = 1.0});
+
+  static String _sito(String url) {
+    final h = Uri.tryParse(url)?.host ?? url;
+    return h.startsWith('www.') ? h.substring(4) : h;
+  }
+
+  Future<void> _apri(BuildContext context, String url) async {
+    final u = Uri.tryParse(url);
+    final ok = u != null && await launchUrl(u, mode: LaunchMode.externalApplication);
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Non riesco ad aprire il link')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tinte.di(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Fonti', style: TextStyle(fontSize: 12 * scala, fontWeight: FontWeight.w600, color: t.testo3)),
+        for (var i = 0; i < fonti.length; i++)
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => _apri(context, fonti[i].url),
+            onLongPress: () {
+              Clipboard.setData(ClipboardData(text: fonti[i].url));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copiato'), duration: Duration(seconds: 1)));
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, right: 8),
+                  child: Text('${i + 1}', style: TextStyle(fontSize: 11.5 * scala, color: t.testo3)),
+                ),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(fonti[i].titolo,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13.5 * scala, color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline,
+                            decorationColor: Theme.of(context).colorScheme.primary.withValues(alpha: .4))),
+                    Text(_sito(fonti[i].url), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5 * scala, color: t.testo3)),
+                  ]),
+                ),
+                Icon(Icons.open_in_new_rounded, size: 14 * scala, color: t.testo3),
+              ]),
+            ),
+          ),
+      ]),
     );
   }
 }

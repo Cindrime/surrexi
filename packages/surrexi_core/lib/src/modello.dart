@@ -177,6 +177,10 @@ class Modello {
   /// Si mette a true per fermare la risposta che sta arrivando (tasto «ferma»).
   bool _interrotta = false;
   bool get interrotta => _interrotta;
+
+  /// Fonti web dell'ultima risposta di [chiedi] (6/12/2026): il server le manda
+  /// a parte (evento {"fonti":[…]} o campo "fonti") se l'app lo chiede.
+  List<FonteWeb> ultimeFonti = const [];
   void interrompi() => _interrotta = true;
 
   /// Vero solo se l'ultimo controllo di salute ha detto che la voce del pod è pronta.
@@ -244,6 +248,7 @@ class Modello {
       throw 'Il server risponde con errore ${r.statusCode}.';
     }
     if (r.statusCode != 200) throw (j['errore'] as String?) ?? 'Il server risponde con errore ${r.statusCode}.';
+    if (j['fonti'] is List) ultimeFonti = FonteWeb.lista(j['fonti']);
     final testo = pulisci(((j['choices'] as List).first as Map)['message']['content'] as String? ?? '');
     if (testo.isEmpty) throw 'Il modello ha dato una risposta vuota.';
     if (testo.startsWith('Il modello si sta ancora caricando')) throw testo;
@@ -262,6 +267,7 @@ class Modello {
   Future<String> chiedi(List<Turno> storia,
       {void Function(String testoFinora)? onPezzo, String stile = '', int maxToken = 400, String personalita = 'surrexi', Conversazione? conversazione, ArchivioFatti? fattiChat, MemoriaPersonale? personale, String? domandaPersonale, bool rigenerata = false}) async {
     _interrotta = false;
+    ultimeFonti = const [];
     if (personalita == 'surrexi2' && storia.isNotEmpty) {
       final temporanea = conversazione ?? Conversazione('', '', 0, 0,
         [for (final t in storia.take(storia.length - 1)) MessaggioSalvato(t.io, t.testo)], personalita: 'surrexi2');
@@ -388,7 +394,11 @@ class Modello {
 
   Map<String, String> _intestazioniChat(String modo) {
     final headers = _intestazioniAutomatiche;
-    if (modo == 'surrexi2') headers.remove('x-surrexi-nome');
+    if (modo == 'surrexi2') {
+      headers.remove('x-surrexi-nome');
+      // Le fonti arrivano a parte e diventano link sotto la risposta, non testo.
+      headers['x-surrexi-fonti'] = '1';
+    }
     return headers;
   }
 
@@ -434,6 +444,10 @@ class Modello {
         final j = jsonDecode(dati) as Map<String, dynamic>;
         if (j['errore'] != null) {
           errore = j['errore'] as String;
+          continue;
+        }
+        if (j['fonti'] is List) {
+          ultimeFonti = FonteWeb.lista(j['fonti']);
           continue;
         }
         final delta = ((j['choices'] as List).first as Map)['delta'] as Map?;
