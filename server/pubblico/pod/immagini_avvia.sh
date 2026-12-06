@@ -8,6 +8,15 @@ qui=$(cd "$(dirname "$0")" && pwd)
 dir=${FLUX_DIR:-/workspace/flux}
 mkdir -p "$dir/app" "$dir/modelli" "$dir/log"
 cd "$dir"
+# Su un pod nuovo Mira scarica e avvia il suo modello nello stesso momento: FLUX aspetta che
+# llama-server risponda (al massimo 40 minuti), così non le ruba rete, disco e CPU all'avvio.
+# Tutto il lavoro qui sotto gira con priorità minima.
+renice -n 19 -p $$ >/dev/null 2>&1 || true
+ionice -c 3 -p $$ >/dev/null 2>&1 || true
+for _ in $(seq 240); do
+  curl -sf -m 2 http://127.0.0.1:${MIRA_LLAMA_PORTA:-8086}/health >/dev/null && break
+  sleep 10
+done
 # Servono circa 22 GB: se il disco non basta, niente immagini (la chat continua).
 libero=$(df -Pk "$dir" | awk 'NR==2 {print int($4/1024/1024)}')
 if [[ ! -s modelli/kijai/flux1-schnell-fp8-e4m3fn.safetensors && $libero -lt 30 ]]; then
@@ -28,7 +37,7 @@ PY
 cp -f "$qui/mira_immagini.py" app/mira_immagini.py
 if ! ss -ltn | grep -q ':8020 '; then
   cd app
-  # Priorità bassa e pochi thread: la CPU serve prima a Mira.
-  HF_HUB_OFFLINE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 nohup setsid nice -n 15 ../venv/bin/python3 -m uvicorn mira_immagini:app --host 127.0.0.1 --port 8020 \
+  # Priorità minima e pochi thread: la CPU serve prima a Mira.
+  FLUX_CORE=${FLUX_CORE:-2} HF_HUB_OFFLINE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 nohup setsid nice -n 19 ../venv/bin/python3 -m uvicorn mira_immagini:app --host 127.0.0.1 --port 8020 \
     >> "$dir/log/servizio.log" 2>&1 < /dev/null &
 fi

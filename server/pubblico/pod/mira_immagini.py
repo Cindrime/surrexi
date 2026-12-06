@@ -5,12 +5,15 @@ Gira in un ambiente separato (/workspace/flux/venv) e ascolta solo su 127.0.0.1:
 dall'esterno ci si arriva passando dal gateway (aehtra_server.py, /v1/surrexi2/immagini).
 
 Memoria (misurata il 6/12/2026 su A40 da 46 GB, con Qwen4 di Mira fisso a 21,8 GB):
-- i pesi si caricano in RAM all'avvio e ci restano; in VRAM vanno solo quando serve un'immagine;
+- i pesi si caricano in RAM alla prima richiesta e ci restano; in VRAM vanno solo quando serve un'immagine;
 - il transformer è in fp8 (circa 12 GB) e viene calcolato in bf16 strato per strato;
 - T5 è anche lui in fp8 (circa 5 GB): sale in VRAM solo per leggere il testo, poi torna in RAM;
 - dopo SCARICA_DOPO secondi senza richieste (5 minuti) anche il transformer torna in RAM.
 Se la VRAM libera non basta (per esempio Allusive sta usando la GPU) l'immagine resta in coda e
 parte appena c'è posto: FLUX non toglie mai memoria a Mira o ad Allusive.
+
+CPU: il container ha una quota di circa 7,6 core e Mira (llama-server) ne usa 6. Per non
+rallentarla il servizio gira con priorità minima (nice 19) e al massimo FLUX_CORE core (2).
 
   POST /genera {"prompt": "...", "larghezza": 1024, "altezza": 1024, "passi": 4, "seme": 123}
        -> image/jpeg (intestazioni x-mira-ms, x-mira-seme)
@@ -25,7 +28,24 @@ import queue
 import threading
 import time
 
+# Prima di importare torch: limita i thread di calcolo e abbassa la priorità del processo.
+CORE = max(1, int(os.environ.get("FLUX_CORE", "2")))
+for _v in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+    os.environ[_v] = str(CORE)
+try:
+    os.nice(19 - os.nice(0))
+except OSError:
+    pass
+try:
+    _cpu = sorted(os.sched_getaffinity(0))
+    os.sched_setaffinity(0, _cpu[-CORE:])
+except (AttributeError, OSError):
+    pass
+
 import torch
+
+torch.set_num_threads(CORE)
+torch.set_num_interop_threads(1)
 from fastapi import FastAPI, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -234,9 +254,10 @@ def _esecutore():
 
 
 def _precarica():
-    # Solo RAM (circa 20 GB, il pod ne ha 500): così la prima immagine non aspetta 2 minuti.
-    # La VRAM resta libera finché non arriva una richiesta.
-    if os.environ.get("FLUX_PRECARICA", "1") == "1":
+    # Facoltativo (FLUX_PRECARICA=1): carica in RAM all'avvio. Spento di base, perché il
+    # caricamento occupa la CPU per circa 2 minuti; senza, i pesi entrano in RAM alla prima
+    # richiesta e poi ci restano.
+    if os.environ.get("FLUX_PRECARICA", "0") == "1":
         with _blocco:
             try:
                 _carica_ram()
