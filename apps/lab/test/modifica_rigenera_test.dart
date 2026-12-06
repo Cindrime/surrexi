@@ -74,6 +74,19 @@ void main() {
         if (!req.url.path.endsWith('/chat-qwen4')) return http.StreamedResponse(const Stream.empty(), 404);
         final dati = jsonDecode(await corpo.bytesToString()) as Map<String, dynamic>;
         final ultimo = '${(dati['messages'] as List).last['content']}';
+        // Le richieste di servizio (memoria, domande di approfondimento, titolo) non contano.
+        if (ultimo.startsWith('Proponi 3 domande') || ultimo.startsWith('Scrivi il titolo')) {
+          return http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode({
+                'choices': [
+                  {
+                    'message': {'content': ultimo.startsWith('Proponi') ? '[]' : 'Titolo: "Prova".'}
+                  }
+                ]
+              }))),
+              200,
+              headers: {'content-type': 'application/json', 'x-surrexi-personalita': 'surrexi2'});
+        }
         final risposta = ultimo.startsWith('Sei la memoria personale di Mira') ? '[]' : 'Risposta ${++n}';
         if (risposta != '[]') richieste.add(dati);
         return http.StreamedResponse(

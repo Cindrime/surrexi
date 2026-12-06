@@ -121,21 +121,21 @@ test('messaggi ovvi non costano il passaggio del modello', async t => {
 test('se la decisione fallisce si torna alle regole a parole chiave', async t => {
   const [log, f] = rete({decisione:'non so'});
   t.mock.method(globalThis,'fetch',f);
-  await chiedi('che tempo fa oggi a Firenze?');
+  await chiedi('qual è la classifica della serie A oggi?');
   assert.equal(log.decisioni.length,1);
-  assert.deepEqual(log.wiki,['che tempo fa oggi a Firenze?']);
+  assert.deepEqual(log.wiki,['qual è la classifica della serie A oggi?']);
 });
 
 test('le app vecchie ricevono ancora le fonti come testo', async t => {
-  const [, f] = rete({decisione:'{"cerca":true,"query":"meteo Firenze"}'});
+  const [, f] = rete({decisione:'{"cerca":true,"query":"campionato vincitore"}'});
   t.mock.method(globalThis,'fetch',f);
-  const r = await chiedi('che tempo fa domani a Firenze?',{fonti:false,stream:false});
+  const r = await chiedi('qual è la classifica della serie A oggi?',{fonti:false,stream:false});
   const j = await r.json();
   assert.match(j.choices[0].message.content,/^Fonti trovate sul web:\n• https:\/\/it.wikipedia.org\/wiki\/Voce/);
   assert.equal(j.fonti,undefined);
-  const [, g] = rete({decisione:'{"cerca":true,"query":"meteo Firenze"}'});
+  const [, g] = rete({decisione:'{"cerca":true,"query":"campionato vincitore"}'});
   t.mock.method(globalThis,'fetch',g);
-  const n = await (await chiedi('che tempo fa domani a Firenze?',{stream:false})).json();
+  const n = await (await chiedi('qual è la classifica della serie A oggi?',{stream:false})).json();
   assert.equal(n.choices[0].message.content,'Ciao');
   assert.deepEqual(n.fonti,[{titolo:'Voce',url:'https://it.wikipedia.org/wiki/Voce'}]);
 });

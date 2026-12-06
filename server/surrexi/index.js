@@ -1,3 +1,5 @@
+import {datiPratici} from './pratici.js';
+
 // Il dominio precedente serve ancora i client installati e lo stesso archivio.
 const origine = 'aehtra.giveme1m.it';
 const intestazioni = ['admin', 'sessione', 'utente', 'dispositivo', 'ricerca', 'nome'];
@@ -361,8 +363,10 @@ export default {
         delete domanda.decisioneRicerca;
         const ultimo=domanda.messages.at(-1);
         const testo=ultimo?.role==='user' && typeof ultimo.content==='string' ? ultimo.content.trim() : '';
+        // Ripasso e interprete (6/12/2026): le risposte e le frasi da tradurre non sono ricerche.
+        const modoSpeciale=domanda.ripasso!=null||domanda.interprete!=null;
         const conEstratto=testo.includes('Considera questo estratto del file');
-        const esplicitaWeb=/^(?:cerca(?:mi)?|trova(?:mi)?|verifica)\b.{0,80}\b(?:online|sul web|su internet)\b/i.test(testo);
+        const esplicitaWeb=!modoSpeciale&&/^(?:cerca(?:mi)?|trova(?:mi)?|verifica)\b.{0,80}\b(?:online|sul web|su internet)\b/i.test(testo);
         const webAcceso=request.headers.get('x-surrexi-ricerca')!=='0';
         // Le app nuove ricevono le fonti come evento a parte e le mostrano come link sotto la risposta.
         const fontiStrutturate=request.headers.get('x-surrexi-fonti')==='1';
@@ -382,7 +386,7 @@ export default {
           headers:{'content-type':'application/json','x-surrexi2-token':token},
           signal:AbortSignal.timeout(ms),
         });
-        const link=testo&&!conEstratto ? linkNelTesto(testo) : null;
+        const link=testo&&!conEstratto&&!modoSpeciale ? linkNelTesto(testo) : null;
         if(link) {
           if(!webAcceso) {
             domanda.ricercaServer='L’utente ha incollato un link, ma la lettura dei link è spenta insieme a Ricerca web (menu +). Diglielo e non inventare il contenuto della pagina.';
@@ -397,10 +401,20 @@ export default {
               domanda.ricercaServer='Il server non è riuscito a leggere il link '+link.slice(0,300)+' ('+motivo+'). Dillo all’utente e non inventare il contenuto della pagina.';
             }
           }
-        } else if(webAcceso && testo && !conEstratto) {
+        } else if(webAcceso && testo && !conEstratto && !modoSpeciale) {
+          // Meteo (Open-Meteo) e cambi (BCE): dati esatti al posto della ricerca generica.
+          let pratico=null;
+          if(testo.length<=220) {
+            try { pratico=await datiPratici(testo); } catch {}
+          }
+          if(pratico?.risposta) return rispostaRicerca(pratico.risposta,domanda.stream===true);
+          if(pratico) {
+            fontiMostrate=pratico.fonti;
+            domanda.ricercaServer=pratico.dati;
+          }
           let query=null;
-          if(esplicitaWeb) query=domandaWeb(testo);
-          else if(!ovviamenteNo(testo.replace(/\s+/g,' '))) {
+          if(!pratico&&esplicitaWeb) query=domandaWeb(testo);
+          else if(!pratico&&!ovviamenteNo(testo.replace(/\s+/g,' '))) {
             try { query=await decidiRicerca(testo,domanda.messages,chiamaPod); }
             catch { query=domandaWeb(testo); }
           }

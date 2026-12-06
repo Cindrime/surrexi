@@ -204,6 +204,10 @@ class Modello {
   /// Vero solo se l'ultimo controllo di salute ha detto che la voce del pod è pronta.
   bool voceDisponibile = false;
 
+  /// Ripasso o interprete di Mira (6/12/2026): campi in più per la prossima
+  /// richiesta a Mira (vedi modi_mira.dart nell'app). null nella chat normale.
+  Map<String, dynamic>? extraMira;
+
   String _leggiSalute(http.Response r, String idSeOk) {
     Map<String, dynamic> j;
     try {
@@ -295,7 +299,7 @@ class Modello {
       List<String> personali = const [];
       try {
         final domanda = domandaPersonale ?? storia.last.testo;
-        if (!domanda.contains('Considera questo estratto del file')) {
+        if (!domanda.contains('Considera questo estratto del file') && extraMira == null) {
           personali = personale?.pertinenti(domanda).map((v) => v.testo).toList() ?? [];
         }
       } catch (_) {}
@@ -342,6 +346,7 @@ class Modello {
       if (personalita == 'surrexi2' && pensiero != null) 'intensita': pensiero,
       if (personalita == 'surrexi2') 'contesto': contestoOrario(),
       if (personalita == 'surrexi2' && istruzioniPersonali.isNotEmpty) 'istruzioniUtente': istruzioniPersonali,
+      if (personalita == 'surrexi2' && extraMira != null) ...extraMira!,
     };
     if (manuale && personalita == 'surrexi') {
       try {
