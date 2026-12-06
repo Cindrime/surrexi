@@ -17,6 +17,9 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable }
       - name: Passi di codemagic.yaml
+        # L'estensione «Condividi con Mira» fa fallire Xcode (APPLICATION_EXTENSION_API_ONLY):
+        # per ora la build la salta, come previsto da codemagic.yaml.
+        env: { SENZA_CONDIVIDI: '1' }
         run: |
           ruby -ryaml -e '
             w = YAML.load_file("codemagic.yaml")["workflows"]["surrexi-ios"]
