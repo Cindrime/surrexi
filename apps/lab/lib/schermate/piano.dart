@@ -1,20 +1,20 @@
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
 import '../tema.dart';
 import 'indietro.dart';
 
 /// «Il tuo piano»: piano attuale, quanto hai usato oggi e il listino dei
 /// piani (vedi PIANI_AEHTRA sul server). I limiti li fa rispettare il server.
-Future<void> apriPiano(BuildContext context, Aehtra aehtra) => showModalBottomSheet<void>(
+Future<void> apriPiano(BuildContext context, Surrexi surrexi) => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: kCarta,
-      builder: (_) => ConIndietro(child: _Piano(aehtra)),
+      builder: (_) => ConIndietro(child: _Piano(surrexi)),
     );
 
 class _Piano extends StatefulWidget {
-  final Aehtra aehtra;
-  const _Piano(this.aehtra);
+  final Surrexi surrexi;
+  const _Piano(this.surrexi);
   @override
   State<_Piano> createState() => _PianoState();
 }
@@ -30,7 +30,7 @@ class _PianoState extends State<_Piano> {
   }
 
   Future<void> _carica() async {
-    final d = await widget.aehtra.modello.piano();
+    final d = await widget.surrexi.modello.piano();
     if (!mounted) return;
     setState(() {
       _d = d;

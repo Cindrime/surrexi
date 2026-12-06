@@ -1,4 +1,4 @@
-// Gestione del pod di Aethra (1/12/2026), portata dal gioco: stato su RunPod, storico, costi,
+// Gestione del pod di Surrexi (1/12/2026), portata dal gioco: stato su RunPod, storico, costi,
 // accensione e spegnimento. Funziona su un contesto `cx`:
 //   cx.st      archivio (Durable Object Dati; in «ombra» è a sola lettura)
 //   cx.env     segreti e ingressi del Worker (RUNPOD_API_KEY, VERIFICA, FIREBASE_SERVICE_ACCOUNT)
@@ -175,7 +175,7 @@ export async function riconciliaPod(cx, forza) {
   m.ultimaRiconciliazione = Date.now();
   const st = cx.st;
   const id = idPodDaUrl(await podUrlAggiornato(cx));
-  if (!id) return (m.macchinaCache = { errore: "Il pod di Aethra non si è ancora registrato." });
+  if (!id) return (m.macchinaCache = { errore: "Il pod di Surrexi non si è ancora registrato." });
   let p;
   try {
     const r = await runpodFetch(`https://api.runpod.io/v2/pods/${id}`, { headers: intest(cx), signal: AbortSignal.timeout(8000) });
@@ -301,5 +301,5 @@ export async function spegniSeAcceso(cx) {
     body: JSON.stringify({ action: "stop" }), signal: AbortSignal.timeout(15000),
   });
   await storicoAdd(cx, "spegnimento", "automatico (un'ora senza domande)");
-  await inviaNotifichePush(cx, "Aethra si è spenta", "Un'ora senza domande in chat: il pod si è spento da solo.");
+  await inviaNotifichePush(cx, "Surrexi si è spenta", "Un'ora senza domande in chat: il pod si è spento da solo.");
 }

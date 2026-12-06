@@ -1,9 +1,9 @@
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
 import '../tema.dart';
 import 'indietro.dart';
 
-/// Pannello per collegare l'app al server dove gira il modello di Aehtra (RunPod).
+/// Pannello per collegare l'app al server dove gira il modello di Surrexi (RunPod).
 /// Restituisce true se l'indirizzo è stato salvato.
 Future<bool?> apriCollegamento(BuildContext context, Modello modello) => showModalBottomSheet<bool>(
       context: context,
@@ -41,7 +41,7 @@ class _CollegamentoState extends State<_Collegamento> {
     _url.text = widget.modello.url;
     try {
       final id = await widget.modello.prova();
-      if (mounted) setState(() => _esito = '✅ Aethra è accesa ($id).');
+      if (mounted) setState(() => _esito = '✅ Surrexi è accesa ($id).');
     } catch (e) {
       if (mounted) setState(() => _esito = '❌ ${e is String ? e : 'Server non raggiungibile.'}');
     }
@@ -60,10 +60,10 @@ class _CollegamentoState extends State<_Collegamento> {
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Collegamento ad Aethra',
+          const Text('Collegamento a Surrexi',
               style: TextStyle(color: kOro, fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          const Text('Di solito non serve niente: quando accendi il pod, Aethra si collega da sola. Scrivi un indirizzo solo per provare un pod a mano.',
+          const Text('Di solito non serve niente: quando accendi il pod, Surrexi si collega da sola. Scrivi un indirizzo solo per provare un pod a mano.',
               style: TextStyle(color: Colors.white60, fontSize: 13)),
           const SizedBox(height: 14),
           TextField(

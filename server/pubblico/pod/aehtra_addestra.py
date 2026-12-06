@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Riaddestramento di Aethra (LoRA a 4 bit sopra Qwen3.5-9B).
+"""Riaddestramento di Surrexi (LoRA a 4 bit sopra Qwen3.5-9B).
 
 Due usi:
 - ciclo automatico del pod (aehtra_avvio.py): impara gli esempi nuovi di

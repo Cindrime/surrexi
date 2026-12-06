@@ -11,8 +11,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: { channel: stable }
-      - name: Prove del cervello (aehtra_core)
-        working-directory: packages/aehtra_core
+      - name: Prove del cervello (surrexi_core)
+        working-directory: packages/surrexi_core
         run: |
           dart pub get
           dart analyze
@@ -34,11 +34,11 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable }
       - name: Genera i file Android
-        run: flutter create --platforms=android,ios --org com.affinityla --project-name aehtra .
+        run: flutter create --platforms=android,ios --org com.cindrime --project-name surrexi .
       - name: Permessi e nome
         run: |
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
-          sed -i 's#android:label="[^"]*"#android:label="Aethra"#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#android:label="[^"]*"#android:label="Surrexi"#' android/app/src/main/AndroidManifest.xml
       - name: Collega Firebase (notifiche push)
         run: |
           cp firebase/google-services.json android/app/google-services.json
@@ -78,13 +78,13 @@ jobs:
           dart run flutter_native_splash:create
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
-        with: { name: Aehtra-apk, path: apps/lab/build/app/outputs/flutter-apk/app-release.apk }
+        with: { name: Surrexi-apk, path: apps/lab/build/app/outputs/flutter-apk/app-release.apk }
       - name: Pubblica nelle Release
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk Aehtra.apk
-          gh release create "aehtra-android-${{ github.run_number }}" Aehtra.apk --title "Aehtra Android ${{ github.run_number }}" --notes "App Android di Aehtra (da installare a mano)."
+          cp build/app/outputs/flutter-apk/app-release.apk Surrexi.apk
+          gh release create "surrexi-android-${{ github.run_number }}" Surrexi.apk --title "Surrexi Android ${{ github.run_number }}" --notes "App Android di Surrexi (da installare a mano)."
   ios:
     needs: verifica
     runs-on: macos-15-intel
@@ -98,19 +98,20 @@ jobs:
       - name: Niente Swift Package Manager
         run: flutter config --no-enable-swift-package-manager
       - name: Genera i file iOS
-        run: flutter create --platforms=android,ios --org com.affinityla --project-name aehtra .
+        run: flutter create --platforms=android,ios --org com.cindrime --project-name surrexi .
       - name: Nome app
-        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Aethra" ios/Runner/Info.plist
-      - name: Microfono e voce (parlare con Aethra)
+        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Surrexi" ios/Runner/Info.plist
+      - name: Microfono e voce (parlare con Surrexi)
         run: |
           P=ios/Runner/Info.plist
-          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Aethra usa il microfono solo quando tocchi il tasto per parlarle.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Aethra trasforma in testo quello che le dici, per risponderti.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Aethra usa la fotocamera solo quando scatti una foto da mostrarle.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Aethra apre la galleria solo per la foto che scegli di mostrarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Surrexi usa il microfono solo quando tocchi il tasto per parlarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Surrexi trasforma in testo quello che le dici, per risponderti.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Surrexi usa la fotocamera solo quando scatti una foto da mostrarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Surrexi apre la galleria solo per la foto che scegli di mostrarle.'" $P || true
           sed -i '' "s/^# platform :ios.*/platform :ios, '13.0'/" ios/Podfile 2>/dev/null || true
       - name: Collega Firebase (notifiche push)
-        run: cp firebase/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
+        run: |
+          test "$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' firebase/GoogleService-Info.plist)" = com.cindrime.surrexi
       - name: Schema URL per "Accedi con Google"
         run: |
           REVERSED=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" firebase/GoogleService-Info.plist)
@@ -135,10 +136,11 @@ jobs:
         run: |
           mkdir Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -qr Aehtra.ipa Payload
+          cp firebase/GoogleService-Info.plist Payload/Runner.app/GoogleService-Info.plist
+          zip -qr Surrexi.ipa Payload
       - uses: actions/upload-artifact@v4
-        with: { name: Aehtra-ipa, path: apps/lab/Aehtra.ipa }
+        with: { name: Surrexi-ipa, path: apps/lab/Surrexi.ipa }
       - name: Pubblica nelle Release
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "aehtra-ios-${{ github.run_number }}" Aehtra.ipa --title "Aehtra iOS ${{ github.run_number }}" --notes "App iPhone di Aehtra non firmata, da installare con Sideloadly o AltStore."
+        run: gh release create "surrexi-ios-${{ github.run_number }}" Surrexi.ipa --title "Surrexi iOS ${{ github.run_number }}" --notes "App iPhone di Surrexi non firmata, da installare con Sideloadly o AltStore."

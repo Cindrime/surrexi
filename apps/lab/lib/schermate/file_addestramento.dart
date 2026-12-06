@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +10,7 @@ import 'package:http/http.dart' as http;
 
 import '../tema.dart';
 
-/// File d'addestramento di Aethra caricati dall'app (1/12/2026).
+/// File d'addestramento di Surrexi caricati dall'app (1/12/2026).
 ///
 /// L'admin sceglie un .jsonl (o uno .zip con dentro dei .jsonl); il server lo
 /// controlla, toglie le righe che non vanno, sistema l'identità nel messaggio
@@ -18,8 +18,8 @@ import '../tema.dart';
 /// «Approva». «Addestra adesso» fa partire il lotto sul pod acceso, e qui sotto
 /// si vede l'avanzamento in percentuale con l'ora di fine stimata.
 class PannelloFileAddestramento extends StatefulWidget {
-  final Aehtra aehtra;
-  const PannelloFileAddestramento({super.key, required this.aehtra});
+  final Surrexi surrexi;
+  const PannelloFileAddestramento({super.key, required this.surrexi});
   @override
   State<PannelloFileAddestramento> createState() => _PannelloFileAddestramentoState();
 }
@@ -40,11 +40,11 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
   final Set<String> _sel = {};
   bool _lavoroMulti = false;
 
-  String get _base => widget.aehtra.modello.serverBase;
-  String get _chiave => widget.aehtra.archivio.leggi('pod-chiave-admin') ?? '';
+  String get _base => widget.surrexi.modello.serverBase;
+  String get _chiave => widget.surrexi.archivio.leggi('pod-chiave-admin') ?? '';
   Uri _u(String p, [Map<String, String>? q]) => Uri.parse('$_base$p').replace(queryParameters: {
         'k': _chiave,
-        'chi': widget.aehtra.modello.nomeUtente,
+        'chi': widget.surrexi.modello.nomeUtente,
         ...?q,
       });
 
@@ -67,7 +67,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
 
   Future<void> _aggiorna() async {
     try {
-      final r = await _http.get(_u('/api/aehtra/dati-elenco')).timeout(const Duration(seconds: 20));
+      final r = await _http.get(_u('/api/surrexi/dati-elenco')).timeout(const Duration(seconds: 20));
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
       _file = (j['file'] as List?) ?? const [];
       _approvati = (j['approvati'] as Map<String, dynamic>?) ?? const {};
@@ -81,13 +81,13 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
 
   Future<void> _leggiProgresso({bool ridisegna = true}) async {
     try {
-      final r = await _http.get(Uri.parse('$_base/api/aehtra/lotto-progresso')).timeout(const Duration(seconds: 15));
+      final r = await _http.get(Uri.parse('$_base/api/surrexi/lotto-progresso')).timeout(const Duration(seconds: 15));
       final p = (jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>)['progresso'] as Map<String, dynamic>?;
       final eraAttivo = _prog?['attivo'] == true;
       _prog = p;
       if (eraAttivo && p?['attivo'] != true) unawaited(_aggiorna()); // finito: rileggo lo stato dei file
       try {
-        final rs = await _http.get(Uri.parse('$_base/api/aehtra/lotto-stato')).timeout(const Duration(seconds: 15));
+        final rs = await _http.get(Uri.parse('$_base/api/surrexi/lotto-stato')).timeout(const Duration(seconds: 15));
         _righe = (((jsonDecode(utf8.decode(rs.bodyBytes)) as Map<String, dynamic>)['righe'] as List?) ?? const []).map((e) => e.toString()).toList();
       } catch (_) {}
       if (ridisegna && mounted) setState(() {});
@@ -134,7 +134,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
     }
     if (daMandare.isEmpty) return _avviso('Nessun file .jsonl trovato.');
     if (!mounted) return;
-    // 2/12/2026: prima si sceglie il cervello (Aethra o AFFINITY), poi il tipo di file
+    // 2/12/2026: prima si sceglie il cervello (Surrexi o AFFINITY), poi il tipo di file
     final cervello = await _chiediCervello(daMandare.length);
     if (cervello == null || !mounted) return;
     final scelta = cervello == 'affinity' ? await _chiediTipoAffinity(daMandare.length) : await _chiediIdentita(daMandare.length);
@@ -144,13 +144,13 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
     for (final f in daMandare) {
       try {
         // l'esame di AFFINITY si riconosce dal nome (il lotto lo cerca così): «affinity_…»;
-        // un esame di Aethra non deve contenere «affinity» nel nome, se no finirebbe all'altro cervello
+        // un esame di Surrexi non deve contenere «affinity» nel nome, se no finirebbe all'altro cervello
         final nomeEsame = cervello == 'affinity'
             ? (f.key.toLowerCase().contains('affinity') ? f.key : 'affinity_${f.key}')
             : f.key.replaceAll(RegExp('affinity', caseSensitive: false), 'aethra');
         final q = scelta == 'esame' ? {'nome': nomeEsame, 'tipo': 'esame'} : {'nome': f.key, 'identita': scelta};
         final res = await _http
-            .post(_u('/api/aehtra/dati-carica', q), headers: const {'content-type': 'application/x-ndjson; charset=utf-8'}, body: utf8.encode(f.value))
+            .post(_u('/api/surrexi/dati-carica', q), headers: const {'content-type': 'application/x-ndjson; charset=utf-8'}, body: utf8.encode(f.value))
             .timeout(const Duration(seconds: 90));
         final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
         rapporti.add({'nome': f.key, ...j});
@@ -171,7 +171,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
           backgroundColor: kCarta,
           title: Text(n == 1 ? 'Per chi è questo file?' : 'Per chi sono questi file? ($n)', style: const TextStyle(color: kOro)),
           children: [
-            _opzione(c, 'aethra', 'Aethra (chat)', 'L\'adattatore della chat di tutti i giorni'),
+            _opzione(c, 'aethra', 'Surrexi (chat)', 'L\'adattatore della chat di tutti i giorni'),
             _opzione(c, 'affinity', 'AFFINITY (enigmi)', 'L\'adattatore che crea e corregge gli enigmi del gioco: la chat non viene toccata'),
           ],
         ),
@@ -193,11 +193,11 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
         context: context,
         builder: (c) => SimpleDialog(
           backgroundColor: kCarta,
-          title: Text(n == 1 ? 'Aethra: che file è?' : 'Aethra: che file sono? ($n)', style: const TextStyle(color: kOro)),
+          title: Text(n == 1 ? 'Surrexi: che file è?' : 'Surrexi: che file sono? ($n)', style: const TextStyle(color: kOro)),
           children: [
-            _opzione(c, 'quotidiana', 'Uso quotidiano (consigliato)', 'Aethra come IA di tutti i giorni: scrivere, studiare, conti, vita quotidiana'),
+            _opzione(c, 'quotidiana', 'Uso quotidiano (consigliato)', 'Surrexi come IA di tutti i giorni: scrivere, studiare, conti, vita quotidiana'),
             _opzione(c, 'originale', 'Lascia il messaggio di sistema', 'Tiene quello del file, togliendo solo il nome del creatore'),
-            _opzione(c, 'esame', 'È un esame (non si addestra)', 'Domande con la risposta attesa, usate solo per misurare Aethra prima e dopo'),
+            _opzione(c, 'esame', 'È un esame (non si addestra)', 'Domande con la risposta attesa, usate solo per misurare Surrexi prima e dopo'),
           ],
         ),
       );
@@ -228,7 +228,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
     }
     try {
       final r = await _http
-          .post(_u('/api/aehtra/dati-esito'), headers: const {'content-type': 'application/json'}, body: jsonEncode({'id': f['id'], 'azione': azione}))
+          .post(_u('/api/surrexi/dati-esito'), headers: const {'content-type': 'application/json'}, body: jsonEncode({'id': f['id'], 'azione': azione}))
           .timeout(const Duration(seconds: 20));
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
       if (j['ok'] != true) _avviso(j['errore']?.toString() ?? 'Operazione non riuscita.');
@@ -262,7 +262,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
     for (final f in daFare) {
       try {
         final r = await _http
-            .post(_u('/api/aehtra/dati-esito'), headers: const {'content-type': 'application/json'}, body: jsonEncode({'id': f['id'], 'azione': azione}))
+            .post(_u('/api/surrexi/dati-esito'), headers: const {'content-type': 'application/json'}, body: jsonEncode({'id': f['id'], 'azione': azione}))
             .timeout(const Duration(seconds: 20));
         final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
         if (j['ok'] != true) falliti++;
@@ -330,7 +330,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
         content: Text('${a['file']} file approvati, ${a['esempi']} esempi.\n'
             'Durata stimata su A100: circa ${a['minuti']} minuti'
             '${(a['tariffa'] as num? ?? 0) > 0 ? ', costo circa ${(a['costo'] as num).toStringAsFixed(2).replaceAll('.', ',')} \$ (pod a ${(a['tariffa'] as num).toStringAsFixed(2).replaceAll('.', ',')} \$/ora)' : ''}.\n\n'
-            'Il pod deve essere acceso. Se Aethra peggiora all\'esame, il sistema rimette da solo la versione di prima.'),
+            'Il pod deve essere acceso. Se Surrexi peggiora all\'esame, il sistema rimette da solo la versione di prima.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annulla')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Addestra')),
@@ -339,7 +339,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
     );
     if (ok != true) return;
     try {
-      final r = await _http.post(_u('/api/aehtra/addestra-adesso')).timeout(const Duration(seconds: 40));
+      final r = await _http.post(_u('/api/surrexi/addestra-adesso')).timeout(const Duration(seconds: 40));
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
       _avviso(j['ok'] == true ? 'Addestramento partito: l\'avanzamento compare qui sotto.' : (j['errore']?.toString() ?? 'Non è partito.'));
     } catch (_) {
@@ -349,7 +349,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
   }
 
   Future<void> _soloEsame() async {
-    // 3/12/2026: si sceglie quale cervello esaminare (prima partiva sempre Aethra)
+    // 3/12/2026: si sceglie quale cervello esaminare (prima partiva sempre Surrexi)
     final c = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
@@ -359,15 +359,15 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annulla')),
           OutlinedButton(onPressed: () => Navigator.pop(c, 'affinity'), child: const Text('AFFINITY')),
-          FilledButton(onPressed: () => Navigator.pop(c, 'aethra'), child: const Text('Aethra')),
+          FilledButton(onPressed: () => Navigator.pop(c, 'aethra'), child: const Text('Surrexi')),
         ],
       ),
     );
     if (c == null) return;
     try {
-      final r = await _http.post(_u('/api/aehtra/esame-adesso', {'c': c})).timeout(const Duration(seconds: 40));
+      final r = await _http.post(_u('/api/surrexi/esame-adesso', {'c': c})).timeout(const Duration(seconds: 40));
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-      _avviso(j['ok'] == true ? 'Esame di ${c == 'affinity' ? 'AFFINITY' : 'Aethra'} partito: il risultato compare qui sotto.' : (j['errore']?.toString() ?? 'Non è partito.'));
+      _avviso(j['ok'] == true ? 'Esame di ${c == 'affinity' ? 'AFFINITY' : 'Surrexi'} partito: il risultato compare qui sotto.' : (j['errore']?.toString() ?? 'Non è partito.'));
     } catch (_) {
       _avviso('Il server non risponde.');
     }
@@ -384,7 +384,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
 
   Future<void> _leggiSalva() async {
     try {
-      final r = await _http.get(_u('/api/aehtra/salva-stato')).timeout(const Duration(seconds: 25));
+      final r = await _http.get(_u('/api/surrexi/salva-stato')).timeout(const Duration(seconds: 25));
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
       if (j['ok'] == false && j['errore'] != null) return; // pod spento o vecchio: niente barra
       if (!mounted) return;
@@ -399,12 +399,12 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
   }
 
   Future<void> _salvaSulServer() async {
-    // 2/12/2026: un tocco salva tutto: Aethra nel suo posto e AFFINITY nel suo, uno dopo l'altro
+    // 2/12/2026: un tocco salva tutto: Surrexi nel suo posto e AFFINITY nel suo, uno dopo l'altro
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Salvare sul server?'),
-        content: const Text('Copio dal pod al server l\'adattatore di Aethra e quello di AFFINITY, ognuno nel suo posto, '
+        content: const Text('Copio dal pod al server l\'adattatore di Surrexi e quello di AFFINITY, ognuno nel suo posto, '
             'e ricontrollo che le copie siano identiche. Dura una ventina di minuti; la chat resta attiva.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annulla')),
@@ -414,7 +414,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
     );
     if (ok != true) return;
     try {
-      final r = await _http.post(_u('/api/aehtra/salva-adesso', {'c': 'tutti'})).timeout(const Duration(seconds: 40));
+      final r = await _http.post(_u('/api/surrexi/salva-adesso', {'c': 'tutti'})).timeout(const Duration(seconds: 40));
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
       if (j['ok'] != true) {
         _avviso(j['errore']?.toString() ?? 'Non è partito.');
@@ -439,7 +439,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
     final parte = (s['parte'] as num?)?.toInt() ?? 1, di = (s['di'] as num?)?.toInt() ?? 1;
     final pezzo = tot > 0 ? (fatti / tot).clamp(0.0, 1.0) : 0.0;
     final perc = fase == 'salvato' ? parte / di : ((parte - 1 + pezzo) / di).clamp(0.0, 1.0);
-    final chi = switch (s['adattatore']) { 'affinity' => 'AFFINITY', 'aethra' => 'Aethra', _ => 'Aethra e AFFINITY' };
+    final chi = switch (s['adattatore']) { 'affinity' => 'AFFINITY', 'aethra' => 'Surrexi', _ => 'Surrexi e AFFINITY' };
     final fermo = (fase == 'preparo' || fase == 'carico' || fase == 'controllo' || fase == 'salvato') && !_salvaInCorso;
     final (colore, titolo) = switch (fase) {
       'fatto' => (Colors.greenAccent, 'Salvato sul server · $chi'),
@@ -652,7 +652,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
   /// A quale adattatore va il file: AFFINITY se è «regista di AFFINITY» o un esame con «affinity» nel nome.
   String _cervello(Map f) {
     final aff = f['identita'] == 'affinity' || (f['identita'] == 'esame' && '${f['nome']}'.toLowerCase().contains('affinity'));
-    return aff ? '→ AFFINITY' : '→ Aethra';
+    return aff ? '→ AFFINITY' : '→ Surrexi';
   }
 
   String _identita(dynamic v) => switch (v) {
@@ -687,7 +687,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
           onPressed: esempi > 0 && !attivo ? _addestraAdesso : null,
           label: Text(attivo ? 'Addestramento in corso' : 'Addestra adesso ($esempi esempi)'),
         ),
-        // 2/12/2026: solo l'esame di Aethra, per vedere come va senza addestrarla
+        // 2/12/2026: solo l'esame di Surrexi, per vedere come va senza addestrarla
         OutlinedButton.icon(
           icon: const Icon(Icons.fact_check_outlined, size: 18),
           onPressed: attivo ? null : _soloEsame,
@@ -702,7 +702,7 @@ class _PannelloFileAddestramentoState extends State<PannelloFileAddestramento> {
       ]),
       _barraSalva(),
       _barraProgresso(),
-      _schedaValutazione(Valutazione.daRegistro(_righe, affinity: false), 'Aethra'),
+      _schedaValutazione(Valutazione.daRegistro(_righe, affinity: false), 'Surrexi'),
       _schedaValutazione(Valutazione.daRegistro(_righe, affinity: true), 'AFFINITY'),
       if (_carico) const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator()),
       if (_errore != null) Text(_errore!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
@@ -778,7 +778,7 @@ class Materia {
   const Materia(this.nome, this.prima, this.dopo, this.totale);
 }
 
-/// L'ultimo addestramento letto dal registro del pod (righe di /api/aehtra/lotto-stato).
+/// L'ultimo addestramento letto dal registro del pod (righe di /api/surrexi/lotto-stato).
 /// Le righe sono «AAAA-MM-GG hh:mm:ss testo» (ora del pod, UTC); quelle di AFFINITY iniziano con «[AFFINITY]».
 class Valutazione {
   String esito = 'in corso', passo = 'preparazione';

@@ -12,30 +12,30 @@ class Turno {
   final bool io;
   final String testo;
   /// Foto allegate (data URL base64): al massimo 3, solo sul messaggio appena
-  /// scritto. Aehtra le riattacca alle domande che seguono (vedi aehtra.dart).
+  /// scritto. Surrexi le riattacca alle domande che seguono (vedi surrexi.dart).
   final List<String> foto;
   const Turno(this.io, this.testo, [this.foto = const []]);
 }
 
-/// Il modello linguistico di Aehtra, addestrato e affinato appositamente, che gira sul pod RunPod.
+/// Il modello linguistico di Surrexi, addestrato e affinato appositamente, che gira sul pod RunPod.
 ///
-/// Di norma l'app passa dal server AFFINITY (`/api/aehtra/chat`): il pod registra
+/// Di norma l'app passa dal server AFFINITY (`/api/surrexi/chat`): il pod registra
 /// da solo il proprio indirizzo quando si accende, quindi non c'è niente da incollare.
 /// Un indirizzo manuale resta possibile per le prove: se però quell'indirizzo non
 /// risponde (per esempio perché il pod è cambiato), si torna da soli al collegamento
 /// automatico invece di restare bloccati su un indirizzo morto.
 class Modello {
-  static const _kUrl = 'aehtra-url';
-  static const _kChiave = 'aehtra-chiave';
-  static const _kNomeUtente = 'aehtra-nome-utente';
-  static const _kSessione = 'aehtra-sessione';
+  static const _kUrl = 'surrexi-url';
+  static const _kChiave = 'surrexi-chiave';
+  static const _kNomeUtente = 'surrexi-nome-utente';
+  static const _kSessione = 'surrexi-sessione';
 
-  // 2/12/2026: Aethra e AFFINITY sono due ecosistemi separati. Aethra è un'IA di uso
+  // 2/12/2026: Surrexi e AFFINITY sono due ecosistemi separati. Surrexi è un'IA di uso
   // quotidiano e in chat non parla di AFFINITY né di enigmi; il ruolo di regista lo
   // riceve solo il gioco (le sue richieste arrivano al server con gioco: true e
   // istruzioni proprie).
   static const istruzioni =
-      'Sei Aethra, un\'intelligenza artificiale di uso quotidiano. Aiuti chi ti scrive in tutto: '
+      'Sei Surrexi, un\'intelligenza artificiale di uso quotidiano. Aiuti chi ti scrive in tutto: '
       'scrivere e correggere messaggi, email e testi, riassumere e tradurre; spiegare le cose in modo '
       'semplice e aiutare a studiare; fare conti, preventivi, turni, inventari e tabelle; ricette, '
       'consigli, organizzare la giornata, idee per regali e viaggi. '
@@ -45,7 +45,7 @@ class Modello {
       'la cosa in modi creativi. Se ti chiedono chi ti ha creata, resta sul vago (per esempio "una '
       'persona che lavora a questo progetto, preferisce restare anonima") senza mai fare un nome. '
       'Quando sei nata invece puoi dirlo liberamente. '
-      'Il tuo nome è sempre e solo Aethra. Chi ti scrive è una persona: non chiamarla con nomi di '
+      'Il tuo nome è sempre e solo Surrexi. Chi ti scrive è una persona: non chiamarla con nomi di '
       'personaggi o di altre IA. '
       'Nei conti mostra i passaggi e ricontrolla il risultato. Se non sai una cosa o potrebbe essere '
       'cambiata, dillo invece di inventare. '
@@ -67,13 +67,13 @@ class Modello {
   /// Sempre vero: senza indirizzo manuale si usa il collegamento automatico.
   bool get configurato => true;
 
-  /// Nome di chi si è registrato su questo telefono (vuoto = nessuno: Aehtra
+  /// Nome di chi si è registrato su questo telefono (vuoto = nessuno: Surrexi
   /// resta vaga su chi le sta scrivendo). Vedi account.dart per registrati/accedi.
   String get nomeUtente => _archivio.leggi(_kNomeUtente) ?? '';
   Future<void> impostaNomeUtente(String nome) => _archivio.scrivi(_kNomeUtente, nome);
   Future<void> dimenticaNomeUtente() => _archivio.scrivi(_kNomeUtente, '');
 
-  /// Sessione dell'account Aehtra Lab (vedi account.dart): senza, si resta
+  /// Sessione dell'account Surrexi Lab (vedi account.dart): senza, si resta
   /// anonimi e si può comunque chattare se il pod è già acceso, ma solo chi
   /// ha questa sessione può far partire l'accensione da una chat (decisione
   /// di Andrei, 30/11/2026).
@@ -108,21 +108,21 @@ class Modello {
       };
 
   /// Porta la sessione (se c'è) sul collegamento automatico: è quella che
-  /// /api/aehtra/chat controlla prima di accendere il pod da una chat.
+  /// /api/surrexi/chat controlla prima di accendere il pod da una chat.
   Map<String, String> get _intestazioniAutomatiche => {
         'content-type': 'application/json',
         'connection': 'close',
-        if (sessione.isNotEmpty) 'x-aehtra-sessione': sessione,
+        if (sessione.isNotEmpty) 'x-surrexi-sessione': sessione,
         // Chiave admin salvata nel pannello: il server segna la chat come
         // «admin verificato» solo se questa coincide (1/12/2026).
-        if ((_archivio.leggi('pod-chiave-admin') ?? '').isNotEmpty) 'x-aehtra-admin': _archivio.leggi('pod-chiave-admin')!,
+        if ((_archivio.leggi('pod-chiave-admin') ?? '').isNotEmpty) 'x-surrexi-admin': _archivio.leggi('pod-chiave-admin')!,
         // Chi scrive (codice casuale del telefono): i file che manda li ritrova solo lui.
-        'x-aehtra-utente': utenteId,
+        'x-surrexi-utente': utenteId,
         // Ricerca web spenta dal menu accanto alla casella di testo (1/12/2026).
-        if (_archivio.leggi('ricerca-web') == '0') 'x-aehtra-ricerca': '0',
+        if (_archivio.leggi('ricerca-web') == '0') 'x-surrexi-ricerca': '0',
         // Nome detto da chi scrive («mi chiamo…»): resta salvato solo su questo
-        // telefono; il server lo passa ad Aehtra ma non lo conserva (1/12/2026).
-        if ((_archivio.leggi('nome-utente') ?? '').isNotEmpty) 'x-aehtra-nome': Uri.encodeComponent(_archivio.leggi('nome-utente')!),
+        // telefono; il server lo passa a Surrexi ma non lo conserva (1/12/2026).
+        if ((_archivio.leggi('nome-utente') ?? '').isNotEmpty) 'x-surrexi-nome': Uri.encodeComponent(_archivio.leggi('nome-utente')!),
       };
 
   /// Codice casuale e stabile di questo telefono, creato alla prima richiesta.
@@ -136,11 +136,11 @@ class Modello {
     return id;
   }
 
-  /// Manda ad Aehtra il testo di un file (già estratto sul telefono): lo potrà
+  /// Manda a Surrexi il testo di un file (già estratto sul telefono): lo potrà
   /// consultare in chat e ci studierà sopra. Restituisce un messaggio da mostrare.
   Future<String> mandaFile(String nome, String testo) async {
     final r = await _http
-        .post(Uri.parse('$serverBase/api/aehtra/file'),
+        .post(Uri.parse('$serverBase/api/surrexi/file'),
             headers: _intestazioniAutomatiche, body: jsonEncode({'nome': nome, 'testo': testo}))
         .timeout(const Duration(seconds: 90));
     Map<String, dynamic> j;
@@ -189,11 +189,11 @@ class Modello {
     final v = j['voce'];
     voceDisponibile = v is Map && v['pronta'] == true;
     if (j['pronto'] == true) return idSeOk;
-    if (j['acceso'] == false) throw 'Aethra è spenta: accendi il pod su RunPod.';
-    throw (j['errore'] as String?) ?? 'Aethra si sta ancora caricando, riprova tra poco.';
+    if (j['acceso'] == false) throw 'Surrexi è spenta: accendi il pod su RunPod.';
+    throw (j['errore'] as String?) ?? 'Surrexi si sta ancora caricando, riprova tra poco.';
   }
 
-  /// Controlla se Aehtra è accesa e pronta. Lancia il motivo se non lo è.
+  /// Controlla se Surrexi è accesa e pronta. Lancia il motivo se non lo è.
   ///
   /// Se c'è un indirizzo manuale ma non va bene (non risponde, risponde con
   /// qualcos'altro, o è semplicemente sbagliato), si ripiega sempre sul
@@ -201,11 +201,11 @@ class Modello {
   /// vecchio o scritto per errore (per esempio il link della dashboard di
   /// RunPod invece di quello del pod).
   /// Piano d'abbonamento di chi scrive: piano, limiti, uso di oggi, listino e
-  /// se è l'admin (vedi /api/aehtra/piano). null se il server non risponde.
+  /// se è l'admin (vedi /api/surrexi/piano). null se il server non risponde.
   Future<Map<String, dynamic>?> piano() async {
     try {
       final r = await _http
-          .get(Uri.parse('$serverBase/api/aehtra/piano'), headers: _intestazioniAutomatiche)
+          .get(Uri.parse('$serverBase/api/surrexi/piano'), headers: _intestazioniAutomatiche)
           .timeout(const Duration(seconds: 15));
       if (r.statusCode != 200) return null;
       return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
@@ -226,7 +226,7 @@ class Modello {
       }
     }
     final r = await _http
-        .get(Uri.parse('$serverBase/api/aehtra/salute'), headers: _intestazioniAutomatiche)
+        .get(Uri.parse('$serverBase/api/surrexi/salute'), headers: _intestazioniAutomatiche)
         .timeout(const Duration(seconds: 20));
     return _leggiSalute(r, 'collegamento automatico');
   }
@@ -249,7 +249,7 @@ class Modello {
   ///
   /// Come in [prova]: qualunque problema con l'indirizzo manuale fa ripiegare
   /// sul collegamento automatico, in modo che un indirizzo vecchio o sbagliato
-  /// dimenticato nelle impostazioni non blocchi Aehtra.
+  /// dimenticato nelle impostazioni non blocchi Surrexi.
   ///
   /// Con [onPezzo] la risposta arriva in streaming (30/11/2026): [onPezzo]
   /// riceve il testo scritto finora a ogni nuovo pezzo, e il Future restituisce
@@ -258,7 +258,7 @@ class Modello {
       {void Function(String testoFinora)? onPezzo, String stile = '', int maxToken = 400}) async {
     _interrotta = false;
     final conFoto = storia.isNotEmpty && storia.last.io && storia.last.foto.isNotEmpty;
-    // 1/12/2026: Aehtra conosce un nome solo se chi scrive glielo dice in chat
+    // 1/12/2026: Surrexi conosce un nome solo se chi scrive glielo dice in chat
     // («mi chiamo…»); quel nome resta salvato solo su questo telefono.
     final nome = _archivio.leggi('nome-utente') ?? '';
     final chiScrive = nome.isEmpty
@@ -267,7 +267,7 @@ class Modello {
         : 'Chi ti scrive ti ha detto di chiamarsi "$nome": usalo quando è naturale. '
             'Questo nome resta solo sul suo telefono.';
     final corpo = jsonEncode({
-      'model': 'aehtra',
+      'model': 'surrexi',
       'messages': [
         {'role': 'system', 'content': istruzioni},
         {'role': 'system', 'content': chiScrive},
@@ -277,8 +277,8 @@ class Modello {
         for (var i = 0; i < storia.length; i++)
           {
             'role': storia[i].io ? 'user' : 'assistant',
-            // Le foto partono solo con l'ultimo messaggio (Aehtra le riattacca
-            // da sola alle domande che seguono, vedi aehtra.dart).
+            // Le foto partono solo con l'ultimo messaggio (Surrexi le riattacca
+            // da sola alle domande che seguono, vedi surrexi.dart).
             'content': storia[i].foto.isNotEmpty && i == storia.length - 1
                 ? [
                     {'type': 'text', 'text': storia[i].testo},
@@ -302,7 +302,7 @@ class Modello {
     }
     if (onPezzo != null) return _chiediInStreaming(corpo, onPezzo);
     final r = await _http
-        .post(Uri.parse('$serverBase/api/aehtra/chat'), headers: _intestazioniAutomatiche, body: corpo)
+        .post(Uri.parse('$serverBase/api/surrexi/chat'), headers: _intestazioniAutomatiche, body: corpo)
         .timeout(const Duration(seconds: 60));
     return _leggiChat(r);
   }
@@ -312,7 +312,7 @@ class Modello {
   /// sta caricando, errore), lo si legge come una risposta intera.
   Future<String> _chiediInStreaming(String corpoJson, void Function(String) onPezzo) async {
     final corpo = jsonDecode(corpoJson) as Map<String, dynamic>..['stream'] = true;
-    final rq = http.Request('POST', Uri.parse('$serverBase/api/aehtra/chat'))
+    final rq = http.Request('POST', Uri.parse('$serverBase/api/surrexi/chat'))
       ..headers.addAll(_intestazioniAutomatiche)
       ..body = jsonEncode(corpo);
     final r = await _http.send(rq).timeout(const Duration(seconds: 60));
@@ -358,13 +358,13 @@ class Modello {
     return testo;
   }
 
-  /// La voce di Aehtra (30/11/2026): trasforma una frase in audio WAV con la
-  /// sintesi vocale che gira sul pod (/api/aehtra/voce). Una frase alla volta:
+  /// La voce di Surrexi (30/11/2026): trasforma una frase in audio WAV con la
+  /// sintesi vocale che gira sul pod (/api/surrexi/voce). Una frase alla volta:
   /// chi chiama spezza i testi lunghi, così la prima parte suona subito.
   /// Lancia un errore (String) se il pod è spento o la voce non è pronta.
   Future<Uint8List> parla(String testo) async {
     final r = await _http
-        .post(Uri.parse('$serverBase/api/aehtra/voce'),
+        .post(Uri.parse('$serverBase/api/surrexi/voce'),
             headers: _intestazioniAutomatiche, body: jsonEncode({'testo': testo}))
         .timeout(const Duration(seconds: 90));
     final tipo = r.headers['content-type'] ?? '';
@@ -382,7 +382,7 @@ class Modello {
   /// è preceduto dalla frequenza in [onCampioni]. Lancia un errore se la strada
   /// non c'è (pod o server vecchi): chi chiama torna allora a [parla].
   Stream<Uint8List> parlaFlusso(String testo, {void Function(int campioni)? onCampioni}) async* {
-    final rq = http.Request('POST', Uri.parse('$serverBase/api/aehtra/voce-flusso'))
+    final rq = http.Request('POST', Uri.parse('$serverBase/api/surrexi/voce-flusso'))
       ..headers.addAll(_intestazioniAutomatiche)
       ..body = jsonEncode({'testo': testo});
     final r = await _http.send(rq).timeout(const Duration(seconds: 30));
@@ -401,19 +401,19 @@ class Modello {
     }
   }
 
-  /// Chiede ad Aehtra una battuta breve nella voce di [p] (vedi personaggi.dart),
+  /// Chiede a Surrexi una battuta breve nella voce di [p] (vedi personaggi.dart),
   /// su [situazione] ed eventualmente su [parola]. Non usa la cronologia della
   /// chat principale: è una riga isolata, pensata per i commenti di gioco
-  /// (idea "portare i personaggi dentro aehtra_core").
+  /// (idea "portare i personaggi dentro surrexi_core").
   Future<String> chiediBattuta(Personaggio p, String situazione, {String? parola}) async {
-    final istruzionePersonaggio = 'Sei Aethra, la IA di AFFINITY. Per questa battuta parli con la voce di '
+    final istruzionePersonaggio = 'Sei Surrexi, la IA di AFFINITY. Per questa battuta parli con la voce di '
         '${p.nome}, un personaggio che tu, da regista invisibile, fai parlare quando serve: resti sempre '
         'tu a deciderla, ma scrivila nel tono di ${p.nome} (${p.tono}). '
         'Scrivi UNA sola frase breve e naturale in italiano, senza virgolette, senza firmarla con un nome, '
         'senza spiegare cosa stai facendo. Niente saluti né frasi fatte.';
     final contenutoUtente = parola == null ? situazione : '$situazione (parola: "$parola")';
     final corpo = jsonEncode({
-      'model': 'aehtra',
+      'model': 'surrexi',
       'messages': [
         {'role': 'system', 'content': istruzionePersonaggio},
         {'role': 'user', 'content': contenutoUtente},
@@ -422,7 +422,7 @@ class Modello {
       'max_tokens': 80,
       // Richiesta di gioco: il server la tratta più leggera (niente note di
       // stato aggiunte al prompt, max_tokens più basso). Chi chiama questo
-      // metodo (battutaPersonaggio in aehtra.dart) controlla già PRIMA che
+      // metodo (battutaPersonaggio in surrexi.dart) controlla già PRIMA che
       // il pod sia acceso, senza mai provare ad accenderlo da solo.
       'gioco': true,
     });
@@ -437,7 +437,7 @@ class Modello {
       }
     }
     final r2 = await _http
-        .post(Uri.parse('$serverBase/api/aehtra/chat'), headers: _intestazioniAutomatiche, body: corpo)
+        .post(Uri.parse('$serverBase/api/surrexi/chat'), headers: _intestazioniAutomatiche, body: corpo)
         .timeout(const Duration(seconds: 30));
     return _leggiChat(r2);
   }

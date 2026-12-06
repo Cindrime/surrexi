@@ -1,8 +1,9 @@
-// Comprare ed eliminare pod dal pannello admin di Aethra (2/12/2026).
-// Tutto passa da qui (server di Aethra), perché la chiave RunPod sta solo qui. Solo admin.
+import { archivioSurrexi } from "./archivio.js";
+// Comprare ed eliminare pod dal pannello admin di Surrexi (2/12/2026).
+// Tutto passa da qui (server di Surrexi), perché la chiave RunPod sta solo qui. Solo admin.
 //   GET  /api/aehtra/pod-offerte          GPU che si possono noleggiare ora: VRAM, prezzo all'ora, disponibilità
 //   POST /api/aehtra/pod-crea             {gpu, cloud?, disco?, nome?, copiaDa}: nuovo pod con le stesse impostazioni
-//                                          di un pod esistente (immagine, porte, variabili) e l'avvio automatico di Aethra
+//                                          di un pod esistente (immagine, porte, variabili) e l'avvio automatico di Surrexi
 //   POST /api/aehtra/pod-elimina          {id, conferma}: elimina un pod SPENTO; «conferma» deve essere il suo nome
 // Comprare = RunPod addebita la tariffa oraria da quando il pod parte. Eliminare cancella anche il suo disco
 // (/workspace): adattatore, log e modello scaricato su quel pod spariscono (l'adattatore resta anche sul server).
@@ -17,7 +18,7 @@ const idSicuro = (id) => String(id || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 
 // stringhe messe dentro la query GraphQL: si usano le regole di JSON, che GraphQL accetta
 const S = (v) => JSON.stringify(String(v == null ? "" : v));
 const chiama = (url, opz) => fetch(url, opz);
-// Il modello di Aethra in 4 bit usa ~10 GB; l'addestramento con Aethra accesa ne vuole ~24.
+// Il modello di Surrexi in 4 bit usa ~10 GB; l'addestramento con Surrexi accesa ne vuole ~24.
 const VRAM_MINIMA = 16;
 
 export async function gestionePod(req, env, percorso) {
@@ -26,7 +27,7 @@ export async function gestionePod(req, env, percorso) {
   const v = k && env.VERIFICA ? await env.VERIFICA.chiave(k) : { admin: false };
   if (!v.admin) return J({ errore: "Serve la chiave admin." }, 403);
   const chiave = String(env.RUNPOD_API_KEY || "");
-  if (!chiave) return J({ errore: "Chiave RunPod mancante nel server di Aethra." }, 500);
+  if (!chiave) return J({ errore: "Chiave RunPod mancante nel server di Surrexi." }, 500);
   let corpo = {};
   if (req.method === "POST") { try { corpo = JSON.parse((await req.text()) || "{}"); } catch (e) { return J({ errore: "json" }, 400); } }
   try {
@@ -77,7 +78,7 @@ async function offerte(chiave, cloud) {
         id: t.id, nome: t.displayName || t.id, vramGb: Number(t.memoryInGb) || null,
         prezzoOra: prezzo > 0 ? prezzo : null,
         disponibilita: p.stockStatus || null, // High, Medium, Low o None
-        // A Aethra bastano ~10 GB; con 40 GB e più l'addestramento gira con la chat accesa
+        // A Surrexi bastano ~10 GB; con 40 GB e più l'addestramento gira con la chat accesa
         adatta: Number(t.memoryInGb) >= 40 ? "chat e addestramento insieme" : Number(t.memoryInGb) >= 24 ? "chat e addestramento (a turno)" : "solo chat",
       };
     })
@@ -123,11 +124,11 @@ async function crea(chiave, j) {
     nota: "Il pod parte acceso: al primo avvio scarica il modello e l'adattatore (10-20 minuti) e da lì costa la tariffa oraria." });
 }
 
-// Il pod che Aethra usa adesso (scelto nel pannello o quello dell'ultimo indirizzo registrato): non si elimina.
+// Il pod che Surrexi usa adesso (scelto nel pannello o quello dell'ultimo indirizzo registrato): non si elimina.
 async function podInUso(env) {
   const usati = new Set();
   try {
-    const dati = env.DATI.get(env.DATI.idFromName("aethra"));
+    const dati = archivioSurrexi(env);
     const pref = await (await dati.rottaPod("/api/aehtra/pod-preferito", "GET", "", null)).json();
     if (pref && pref.id) usati.add(pref.id);
     const url = await (await dati.rottaPod("/api/aehtra/pod", "GET", "", null)).json();
@@ -144,7 +145,7 @@ async function elimina(chiave, j, inUso) {
   const p = d && d.pod;
   if (!p) return J({ errore: "Pod non trovato." }, 404);
   if (String(j.conferma || "").trim() !== String(p.name || p.id)) return J({ errore: "Per eliminarlo scrivi esattamente il nome del pod." }, 400);
-  if (inUso.has(p.id)) return J({ errore: "È il pod che Aethra usa adesso: scegline un altro prima di eliminarlo." }, 409);
+  if (inUso.has(p.id)) return J({ errore: "È il pod che Surrexi usa adesso: scegline un altro prima di eliminarlo." }, 409);
   if (p.desiredStatus === "RUNNING") return J({ errore: "Il pod è acceso: spegnilo prima di eliminarlo." }, 409);
   await gql(chiama, chiave, `mutation { podTerminate(input: { podId: ${S(id)} }) }`);
   return J({ ok: true, id, nome: p.name || id });

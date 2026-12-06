@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_pcm_sound/flutter_pcm_sound.dart';
 import 'package:path_provider/path_provider.dart';
@@ -10,11 +10,11 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'senza_chiavi.dart';
 
-/// Parlare con Aehtra a voce (30/11/2026).
+/// Parlare con Surrexi a voce (30/11/2026).
 ///
 /// - [Dettatura]: il riconoscimento vocale dell'iPhone trasforma in testo
 ///   quello che dici (stessa libreria della dettatura nel gioco AFFINITY).
-/// - [Lettore]: legge ad alta voce le risposte con la voce di Aehtra, sintetizzata
+/// - [Lettore]: legge ad alta voce le risposte con la voce di Surrexi, sintetizzata
 ///   sul pod. Il testo viene diviso in frasi: la prima suona appena è pronta e
 ///   intanto si prepara la successiva, così non si aspetta tutta la risposta.
 class Dettatura {
@@ -22,7 +22,7 @@ class Dettatura {
   static bool? _pronta;
 
   // Ascolto in corso (2/12/2026): dalla seconda frase in poi, su iPhone, il riconoscimento
-  // a volte finiva (pausa senza risultato finale, oppure errore dopo che la voce di Aethra
+  // a volte finiva (pausa senza risultato finale, oppure errore dopo che la voce di Surrexi
   // aveva usato l'audio) senza mai dire «finito»: il microfono restava rosso e la conversazione
   // non andava avanti. Ora la fine arriva sempre, anche dallo stato o da un errore.
   static void Function(String testo, bool finito)? _cb;
@@ -149,7 +149,7 @@ class Lettore {
 
   // --- Lettura in diretta (streaming, 30/11/2026) ---------------------------
   // inizia() → aggiungi(testoFinora) a ogni pezzo → concludi(): ogni frase
-  // completa viene sintetizzata e suonata appena pronta, mentre Aehtra sta
+  // completa viene sintetizzata e suonata appena pronta, mentre Surrexi sta
   // ancora scrivendo il resto.
   final List<_Frase> _coda = [];
   int _consumato = 0;
@@ -274,7 +274,7 @@ class Lettore {
         errore = e;
       } else {
         final testo = senzaChiavi(e);
-        errore = 'La voce di Aethra non è disponibile: ${testo.length > 160 ? testo.substring(0, 160) : testo}';
+        errore = 'La voce di Surrexi non è disponibile: ${testo.length > 160 ? testo.substring(0, 160) : testo}';
       }
     } finally {
       if (giro == _giro) await _chiudiFlusso(); // se nel frattempo è partita un'altra lettura, il lettore è suo
@@ -328,7 +328,7 @@ class Lettore {
   Directory? _cartella;
   Future<File> _fileTemporaneo(int n) async {
     _cartella ??= await getTemporaryDirectory();
-    return File('${_cartella!.path}/aehtra_voce_$n.wav');
+    return File('${_cartella!.path}/surrexi_voce_$n.wav');
   }
 
   // Prima controllava ogni 200 ms se la lettura era stata fermata (consumo

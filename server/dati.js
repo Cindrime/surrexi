@@ -1,4 +1,4 @@
-// Archivio di Aethra (1/12/2026): un Durable Object tutto suo, separato da quello del gioco.
+// Archivio di Surrexi (1/12/2026): un Durable Object tutto suo, separato da quello del gioco.
 // I dati arrivano dal gioco gruppo per gruppo: la prima volta che serve un gruppo, si copiano
 // le sue chiavi (ingresso «Verifica» del gioco) e da lì in poi si leggono e scrivono solo qui.
 import { DurableObject } from "cloudflare:workers";
@@ -56,7 +56,7 @@ export class Dati extends DurableObject {
   }
 
 
-  // ---- Pod e costi (2/12/2026: dal gioco ad Aethra). Chiamato dal gioco con l'ingresso «Pod».
+  // ---- Pod e costi (2/12/2026: dal gioco a Surrexi). Chiamato dal gioco con l'ingresso «Pod».
   cxPod() { return { st: this.ctx.storage, env: this.env, memo: this.memoPod, scrivi: true }; }
   async rottaPod(percorso, metodo, cerca, corpo) {
     const stato = await this.assicura("pod");
@@ -200,7 +200,7 @@ export class Dati extends DurableObject {
         }
         nuova.aggiornata = Date.now();
         await st.put("personalita", nuova);
-        try { await this.env.VERIFICA.logAzione(auth.chi || "", "personalità di Aethra"); } catch (e) {}
+        try { await this.env.VERIFICA.logAzione(auth.chi || "", "personalità di Surrexi"); } catch (e) {}
         return J(nuova);
       }
       return J(attuale);

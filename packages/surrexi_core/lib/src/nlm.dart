@@ -3,7 +3,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// La rete linguistica di Aehtra (prevede la parola successiva), in int8.
+/// La rete linguistica di Surrexi (prevede la parola successiva), in int8.
 /// Stessa architettura e stesso formato del gioco: i file arrivano dal server.
 class Nlm {
   final Map<String, dynamic> meta;

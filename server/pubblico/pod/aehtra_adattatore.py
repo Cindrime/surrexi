@@ -119,7 +119,7 @@ def salva_hf(nota=""):
         from huggingface_hub import HfApi
         api = HfApi(token=tok)
         api.create_repo(repo, private=True, exist_ok=True)
-        nome = ("AFFINITY" if SCOMPARTO == "affinity" else SCOMPARTO) if SCOMPARTO else "Aehtra"
+        nome = ("AFFINITY" if SCOMPARTO == "affinity" else SCOMPARTO) if SCOMPARTO else "Surrexi"
         api.upload_folder(folder_path=A, repo_id=repo, path_in_repo=(SCOMPARTO or None),
                           commit_message=("Adattatore di " + nome + " " + time.strftime("%Y-%m-%d %H:%M") + " " + nota).strip())
         print("Backup su Hugging Face fatto:", repo + ("/" + SCOMPARTO if SCOMPARTO else ""), flush=True)

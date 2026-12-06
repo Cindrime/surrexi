@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Colori e tema di Aehtra, in un solo posto.
+/// Colori e tema di Surrexi, in un solo posto.
 const kSfondo = Color(0xFF121216);
 const kCarta = Color(0xFF1B1B22);
 const kBarra = Color(0xFF23232C);
@@ -8,7 +8,7 @@ const kViola = Color(0xFF9B7BFF);
 const kOro = Color(0xFFE9CF93);
 const kMiaBolla = Color(0xFF2A2A34);
 
-final temaAehtra = ThemeData(
+final temaSurrexi = ThemeData(
   brightness: Brightness.dark,
   scaffoldBackgroundColor: kSfondo,
   colorScheme: const ColorScheme.dark(primary: kViola, secondary: kOro),
@@ -50,5 +50,5 @@ class Tinte {
 
 /// Immagini (segnaposto ritagliati dal collage di ChatGPT, da sostituire).
 const kImgSfondo = 'assets/grafica/sfondo.jpg';
-const kImgAehtraViso = 'assets/grafica/aehtra_viso.png';
+const kImgSurrexiViso = 'assets/grafica/surrexi_viso.png';
 String kImgPersonaggio(String nome, String posa) => 'assets/grafica/personaggi/${nome}_$posa.png';

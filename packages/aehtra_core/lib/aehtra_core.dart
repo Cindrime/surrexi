@@ -1,18 +1,5 @@
-/// Il cervello di Aehtra, separato dalle schermate.
-///
-/// Le app (Lab oggi, Gioco domani) parlano solo con [Aehtra]: lei decide se
-/// rispondere con il suo modello o, senza collegamento, con memoria e piccola rete.
-library aehtra_core;
+import 'package:surrexi_core/surrexi_core.dart';
+export 'package:surrexi_core/surrexi_core.dart';
 
-export 'src/account.dart';
-export 'src/aehtra.dart';
-export 'src/archivio.dart';
-export 'src/contenuti.dart';
-export 'src/conversazioni.dart';
-export 'src/feedback.dart';
-export 'src/memoria.dart';
-export 'src/modello.dart';
-export 'src/nlm.dart';
-export 'src/personaggi.dart';
-export 'src/server.dart';
-export 'src/stile.dart';
+@Deprecated('Usa Surrexi dal pacchetto surrexi_core.')
+typedef Aehtra = Surrexi;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Avvio della voce di Aethra (Qwen3-TTS), 2/12/2026: separato da avvio.sh perché
+# Avvio della voce di Surrexi (Qwen3-TTS), 2/12/2026: separato da avvio.sh perché
 # lo usa anche lotto.sh per riaccenderla dopo un addestramento.
 # Senza abbastanza memoria video (meno di 20 GB in tutto) la voce non parte:
 # la chat ha la precedenza. aehtra_voce.py sceglie da solo il modello grande
@@ -8,7 +8,7 @@ cd /workspace/aehtra/script
 MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -1)
 [ "${MEM:-0}" -ge 20000 ] || { echo "$(date +%H:%M:%S) voce non avviata: scheda da ${MEM:-0} MB, troppo piccola"; exit 0; }
 pgrep -f 'aehtra_voce.py' > /dev/null && { echo "$(date +%H:%M:%S) voce già accesa"; exit 0; }
-# Prima si aspetta che Aethra sia pronta (porta 8000): così l'installazione
+# Prima si aspetta che Surrexi sia pronta (porta 8000): così l'installazione
 # della voce non le ruba banda e CPU mentre scarica e carica il modello.
 for i in $(seq 1 360); do curl -fs -m 5 http://127.0.0.1:8000/salute | grep -q '"pronto":true' && break; sleep 10; done
 command -v sox >/dev/null 2>&1 || (apt-get update -qq && apt-get install -y -qq sox libsox-fmt-all) >/dev/null 2>&1

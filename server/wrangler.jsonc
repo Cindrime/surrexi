@@ -1,5 +1,5 @@
 {
-  // Server di Aethra (1/12/2026): indirizzo proprio aehtra.giveme1m.it, separato dal gioco.
+  // Server di Surrexi (1/12/2026): indirizzo proprio aehtra.giveme1m.it, separato dal gioco.
   // - /pod/*  : gli script del pod (scaricati da avvio.sh a ogni accensione), da pubblico/pod
   // - RunPod  : punto d'ingresso «RunPod» (solo per il Worker del gioco), con la chiave RUNPOD_API_KEY che sta solo qui
   // - il resto: inoltrato al Worker del gioco «affinity» con un service binding, dove per ora
@@ -12,7 +12,8 @@
     { "binding": "GIOCO", "service": "affinity" },
     { "binding": "VERIFICA", "service": "affinity", "entrypoint": "Verifica" }
   ],
-  // archivio di Aethra
+  "vars": { "SURREXI_ARCHIVIO_ID": "462f62a118b5bfda596f82a31f73b0065739b78783afff3a825fb72be581476b" },
+  // archivio di Surrexi
   "durable_objects": { "bindings": [{ "name": "DATI", "class_name": "Dati" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dati"] }],
   "routes": [{ "pattern": "aehtra.giveme1m.it", "custom_domain": true }],

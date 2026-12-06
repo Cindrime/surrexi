@@ -1,22 +1,19 @@
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/services.dart';
 
 /// Versione dell'app mostrata nella schermata «Novità».
-const kVersioneApp = '0.18.27';
+const kVersioneApp = '0.18.28';
 
 /// Le novità di questa versione (schermata «Novità», una volta sola per versione).
 /// REGOLA (Andrei, 2/12/2026): in [kNovita] solo novità del chatbot, cioè cose che
-/// vede chi usa Aethra. Le modifiche di sistema (pannello admin, pod, costi,
+/// vede chi usa Surrexi. Le modifiche di sistema (pannello admin, pod, costi,
 /// addestramento) vanno in [kNovitaAdmin]: le vede solo l'admin. Ogni versione
 /// riparte da liste nuove. Se non c'è niente da mostrare la schermata non compare.
-const kNovita = <String>[];
+const kNovita = <String>['La chat ha un nuovo nome e una nuova icona: Surrexi.'];
 
 // Novità di sistema (pannello admin, pod, addestramento, costi): le vede solo l'admin,
 // nello stesso pannello, sotto quelle della chat (2/12/2026, richiesta di Andrei).
-const kNovitaAdmin = <String>[
-  '«Fai solo l\'esame» chiede quale cervello esaminare: Aethra o AFFINITY.',
-  'Sicurezza: nei messaggi d\'errore la chiave admin non compare più.',
-];
+const kNovitaAdmin = <String>[];
 
 /// Le novità da mostrare: per l'admin anche quelle di sistema.
 List<String> novitaPer(bool admin) => [...kNovita, if (admin) ...kNovitaAdmin];

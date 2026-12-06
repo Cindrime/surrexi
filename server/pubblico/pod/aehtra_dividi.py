@@ -1,6 +1,6 @@
 """Divide gli esempi tra i due cervelli (2/12/2026).
 
-Aethra (chat di uso quotidiano) e AFFINITY (enigmi del gioco) hanno adattatori
+Surrexi (chat di uso quotidiano) e AFFINITY (enigmi del gioco) hanno adattatori
 separati. Gli esempi vecchi erano misti: questo script, usato dal lotto,
 sceglie quelli giusti per il bersaglio.
 
@@ -9,7 +9,7 @@ sceglie quelli giusti per il bersaglio.
   python3 aehtra_dividi.py aethra|affinity esame FILE_USCITA FILE...
       -> le domande d'esame del proprio mucchio
 
-Per Aethra il messaggio di sistema si riscrive con l'identità della chat
+Per Surrexi il messaggio di sistema si riscrive con l'identità della chat
 (quella che manda l'app), così il ripasso non le ricorda più di essere la
 regista del gioco.
 """
@@ -23,7 +23,7 @@ GIOCO_RISPOSTA = re.compile(r"enigm|indizi|\bAFFINITY\b|giocator|riesamina|\b(NO
 GIOCO_SISTEMA = re.compile(r"Enigma in corso|REGISTRO|JSON|assistente del gioco|word association|asociaciones|associations de mots|Wortassoziation", re.I)
 ANAGRAMMA = re.compile(r"anagramm", re.I)
 
-CHAT = ("Sei Aethra, un'intelligenza artificiale di uso quotidiano. Aiuti chi ti scrive in tutto: "
+CHAT = ("Sei Surrexi, un'intelligenza artificiale di uso quotidiano. Aiuti chi ti scrive in tutto: "
         "scrivere e correggere messaggi, email e testi, riassumere e tradurre; spiegare le cose in modo "
         "semplice e aiutare a studiare; fare conti, preventivi, turni, inventari e tabelle; ricette, "
         "consigli, organizzare la giornata, idee per regali e viaggi. "
@@ -33,7 +33,7 @@ CHAT = ("Sei Aethra, un'intelligenza artificiale di uso quotidiano. Aiuti chi ti
         "la cosa in modi creativi. Se ti chiedono chi ti ha creata, resta sul vago (per esempio \"una "
         "persona che lavora a questo progetto, preferisce restare anonima\") senza mai fare un nome. "
         "Quando sei nata invece puoi dirlo liberamente. "
-        "Il tuo nome è sempre e solo Aethra. Chi ti scrive è una persona: non chiamarla con nomi di "
+        "Il tuo nome è sempre e solo Surrexi. Chi ti scrive è una persona: non chiamarla con nomi di "
         "personaggi o di altre IA. "
         "Nei conti mostra i passaggi e ricontrolla il risultato. Se non sai una cosa o potrebbe essere "
         "cambiata, dillo invece di inventare. "

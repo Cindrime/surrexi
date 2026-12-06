@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Servizio enigmi di AFFINITY sul pod (2/12/2026).
 
-Gli enigmi del gioco non sono più un pezzo del ciclo di Aethra (aehtra_avvio.py):
+Gli enigmi del gioco non sono più un pezzo del ciclo di Surrexi (aehtra_avvio.py):
 girano qui, in un processo a parte, con cartella, registro e stato propri.
-Usano lo stesso modello di Aethra (server sulla porta 8000), ma dalla strada
+Usano lo stesso modello di Surrexi (server sulla porta 8000), ma dalla strada
 /enigmi/completions: il server li riconosce e fa sempre passare prima la chat.
 
 Cosa fa, finché il pod è acceso:
@@ -137,7 +137,7 @@ def rivedi(id_modello):
 
 # ---------------------------------------------------------------- casi del Detective (2/12/2026)
 # Gialli preparati qui come gli enigmi: pochi al giorno, controllati e poi approvati dall'admin
-# nel pannello del gioco. Prima di caricarli Aethra li rilegge da revisora (controlla_caso) e
+# nel pannello del gioco. Prima di caricarli Surrexi li rilegge da revisora (controlla_caso) e
 # prova a risolverli conoscendo solo i sospettati e gli indizi veri: se qualcosa non torna o
 # non trova il colpevole, il caso si butta.
 CASI_AL_GIORNO = int(os.environ.get("CASI_AL_GIORNO", "4"))
@@ -194,7 +194,7 @@ REGOLE_CASO = (
     "Le piste false devono essere credibili ma, guardando bene, non reggere. La storia non rivela mai il colpevole: si ferma quando il detective riunisce tutti. "
     "Infine \"finale\": una o due frasi che uniscono gli indizi veri e indicano il colpevole senza nominarlo. ")
 
-# Autocontrollo del caso (2/12/2026): prima della prova «risolvilo da sola», Aethra rilegge il caso da revisora.
+# Autocontrollo del caso (2/12/2026): prima della prova «risolvilo da sola», Surrexi rilegge il caso da revisora.
 REGOLE_CONTROLLO = (
     "Sei la revisora dei gialli del Detective di AFFINITY e controlli un caso prima che arrivi ai giocatori. Regole: "
     "1) gli indizi veri, presi insieme, indicano un solo sospettato, il colpevole; "
@@ -286,7 +286,7 @@ def prompt_verifica(caso):
 
 
 def verifica_caso(caso):
-    """Aethra fa la detective: conosce la storia, i sospettati e solo gli indizi veri. Deve trovare il colpevole."""
+    """Surrexi fa la detective: conosce la storia, i sospettati e solo gli indizi veri. Deve trovare il colpevole."""
     prompt = prompt_verifica(caso)
     try:
         j = _json_oggetto(_testo_modello(prompt, massimo=300, temperatura=0.2)) or {}
@@ -308,7 +308,7 @@ def errori_casi(dati):
 def scrivi_caso(tema, dati, prove=3):
     evita = (dati or {}).get("titoli") or []
     for prova in range(prove):
-        prompt = ("Sei Aethra e scrivi un giallo per il gioco AFFINITY, ambientato in «" + tema + "». " + REGOLE_CASO
+        prompt = ("Sei Surrexi e scrivi un giallo per il gioco AFFINITY, ambientato in «" + tema + "». " + REGOLE_CASO
                   + errori_casi(dati)
                   + (("Non usare questi titoli già scritti: " + ", ".join(evita[-40:]) + ". ") if evita else "")
                   + FORMATO_CASO)
@@ -365,13 +365,13 @@ def crea_casi():
 
 
 def rivedi_casi():
-    """I casi segnalati dall'admin: Aethra li riscrive tenendo conto del perché."""
+    """I casi segnalati dall'admin: Surrexi li riscrive tenendo conto del perché."""
     dati = casi_dal_server()
     n = 0
     for v in (dati or {}).get("casi") or []:
         motivi = "\n".join(f"- {x.get('dove')}: {x.get('motivo')}" for x in v.get("segnalati") or [])
         vecchio = {k: v.get(k) for k in ("titolo", "intro", "sospettati", "colpevole", "movente", "moventiFalsi", "capitoli", "finale")}
-        prompt = ("Sei Aethra. L'admin ha letto questo tuo giallo e ha trovato dei problemi:\n" + motivi
+        prompt = ("Sei Surrexi. L'admin ha letto questo tuo giallo e ha trovato dei problemi:\n" + motivi
                   + "\nRiscrivi il giallo correggendo questi problemi (puoi cambiare quello che serve, ma tieni lo stesso titolo). "
                   + REGOLE_CASO + "\nGiallo da correggere: " + json.dumps(vecchio, ensure_ascii=False) + "\n" + FORMATO_CASO)
         caso = None

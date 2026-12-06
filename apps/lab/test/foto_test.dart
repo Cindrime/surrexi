@@ -2,8 +2,9 @@
 // Si lancia con: flutter test --update-goldens test/foto_test.dart
 import 'dart:convert';
 import 'dart:io';
-import 'package:aehtra/main.dart';
-import 'package:aehtra/tema.dart';
+import 'package:surrexi/main.dart';
+import 'package:surrexi/tema.dart';
+import 'package:surrexi/servizi/impostazioni.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,13 +49,30 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     PathProviderPlatform.instance = _Percorsi(Directory.systemTemp.createTempSync('foto').path);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    for (final name in ['xyz.luan/audioplayers.global', 'xyz.luan/audioplayers.global/events']) {
+      messenger.setMockMethodCallHandler(MethodChannel(name), (_) async => null);
+    }
+    messenger.setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers'), (call) async {
+      if (call.method == 'create') {
+        final id = call.arguments['playerId'];
+        messenger.setMockMethodCallHandler(MethodChannel('xyz.luan/audioplayers/events/$id'), (_) async => null);
+      }
+      return null;
+    });
     SharedPreferences.setMockInitialValues({
-      'aehtra-qa': jsonEncode([
-        {
-          'q': 'Che cos\'è una rete neurale?',
-          'a': 'È un insieme di nodi collegati che imparano dagli esempi, un po\' come i neuroni del cervello: ogni collegamento si rafforza quando porta alla risposta giusta.'
-        },
-      ]),
+      'app-tutorial': '1',
+      'app-versione-vista': kVersioneApp,
+      'app-tema': 'scuro',
+      'conv-indice': jsonEncode(['foto']),
+      'conv-foto': jsonEncode({
+        'id': 'foto',
+        'titolo': 'Reti neurali',
+        'messaggi': [
+          {'io': true, 't': "Che cos'è una rete neurale?"},
+          {'io': false, 't': 'È un insieme di nodi collegati che imparano dagli esempi.'},
+        ],
+      }),
     });
 
     Future<void> aspetta([int ms = 1500]) async {
@@ -65,7 +83,7 @@ void main() {
     Future<void> immagini() async {
       final ctx = tester.element(find.byType(Scaffold).first);
       await tester.runAsync(() async {
-        for (final p in [kImgSfondo, kImgAehtraViso, kImgPersonaggio('aehtra', 'parla')]) {
+        for (final p in [kImgSfondo, kImgSurrexiViso, kImgPersonaggio('surrexi', 'parla')]) {
           await precacheImage(AssetImage(p), ctx);
         }
       });
@@ -76,7 +94,7 @@ void main() {
         expectLater(find.byType(MaterialApp), matchesGoldenFile('foto/$nome.png'));
 
     await tester.runAsync(() async {
-      await tester.pumpWidget(const AehtraApp());
+      await tester.pumpWidget(const SurrexiApp());
       await Future<void>.delayed(const Duration(seconds: 2));
     });
     await tester.pump();
@@ -84,9 +102,10 @@ void main() {
     await aspetta();
     await foto('1_avvio_chat');
 
-    await tester.tap(find.text('Che cos\'è una rete neurale?'));
-    await aspetta();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byTooltip('Conversazioni'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reti neurali'));
+    await tester.pumpAndSettle();
     await foto('2_risposta');
 
     await tester.longPress(find.textContaining('nodi collegati'));

@@ -1,0 +1,7 @@
+{
+  "name": "surrexi",
+  "main": "index.js",
+  "compatibility_date": "2025-11-01",
+  "workers_dev": false,
+  "routes": [{"pattern": "surrexi.giveme1m.it", "custom_domain": true}]
+}

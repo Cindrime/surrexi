@@ -56,7 +56,7 @@ class Conversazione {
   String comeTesto() {
     final b = StringBuffer('$titolo\n\n');
     for (final m in messaggi) {
-      b.writeln(m.io ? 'Tu: ${m.testo}' : 'Aethra: ${m.testo}');
+      b.writeln(m.io ? 'Tu: ${m.testo}' : 'Surrexi: ${m.testo}');
       b.writeln();
     }
     return b.toString().trim();

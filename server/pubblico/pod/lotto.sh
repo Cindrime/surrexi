@@ -1,5 +1,5 @@
 #!/bin/bash
-# Addestramento a lotto di Aethra (1/12/2026): dati verificati + coda del pod.
+# Addestramento a lotto di Surrexi (1/12/2026): dati verificati + coda del pod.
 # Fa tutto da solo e scrive l'andamento in /workspace/lotto_stato.txt
 B=/workspace/aehtra; D=$B/lotto; S=${AFFINITY_URL:-https://aehtra.giveme1m.it}; ST=/workspace/lotto_stato.txt
 UA="Mozilla/5.0 (X11; Linux x86_64) AehtraPod/1.0"
@@ -16,7 +16,7 @@ export BERSAGLIO
 [ "$BERSAGLIO" = "affinity" ] && D=$B/lotto_affinity
 ETI=""; [ "$BERSAGLIO" = "affinity" ] && ETI="[AFFINITY] "
 mkdir -p $D; cd $B/script
-# la chiave del server si prende da Aehtra già accesa, così anche il primo messaggio arriva al server
+# la chiave del server si prende da Surrexi già accesa, così anche il primo messaggio arriva al server
 TP=$(pgrep -f 'uvicorn aehtra_server:app' | head -1); [ -n "$TP" ] && export $(tr '\0' '\n' < /proc/$TP/environ | grep -E '^AFFINITY_TOKEN=' | head -1)
 # l'andamento va anche sul server: il disco del pod si cancella se il pod si ferma (1/12/2026)
 dico() { set -- "$ETI$*"; echo "$(date +%H:%M:%S) $*" >> $ST; curl -s -m 15 --retry 3 --retry-all-errors -A "$UA" -X POST "$S/api/aehtra/lotto-stato?k=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ.get("AFFINITY_TOKEN","")))')" -H 'content-type: application/json' -d "$(python3 -c 'import json,sys;print(json.dumps({"riga":sys.argv[1]}))' "$(date +%H:%M:%S) $*")" > /dev/null 2>&1 || true; }
@@ -49,7 +49,7 @@ for f in aehtra_addestra.py aehtra_valuta.py aehtra_server.py progresso.py aehtr
 PRIV=/workspace/dati_privati
 mkdir -p $PRIV; [ "$PEZZO" = "caricati" ] || [ "$PEZZO" = "esame" ] || ls $PRIV/*.jsonl > /dev/null 2>&1 || { dico "ERRORE: nessun dato in $PRIV"; exit 1; }
 # esame di riserva (2/12/2026): dai file del pod si prendono solo le domande del proprio cervello
-# (prova.jsonl = indovinare la parola, va ad AFFINITY; prova_quotidiano.jsonl = uso comune, va ad Aethra)
+# (prova.jsonl = indovinare la parola, va ad AFFINITY; prova_quotidiano.jsonl = uso comune, va a Surrexi)
 python3 aehtra_dividi.py $BERSAGLIO esame $D/prova.jsonl $PRIV/prova.jsonl $PRIV/prova_quotidiano.jsonl > /dev/null 2>&1 || : > $D/prova.jsonl
 # esame caricato dall'app (file segnati «esame»): se c'è, è quello che vale
 python3 - "$S" "$D" <<'PY' && dico "esame preso dal server: $(wc -l < $D/prova.jsonl) domande"
@@ -116,7 +116,7 @@ fi
 if [ -n "$PEZZO" ]; then
   [ -s $PRIV/$PEZZO.jsonl ] || { dico "ERRORE: manca $PRIV/$PEZZO.jsonl"; exit 1; }
   cp $PRIV/$PEZZO.jsonl $D/nuovi.jsonl
-  # ripasso (2/12/2026): 100 esempi già imparati, ma solo del proprio cervello; per Aethra con l'identità della chat
+  # ripasso (2/12/2026): 100 esempi già imparati, ma solo del proprio cervello; per Surrexi con l'identità della chat
   python3 aehtra_dividi.py $BERSAGLIO ripasso $D/ripasso.jsonl 100 $B/lotto/fatti.jsonl $B/lotto_affinity/fatti.jsonl $(ls $PRIV/*.jsonl 2>/dev/null | grep -v '/prova' | grep -v '/caricati.jsonl$') > /dev/null 2>&1 || : > $D/ripasso.jsonl
 else cat $(ls $PRIV/*.jsonl | grep -v '/prova.jsonl$' | grep -v '/prova_quotidiano.jsonl$' | grep -v '/caricati.jsonl$') > $D/nuovi.jsonl; : > $D/ripasso.jsonl; fi
 grep -q "tok = getattr" aehtra_addestra.py || { dico "ERRORE: script vecchio"; exit 1; }
@@ -139,45 +139,45 @@ MD=$( (cat $D/prova.jsonl; echo "esame-a-gruppi-v1") | md5sum | cut -c1-32)  # 3
 fase esame_prima
 if [ -f $D/esito_prima.json ]; then dico "prima: $(python3 -c "import json;e=json.load(open('$D/esito_prima.json'));print(f\"{e.get('somma',0)} su {e.get('su',0)} | quotidiano {e.get('quotidiano',0)} su {e.get('quotidiano_su',0)}\")") (dall'esame precedente)"
 else VALUTA_PROG=$D/valuta_prog python3 aehtra_valuta.py $D/prova.jsonl $D/esito_prima.json >> $D/log.txt 2>&1; dico "prima: $(tail -1 $D/log.txt)"; fi; echo $MD > $D/esito_prima.md5
-# 3/12/2026 (visto su Thunder): se l'esame «prima» dà zero su tutto, Aethra non ha risposto davvero
+# 3/12/2026 (visto su Thunder): se l'esame «prima» dà zero su tutto, Surrexi non ha risposto davvero
 # (errore del server): non si addestra, altrimenti qualunque risultato «dopo» verrebbe tenuto e salvato.
 ZERO=$(python3 -c "import json;e=json.load(open('$D/esito_prima.json'));print(1 if e.get('somma',0)+e.get('quotidiano',0)+e.get('genera',0)==0 else 0)" 2>/dev/null || echo 1)
-if [ "$ZERO" = "1" ]; then rm -f $D/esito_prima.json $D/esito_prima.md5; dico "ERRORE: l'esame prima ha dato zero su tutto (Aethra non risponde bene): non addestro. Guarda $B/server.log"; kill $SVEGLIA 2>/dev/null; fine_prog "Errore"; exit 1; fi
+if [ "$ZERO" = "1" ]; then rm -f $D/esito_prima.json $D/esito_prima.md5; dico "ERRORE: l'esame prima ha dato zero su tutto (Surrexi non risponde bene): non addestro. Guarda $B/server.log"; kill $SVEGLIA 2>/dev/null; fine_prog "Errore"; exit 1; fi
 PID=$(pgrep -f 'uvicorn aehtra_server:app' | head -1)
 if [ -n "$PID" ]; then tr '\0' '\n' < /proc/$PID/environ | grep -E '^(MODELLO|ADATTATORE|AFFINITY_TOKEN|MODELLO_HF|HF_[A-Z_]*)=' > $D/envs; fi
 ENVS=$(tr '\n' ' ' < $D/envs)
-echo "$ENVS" | grep -q AFFINITY_TOKEN || { dico "ERRORE: variabili di Aehtra non trovate, non tocco nulla"; kill $SVEGLIA; exit 1; }
+echo "$ENVS" | grep -q AFFINITY_TOKEN || { dico "ERRORE: variabili di Surrexi non trovate, non tocco nulla"; kill $SVEGLIA; exit 1; }
 A=$B/adattatore
 if [ "$BERSAGLIO" = "affinity" ]; then
   A=$B/adattatori/affinity; mkdir -p $B/adattatori
-  [ -f $A/adapter_config.json ] || { cp -r $B/adattatore $A && dico "adattatore AFFINITY creato come copia di quello di Aethra"; }
+  [ -f $A/adapter_config.json ] || { cp -r $B/adattatore $A && dico "adattatore AFFINITY creato come copia di quello di Surrexi"; }
   export VALUTA_STRADA=/enigmi/completions
 fi
 export $(echo $ENVS | tr ' ' '\n' | grep -E '^(MODELLO|MODELLO_HF|HF_|AFFINITY_TOKEN)' | xargs) 
 export MODELLO=${MODELLO:-Qwen/Qwen3.5-9B} ADATTATORE=$A DATI=$D/dati.jsonl EPOCHE=${EPOCHE:-2}
-# 16 GB liberi non bastano (visto l'1/12): durante l'addestramento Aehtra resta spenta
+# 16 GB liberi non bastano (visto l'1/12): durante l'addestramento Surrexi resta spenta
 riavvia() { pkill -f 'uvicorn aehtra_server:app'; sleep 8; nohup env $ENVS ADATTATORE=$B/adattatore ADATTATORE_AFFINITY=$B/adattatori/affinity python3 -m uvicorn aehtra_server:app --host 0.0.0.0 --port 8000 >> $B/server.log 2>&1 &
   for i in $(seq 1 90); do sleep 10; curl -s -m 5 127.0.0.1:8000/salute | grep -q '"pronto":true' && return 0; done; return 1; }
 # copia di sicurezza dell'adattatore attuale: si rimette se il nuovo va peggio o non parte (1/12/2026)
 rm -rf $A.precedente; [ -d $A ] && cp -r $A $A.precedente && dico "copia dell'adattatore attuale fatta"
 rimetti() { rm -rf $A.scartato; mv $A $A.scartato 2>/dev/null; [ -d $A.precedente ] && cp -r $A.precedente $A; }
-# GPU grande (>= 40 GB liberi nel complesso): Aehtra resta accesa durante l'addestramento e si addestra senza checkpointing
+# GPU grande (>= 40 GB liberi nel complesso): Surrexi resta accesa durante l'addestramento e si addestra senza checkpointing
 MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -1)
 # la voce (~5-6 GB) si mette in pausa durante l'addestramento se la scheda non è da 80 GB: con esempi
 # lunghi l'addestramento da solo arriva quasi a riempire una A40 (visto il 2/12 con i casi Detective)
 if [ "${MEM:-0}" -lt 60000 ] && pgrep -f 'aehtra_voce.py' > /dev/null; then pkill -f 'aehtra_voce.py'; sleep 5; VOCE_PAUSA=1; dico "voce in pausa durante l'addestramento"; fi
 # 3/12/2026: con esempi lunghi (gialli Detective, ~3.000 token) anche 80 GB senza checkpointing finiscono la memoria
-# (Aehtra accesa + voce + addestramento): sopra i 6.000 caratteri per esempio il checkpointing resta acceso.
+# (Surrexi accesa + voce + addestramento): sopra i 6.000 caratteri per esempio il checkpointing resta acceso.
 LUNGO=$(python3 -c "import sys; print(max((len(r) for r in open(sys.argv[1], encoding='utf-8')), default=0))" $D/dati.jsonl 2>/dev/null)
-if [ "${MEM:-0}" -ge 60000 ] && [ "${LUNGO:-0}" -gt 6000 ]; then dico "GPU da ${MEM} MB ma esempi lunghi (${LUNGO} caratteri): Aehtra resta accesa, addestramento con checkpointing"
-elif [ "${MEM:-0}" -ge 60000 ]; then export GC=0; dico "GPU da ${MEM} MB: Aehtra resta accesa"
-elif [ "${MEM:-0}" -ge 40000 ]; then dico "GPU da ${MEM} MB: Aehtra resta accesa (addestramento con checkpointing)"
-else pkill -f 'uvicorn aehtra_server:app'; sleep 8; dico "Aehtra spenta per addestrare"; fi
+if [ "${MEM:-0}" -ge 60000 ] && [ "${LUNGO:-0}" -gt 6000 ]; then dico "GPU da ${MEM} MB ma esempi lunghi (${LUNGO} caratteri): Surrexi resta accesa, addestramento con checkpointing"
+elif [ "${MEM:-0}" -ge 60000 ]; then export GC=0; dico "GPU da ${MEM} MB: Surrexi resta accesa"
+elif [ "${MEM:-0}" -ge 40000 ]; then dico "GPU da ${MEM} MB: Surrexi resta accesa (addestramento con checkpointing)"
+else pkill -f 'uvicorn aehtra_server:app'; sleep 8; dico "Surrexi spenta per addestrare"; fi
 # 3/12/2026: modo veloce (modello intero + esempi a gruppi); se la prova a 8 passi non riesce si torna al modo di prima
 if [ ! -f $D/prova8_veloce_ok ] && [ "${VELOCE:-1}" != "0" ]; then
   PROVA=8 python3 aehtra_addestra.py >> $D/log.txt 2>&1 && touch $D/prova8_veloce_ok || { export VELOCE=0; dico "modo veloce non riuscito nella prova: addestro nel modo di prima"; }
 fi
-[ "${VELOCE:-1}" != "0" ] || [ -f $D/prova8_ok ] || PROVA=8 python3 aehtra_addestra.py >> $D/log.txt 2>&1 || { dico "ERRORE nella prova a 8 passi: $(tail -3 $D/log.txt | tr '\n' ' ' | cut -c1-300)"; cat $D/coda.jsonl >> $Q 2>/dev/null; rm -f $D/coda.jsonl; riavvia; dico "Aehtra riaccesa senza modifiche"; kill $SVEGLIA; exit 1; }
+[ "${VELOCE:-1}" != "0" ] || [ -f $D/prova8_ok ] || PROVA=8 python3 aehtra_addestra.py >> $D/log.txt 2>&1 || { dico "ERRORE nella prova a 8 passi: $(tail -3 $D/log.txt | tr '\n' ' ' | cut -c1-300)"; cat $D/coda.jsonl >> $Q 2>/dev/null; rm -f $D/coda.jsonl; riavvia; dico "Surrexi riaccesa senza modifiche"; kill $SVEGLIA; exit 1; }
 touch $D/prova8_ok; dico "parto${PEZZO:+ con $PEZZO}"; fase addestramento
 python3 aehtra_addestra.py >> $D/log.txt 2>&1
 ESITO=$?
@@ -186,7 +186,7 @@ if { [ $ESITO -ne 0 ] || [ ! -f $A/adapter_config.json ]; } && [ "${VELOCE:-1}" 
   dico "modo veloce interrotto: $(tail -2 $D/log.txt | tr '\n' ' ' | cut -c1-200) - rifaccio nel modo di prima"; rimetti; export VELOCE=0
   python3 aehtra_addestra.py >> $D/log.txt 2>&1; ESITO=$?
 fi
-if [ $ESITO -ne 0 ] || [ ! -f $A/adapter_config.json ]; then dico "ERRORE in addestramento: $(tail -3 $D/log.txt | tr '\n' ' ' | cut -c1-300)"; cat $D/coda.jsonl >> $Q 2>/dev/null; rm -f $D/coda.jsonl; riavvia; dico "Aehtra riaccesa senza modifiche"; kill $SVEGLIA; exit 1; fi
+if [ $ESITO -ne 0 ] || [ ! -f $A/adapter_config.json ]; then dico "ERRORE in addestramento: $(tail -3 $D/log.txt | tr '\n' ' ' | cut -c1-300)"; cat $D/coda.jsonl >> $Q 2>/dev/null; rm -f $D/coda.jsonl; riavvia; dico "Surrexi riaccesa senza modifiche"; kill $SVEGLIA; exit 1; fi
 dico "addestramento finito: $(grep passo $D/log.txt | tail -1)"
 fase riavvio
 if riavvia; then
@@ -209,5 +209,5 @@ print(', '.join(f'{k} {a.get(k,[0,0])[0]}->{v[0]}/{v[1]}' for k,v in b.items()))
   else dico "${PEZZO:+$PEZZO }TENUTA ($P -> $N2)"; cp $D/esito_dopo.json $D/esito_prima.json; fase salvataggio; [ -n "$PEZZO" ] && cat $D/nuovi.jsonl >> $D/fatti.jsonl; if [ "$BERSAGLIO" = "affinity" ]; then rm -rf $B/adattatori/affinity_backup_$(date +%m%d); cp -r $A $B/adattatori/affinity_backup_$(date +%m%d); dico "adattatore AFFINITY tenuto sul pod (copia in adattatori/affinity_backup_$(date +%m%d))"; ( cd $B/script && ADATTATORE=$A ADATTATORE_C=affinity python3 aehtra_adattatore.py salva "AFFINITY $(date +%d/%m) ${PEZZO:-lotto} $P -> $N2" >> $D/log.txt 2>&1 && dico "adattatore AFFINITY salvato sul server" || dico "ATTENZIONE: adattatore AFFINITY non salvato sul server" ); else ( cd $B/script && ADATTATORE=$A python3 aehtra_adattatore.py salva "lotto $(date +%d/%m) ${PEZZO:-01-05} $P -> $N2" >> $D/log.txt 2>&1 && dico "adattatore nuovo salvato sul server" || dico "ATTENZIONE: adattatore non salvato sul server" ); cat $D/coda.jsonl >> $B/feedback/esempi_imparati.jsonl 2>/dev/null; cat $D/nuovi.jsonl >> $B/feedback/esempi_imparati.jsonl; fi; rm -f $D/coda.jsonl
     # i file dell'app addestrati non si ripropongono
     if [ "$PEZZO" = "caricati" ]; then for i in $(cat $D/caricati_ids); do curl -s -m 15 -A "$UA" -X POST "$S/api/aehtra/dati-esito?k=$(TOKQ)" -H 'content-type: application/json' -d "{\"id\":\"$i\",\"azione\":\"addestrato\"}" > /dev/null; done; dico "file dell'app segnati come addestrati"; fi; fi
-else dico "ERRORE: Aehtra non riparte con l'adattatore nuovo, rimetto quello di prima"; rimetti; riavvia; fi
+else dico "ERRORE: Surrexi non riparte con l'adattatore nuovo, rimetto quello di prima"; rimetti; riavvia; fi
 kill $SVEGLIA; riaccendi_voce; fine_prog "Finito"; dico "FINE${PEZZO:+ pezzo $PEZZO}"

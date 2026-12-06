@@ -5,9 +5,9 @@ import 'archivio.dart';
 import 'server.dart';
 
 /// Coda dei feedback: si salvano in un file sul telefono e partono verso il server
-/// quando c'è rete. Aehtra li ritira quando viene accesa sul pod.
+/// quando c'è rete. Surrexi li ritira quando viene accesa sul pod.
 class CodaFeedback {
-  static const _kDisp = 'aehtra-dispositivo';
+  static const _kDisp = 'surrexi-dispositivo';
   final File file;
   final Archivio _archivio;
   final Server _server;
@@ -33,7 +33,7 @@ class CodaFeedback {
   Future<void> aggiungi(Map<String, dynamic> evento) async {
     try {
       await file.parent.create(recursive: true);
-      final utente = _archivio.leggi('aehtra-nome-utente') ?? '';
+      final utente = _archivio.leggi('surrexi-nome-utente') ?? '';
       final e = {
         ...evento,
         'dispositivo': dispositivo,

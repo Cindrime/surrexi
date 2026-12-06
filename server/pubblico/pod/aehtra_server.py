@@ -1,5 +1,5 @@
 """
-Server di chat compatibile OpenAI per il modello di Aethra (Qwen3.5-9B + LoRA,
+Server di chat compatibile OpenAI per il modello di Surrexi (Qwen3.5-9B + LoRA,
 dal 30/11/2026 — prima era Qwen3-8B), pensato per girare sul pod RunPod e
 rispondere all'app AFFINITY tramite il proxy /api/aehtra/chat del sito.
 
@@ -30,7 +30,7 @@ from pydantic import BaseModel
 # AutoModelForMultimodalLM + AutoProcessor invece di AutoModelForCausalLM +
 # AutoTokenizer. Import difensivo: se la libreria transformers installata sul
 # pod è troppo vecchia per avere questa classe, NON deve bloccare l'avvio di
-# tutto il server (altrimenti Aethra resterebbe completamente giù) — si torna
+# tutto il server (altrimenti Surrexi resterebbe completamente giù) — si torna
 # alle classi classiche, e se anche quelle non bastano per questo modello
 # l'errore resta comunque contenuto dentro _carica() più sotto, visibile in
 # /salute invece di far crashare il processo.
@@ -47,15 +47,15 @@ MODELLO_HF_FALLBACK = os.environ.get("MODELLO_HF", "Qwen/Qwen3.5-9B")
 # se presente viene applicato sopra il modello di base già caricato.
 ADATTATORE = os.environ.get("ADATTATORE", "/workspace/aehtra/adattatore")
 # Livello 2 (2/12/2026): secondo adattatore, solo per gli enigmi di AFFINITY. Stesso modello di base
-# in memoria (+~110 MB): la chat usa l'adattatore di Aethra, /enigmi/completions usa questo.
+# in memoria (+~110 MB): la chat usa l'adattatore di Surrexi, /enigmi/completions usa questo.
 ADATTATORE_AFFINITY = os.environ.get("ADATTATORE_AFFINITY", "/workspace/aehtra/adattatori/affinity")
 # Scritto da pod/aehtra_avvio.py dopo ogni tentativo di riaddestramento: lo
 # leggiamo qui solo per mostrarlo in /salute, senza dover guardare i log a mano.
 STATO_RIADDESTRAMENTO = os.environ.get("AEHTRA_DIR", "/workspace/aehtra") + "/stato_riaddestramento.json"
 SYSTEM_PROMPT = (
-    "Sei Aethra, l'intelligenza artificiale e regista di AFFINITY, creata da Andrei, un gioco di associazioni di parole. "
+    "Sei Surrexi, l'intelligenza artificiale e regista di AFFINITY, creata da Andrei, un gioco di associazioni di parole. "
     "NOVA, ATLAS, LOKI, NYX ed ECHO sono personaggi del gioco che tu fai parlare quando serve: non sei nessuno di loro, "
-    "il tuo nome resta sempre e solo Aethra. Rispondi sempre in italiano, con frasi chiare e naturali, gentile e un po' giocosa."
+    "il tuo nome resta sempre e solo Surrexi. Rispondi sempre in italiano, con frasi chiare e naturali, gentile e un po' giocosa."
 )
 
 app = FastAPI()
@@ -84,9 +84,9 @@ def _carica():
                 try:
                     print("Carico anche l'adattatore di AFFINITY:", ADATTATORE_AFFINITY, flush=True)
                     model.load_adapter(ADATTATORE_AFFINITY, adapter_name="affinity")
-                    model.set_adapter("default")  # la chat resta sempre su quello di Aethra
+                    model.set_adapter("default")  # la chat resta sempre su quello di Surrexi
                     _stato["adattatori"] = ["default", "affinity"]
-                except Exception as e:  # senza il secondo, gli enigmi usano quello di Aethra come prima
+                except Exception as e:  # senza il secondo, gli enigmi usano quello di Surrexi come prima
                     print("Adattatore di AFFINITY non caricato:", e, flush=True)
         model.eval()
         _stato["tok"] = tok
@@ -99,11 +99,11 @@ def _carica():
 
 
 # --- Motore veloce: vLLM (30/11/2026) ----------------------------------------
-# Con transformers in 4-bit (bitsandbytes) Aehtra scrive lenta. Se sul pod c'è
+# Con transformers in 4-bit (bitsandbytes) Surrexi scrive lenta. Se sul pod c'è
 # l'ambiente di vLLM (/workspace/aehtra/venv-vllm, installato in sottofondo da
 # avvio.sh), si avvia vLLM con una versione del modello già compressa per lui
 # (INT4 W4A16) e questo server gli passa le domande. Se vLLM non parte entro il
-# tempo limite, si torna al motore di prima (transformers), così Aehtra non resta
+# tempo limite, si torna al motore di prima (transformers), così Surrexi non resta
 # mai senza modello. AEHTRA_MOTORE=transformers forza il motore di prima.
 VLLM_PY = os.environ.get("AEHTRA_VLLM_PY", "/workspace/aehtra/venv-vllm/bin/python")
 VLLM_MODELLO = os.environ.get("AEHTRA_VLLM_MODELLO", "RedHatAI/Qwen3.5-9B-quantized.w4a16")
@@ -123,7 +123,7 @@ def _avvia_vllm():
     quota = os.environ.get("AEHTRA_VLLM_MEMORIA", "0.7")  # il resto della GPU resta alla voce (il modello da solo occupa ~9,4 GB)
     cmd = [
         VLLM_PY, "-m", "vllm.entrypoints.openai.api_server",
-        "--model", VLLM_MODELLO, "--served-model-name", "aehtra",
+        "--model", VLLM_MODELLO, "--served-model-name", "surrexi", "aehtra",
         "--host", "127.0.0.1", "--port", str(VLLM_PORTA),
         "--gpu-memory-utilization", quota, "--max-model-len", os.environ.get("AEHTRA_VLLM_CONTESTO", "8192"),
         "--limit-mm-per-prompt", '{"image": 0, "video": 0}',
@@ -158,7 +158,7 @@ def _avvio():
     try:
         if _avvia_vllm():
             _stato.update(motore="vllm", pronto=True, errore=None)
-            print("Aehtra pronta con vLLM.", flush=True)
+            print("Surrexi pronta con vLLM.", flush=True)
             return
     except Exception as e:
         print("vLLM non disponibile:", e, flush=True)
@@ -248,7 +248,7 @@ def salute():
     return risposta
 
 
-# --- La voce di Aethra (30/11/2026) -----------------------------------------
+# --- La voce di Surrexi (30/11/2026) -----------------------------------------
 # La sintesi vocale gira in un processo a parte (pod/aehtra_voce.py, ambiente
 # Python separato su 127.0.0.1:8765): qui la si inoltra soltanto.
 # Porta 8765: la 8001 è già occupata da un servizio dell'immagine RunPod
@@ -326,7 +326,7 @@ def _chat_vllm(msgs, req):
     """Passa la domanda a vLLM (API compatibile OpenAI): stesso formato di
     risposta, sia intera sia in streaming."""
     corpo = json.dumps({
-        "model": "aehtra",
+        "model": "surrexi",
         "messages": msgs,
         "max_tokens": min(int(req.max_tokens or 300), int(os.environ.get("MAX_TOKENS", "8000"))),
         "temperature": max(req.temperature or 0.7, 0.0),
@@ -359,12 +359,12 @@ def _chat_vllm(msgs, req):
     with urllib.request.urlopen(rq, timeout=300) as r:
         j = json.loads(r.read())
     testo = ((j.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-    return {"choices": [{"message": {"role": "assistant", "content": testo.strip()}}], "created": int(time.time()), "model": "aehtra"}
+    return {"choices": [{"message": {"role": "assistant", "content": testo.strip()}}], "created": int(time.time()), "model": "surrexi"}
 
 
 def _fine_turno(tok):
     """Id dei segni che chiudono un turno (<|im_end|>, <|endoftext|>…). Se il modello usa una
-    generation_config senza <|im_end|>, il testo non si ferma e Aethra continua a scrivere da sola
+    generation_config senza <|im_end|>, il testo non si ferma e Surrexi continua a scrivere da sola
     anche i turni dell'utente («user… assistant…»): qui si indicano espliciti."""
     t = getattr(tok, "tokenizer", tok)
     ids = set()
@@ -457,7 +457,7 @@ def _parti(c):
 
 
 # --- Due strade, chat ed enigmi (2/12/2026) -----------------------------------
-# Stesso modello, ma il server sa chi chiama: la chat (app di Aethra, gioco)
+# Stesso modello, ma il server sa chi chiama: la chat (app di Surrexi, gioco)
 # arriva da /v1/chat/completions, gli enigmi di AFFINITY dal servizio a parte
 # (aehtra_enigmi.py) da /enigmi/completions. Gli enigmi vanno uno alla volta e
 # partono solo quando nessuna chat sta generando: la chat passa sempre prima.
@@ -589,7 +589,7 @@ def _rispondi(req: RichiestaChat, adattatore=None):
     return {
         "choices": [{"message": {"role": "assistant", "content": risposta}}],
         "created": int(time.time()),
-        "model": "aehtra",
+        "model": "surrexi",
     }
 
 
@@ -651,14 +651,14 @@ def lotto_avvia(request: Request):
         return {"ok": False, "errore": "C'è già un addestramento in corso."}
     s = os.environ.get("AFFINITY_URL", "https://aehtra.giveme1m.it")
     cmd = (f"cd /workspace/aehtra/script && curl -fsSL {s}/pod/lotto.sh -o lotto_app.sh && "
-           # prima la chat (Aethra), poi gli enigmi (AFFINITY): ognuno solo se ha file approvati
+           # prima la chat (Surrexi), poi gli enigmi (AFFINITY): ognuno solo se ha file approvati
            "PEZZO=caricati EPOCHE=1 BERSAGLIO=aethra bash lotto_app.sh > /workspace/lotto_app.log 2>&1; "
            "PEZZO=caricati EPOCHE=1 BERSAGLIO=affinity bash lotto_app.sh > /workspace/lotto_app_affinity.log 2>&1")
     subprocess.Popen(["bash", "-c", cmd], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return {"ok": True}
 
 
-# 2/12/2026: tasto «Salva sul server» nell'app: copia l'adattatore (Aethra o AFFINITY) sul server
+# 2/12/2026: tasto «Salva sul server» nell'app: copia l'adattatore (Surrexi o AFFINITY) sul server
 # principale, con l'avanzamento in /workspace/salva_stato.json per la barra di caricamento.
 SALVA_STATO = "/workspace/salva_stato.json"
 
@@ -671,7 +671,7 @@ def _token_ok(request):
 @app.post("/lotto/salva")
 def lotto_salva(request: Request, c: str = "tutti"):
     """Salva sul server principale gli adattatori presenti sul pod, ognuno nel suo posto:
-    Aethra (chat) nel posto principale, AFFINITY nel suo scomparto (c=affinity). c=tutti: entrambi, uno dopo l'altro."""
+    Surrexi (chat) nel posto principale, AFFINITY nel suo scomparto (c=affinity). c=tutti: entrambi, uno dopo l'altro."""
     import subprocess
     if not _token_ok(request):
         return Response(status_code=403, content='{"ok":false,"errore":"chiave sbagliata"}', media_type="application/json")
@@ -692,7 +692,7 @@ def lotto_salva(request: Request, c: str = "tutti"):
         os.replace(SALVA_STATO + ".tmp", SALVA_STATO)
 
     def lavora():
-        nomi = {"aethra": "Aethra", "affinity": "AFFINITY"}
+        nomi = {"aethra": "Surrexi", "affinity": "AFFINITY"}
         esiti, errori = [], []
         for i, x in enumerate(scelti, 1):
             cartella, scomparto = posti[x]
@@ -740,7 +740,7 @@ def lotto_esame(request: Request, c: str = "aethra"):
     if gira:
         return {"ok": False, "errore": "C'è già un addestramento in corso."}
     s = os.environ.get("AFFINITY_URL", "https://aehtra.giveme1m.it")
-    # 2/12/2026: solo l'esame di Aethra, senza addestrare né toccare l'adattatore
+    # 2/12/2026: solo l'esame di Surrexi, senza addestrare né toccare l'adattatore
     cmd = (f"cd /workspace/aehtra/script && curl -fsSL {s}/pod/lotto.sh -o lotto_app.sh && "
            f"PEZZO=esame SOLO_ESAME=1 BERSAGLIO={'affinity' if c == 'affinity' else 'aethra'} bash lotto_app.sh > /workspace/lotto_esame.log 2>&1")
     subprocess.Popen(["bash", "-c", cmd], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

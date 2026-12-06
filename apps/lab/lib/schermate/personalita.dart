@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -8,13 +8,13 @@ import '../servizi/voce.dart';
 import '../tema.dart';
 import '../servizi/senza_chiavi.dart';
 
-/// Personalità di Aehtra (30/11/2026, pannello admin): il carattere con cui
+/// Personalità di Surrexi (30/11/2026, pannello admin): il carattere con cui
 /// risponde in chat e la voce con cui parla. Valgono per tutti; si salvano sul
-/// server (/api/aehtra/personalita). Il carattere vale dal messaggio dopo; la
+/// server (/api/surrexi/personalita). Il carattere vale dal messaggio dopo; la
 /// voce nuova viene preparata dal pod entro qualche minuto.
 class PersonalitaPage extends StatefulWidget {
-  final Aehtra aehtra;
-  const PersonalitaPage({super.key, required this.aehtra});
+  final Surrexi surrexi;
+  const PersonalitaPage({super.key, required this.surrexi});
   @override
   State<PersonalitaPage> createState() => _PersonalitaPageState();
 }
@@ -23,7 +23,7 @@ class _PersonalitaPageState extends State<PersonalitaPage> {
   final _http = http.Client();
   final _carattere = TextEditingController();
   final _voce = TextEditingController();
-  late final Lettore _lettore = Lettore(widget.aehtra.modello)
+  late final Lettore _lettore = Lettore(widget.surrexi.modello)
     ..onCambio = () {
       if (mounted) setState(() {});
     };
@@ -49,8 +49,8 @@ class _PersonalitaPageState extends State<PersonalitaPage> {
     'Dolce': 'Voce femminile giovane, dolce e morbida, italiana, tono affettuoso e tranquillo, ritmo lento e rilassato.',
   };
 
-  String get _chiave => widget.aehtra.archivio.leggi('pod-chiave-admin') ?? '';
-  String get _base => widget.aehtra.modello.serverBase;
+  String get _chiave => widget.surrexi.archivio.leggi('pod-chiave-admin') ?? '';
+  String get _base => widget.surrexi.modello.serverBase;
 
   @override
   void initState() {
@@ -69,7 +69,7 @@ class _PersonalitaPageState extends State<PersonalitaPage> {
 
   Future<void> _carica() async {
     try {
-      final r = await _http.get(Uri.parse('$_base/api/aehtra/personalita')).timeout(const Duration(seconds: 15));
+      final r = await _http.get(Uri.parse('$_base/api/surrexi/personalita')).timeout(const Duration(seconds: 15));
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
       _carattere.text = (j['carattere'] as String?) ?? '';
       _voce.text = (j['voce'] as String?) ?? '';
@@ -86,7 +86,7 @@ class _PersonalitaPageState extends State<PersonalitaPage> {
 
   Future<void> _aggiornaStatoVoce() async {
     try {
-      final r = await _http.get(Uri.parse('$_base/api/aehtra/salute')).timeout(const Duration(seconds: 10));
+      final r = await _http.get(Uri.parse('$_base/api/surrexi/salute')).timeout(const Duration(seconds: 10));
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
       final v = j['voce'] as Map<String, dynamic>?;
       String s;
@@ -112,7 +112,7 @@ class _PersonalitaPageState extends State<PersonalitaPage> {
     setState(() => _salvo = true);
     try {
       final r = await _http
-          .post(Uri.parse('$_base/api/aehtra/personalita?k=${Uri.encodeComponent(_chiave)}&chi=Andrei'),
+          .post(Uri.parse('$_base/api/surrexi/personalita?k=${Uri.encodeComponent(_chiave)}&chi=Andrei'),
               headers: {'content-type': 'application/json'},
               body: jsonEncode({'carattere': _carattere.text.trim(), 'voce': _voce.text.trim()}))
           .timeout(const Duration(seconds: 15));
@@ -133,7 +133,7 @@ class _PersonalitaPageState extends State<PersonalitaPage> {
 
   Future<void> _ascolta() async {
     if (_lettore.parlando) return _lettore.ferma();
-    final errore = await _lettore.leggi('Ciao, sono Aethra. Questa è la mia voce: ti piace come suono?');
+    final errore = await _lettore.leggi('Ciao, sono Surrexi. Questa è la mia voce: ti piace come suono?');
     if (errore != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errore)));
     _aggiornaStatoVoce();
   }
@@ -173,7 +173,7 @@ class _PersonalitaPageState extends State<PersonalitaPage> {
         backgroundColor: kCarta,
         appBar: AppBar(
           backgroundColor: const Color(0xE01A1540),
-          title: const Text('Personalità di Aethra', style: TextStyle(color: kOro)),
+          title: const Text('Personalità di Surrexi', style: TextStyle(color: kOro)),
           iconTheme: const IconThemeData(color: kOro),
         ),
         body: _carico

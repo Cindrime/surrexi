@@ -1,13 +1,13 @@
 #!/bin/bash
 # Addestramento su Thunder Compute (3/12/2026).
-# La chat di Aethra resta su RunPod: qui si addestra soltanto, poi l'adattatore va sul server
+# La chat di Surrexi resta su RunPod: qui si addestra soltanto, poi l'adattatore va sul server
 # (aehtra.giveme1m.it) e il pod di RunPod lo riprende alla prossima accensione.
 # Uso, sull'istanza Thunder:
 #   curl -fsSL https://aehtra.giveme1m.it/pod/thunder.sh -o thunder.sh && bash thunder.sh
 S=${AFFINITY_URL:-https://aehtra.giveme1m.it}
 B=/workspace/aehtra
 echo
-echo "=== Addestramento di Aethra su Thunder ==="
+echo "=== Addestramento di Surrexi su Thunder ==="
 echo
 # 1. la chiave del server: la scrive Andrei, non si vede mentre la scrivi
 if [ -z "$AFFINITY_TOKEN" ]; then
@@ -18,7 +18,7 @@ export AFFINITY_TOKEN
 # 2. cosa addestrare
 echo
 echo "Cosa vuoi addestrare?"
-echo "  1 = la chat di Aethra"
+echo "  1 = la chat di Surrexi"
 echo "  2 = gli enigmi di AFFINITY"
 read -r -p "Scrivi 1 oppure 2 e premi Invio: " SCELTA
 case "$SCELTA" in
@@ -59,18 +59,18 @@ python3 -c "import torch, transformers, peft, bitsandbytes, fastapi; assert torc
 echo "Scarico gli adattatori dal server..."
 python3 aehtra_adattatore.py scarica
 ADATTATORE=$B/adattatori/affinity ADATTATORE_C=affinity python3 aehtra_adattatore.py scarica
-# 7. Aethra accesa qui (serve per l'esame prima e dopo). Non si registra: la chat resta su RunPod.
+# 7. Surrexi accesa qui (serve per l'esame prima e dopo). Non si registra: la chat resta su RunPod.
 export MODELLO=Qwen/Qwen3.5-9B MODELLO_HF=Qwen/Qwen3.5-9B AEHTRA_VOCE=0
 pkill -f 'uvicorn aehtra_server:app' 2>/dev/null; sleep 2
 nohup env AFFINITY_TOKEN="$AFFINITY_TOKEN" MODELLO=$MODELLO MODELLO_HF=$MODELLO_HF ADATTATORE=$B/adattatore ADATTATORE_AFFINITY=$B/adattatori/affinity \
   python3 -m uvicorn aehtra_server:app --host 127.0.0.1 --port 8000 >> $B/server.log 2>&1 &
-echo "Accendo Aethra e scarico il modello (10-20 minuti la prima volta)..."
+echo "Accendo Surrexi e scarico il modello (10-20 minuti la prima volta)..."
 for i in $(seq 1 180); do
   curl -s -m 5 127.0.0.1:8000/salute | grep -q '"pronto":true' && break
   sleep 10
 done
-curl -s -m 5 127.0.0.1:8000/salute | grep -q '"pronto":true' || { echo "Aethra non si accende: guarda $B/server.log"; exit 1; }
-echo "Aethra pronta."
+curl -s -m 5 127.0.0.1:8000/salute | grep -q '"pronto":true' || { echo "Surrexi non si accende: guarda $B/server.log"; exit 1; }
+echo "Surrexi pronta."
 # l'esame «prima» si rifà sempre con il server appena acceso
 rm -f $B/lotto/esito_prima.* $B/lotto_affinity/esito_prima.*
 # 8. addestramento con i file caricati e approvati nell'app. Gira da solo anche se chiudi la finestra.

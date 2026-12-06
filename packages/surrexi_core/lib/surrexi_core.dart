@@ -1,0 +1,18 @@
+/// Il cervello di Surrexi, separato dalle schermate.
+///
+/// Le app (Lab oggi, Gioco domani) parlano solo con [Surrexi]: lei decide se
+/// rispondere con il suo modello o, senza collegamento, con memoria e piccola rete.
+library surrexi_core;
+
+export 'src/account.dart';
+export 'src/surrexi.dart';
+export 'src/archivio.dart';
+export 'src/contenuti.dart';
+export 'src/conversazioni.dart';
+export 'src/feedback.dart';
+export 'src/memoria.dart';
+export 'src/modello.dart';
+export 'src/nlm.dart';
+export 'src/personaggi.dart';
+export 'src/server.dart';
+export 'src/stile.dart';

@@ -4,7 +4,7 @@
 // Con la GraphQL non si possono correggere porte/variabili/comando del pod (PATCH): si risponde 501 e si salta quel passo.
 
 const GQL = "https://api.runpod.io/graphql";
-// Chi fa davvero la chiamata HTTP (1/12/2026): di solito il server di Aethra, che ha la chiave RunPod
+// Chi fa davvero la chiamata HTTP (1/12/2026): di solito il server di Surrexi, che ha la chiave RunPod
 // (vedi usaChiamata, impostata da worker.js). I parametri «chiama = predefinita» si valutano a ogni chiamata.
 let predefinita = (url, opz) => fetch(url, opz);
 export function usaChiamata(f) { predefinita = f; }
@@ -115,7 +115,7 @@ export async function elencoPodCompleto(chiave, chiama = predefinita) {
   return pods;
 }
 
-// Un pod acceso ma con 0 GPU (RunPod lo riavvia «solo CPU» quando la sua GPU non è libera) non serve ad Aethra.
+// Un pod acceso ma con 0 GPU (RunPod lo riavvia «solo CPU» quando la sua GPU non è libera) non serve a Surrexi.
 export function senzaGpu(p) {
   const n = p && (p.gpuCount != null ? p.gpuCount : p.gpu && p.gpu.count);
   return n != null && Number(n) === 0;

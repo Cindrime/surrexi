@@ -16,7 +16,7 @@ D = sys.argv[1] if len(sys.argv) > 1 else "/workspace/aehtra/lotto"
 FASI = [("preparazione", 2, 60), ("esame_prima", 12, 420), ("addestramento", 66, 900),
         ("riavvio", 4, 180), ("esame_dopo", 10, 420), ("salvataggio", 6, 420)]
 NOMI = {"preparazione": "Preparazione", "esame_prima": "Esame prima", "addestramento": "Addestramento",
-        "riavvio": "Riavvio di Aethra", "esame_dopo": "Esame dopo", "salvataggio": "Salvataggio sul server"}
+        "riavvio": "Riavvio di Surrexi", "esame_dopo": "Esame dopo", "salvataggio": "Salvataggio sul server"}
 
 
 def leggi(p, d=""):

@@ -1,4 +1,4 @@
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../servizi/impostazioni.dart';
@@ -45,13 +45,13 @@ Future<void> condividiTesto(BuildContext context, String testo, {String? oggetto
 /// Storico delle conversazioni: si apre scorrendo dal bordo sinistro o dal
 /// menu. Ricerca per parola, archivio, esporta e cancella (con conferma).
 class StoricoChat extends StatefulWidget {
-  final Aehtra aehtra;
+  final Surrexi surrexi;
   final String apertaId;
   final void Function(Conversazione c) onApri;
   final VoidCallback onNuova;
   final void Function(String id) onEliminata;
   const StoricoChat(
-      {super.key, required this.aehtra, required this.apertaId, required this.onApri, required this.onNuova, required this.onEliminata});
+      {super.key, required this.surrexi, required this.apertaId, required this.onApri, required this.onNuova, required this.onEliminata});
   @override
   State<StoricoChat> createState() => _StoricoChatState();
 }
@@ -66,7 +66,7 @@ class _StoricoChatState extends State<StoricoChat> {
     super.dispose();
   }
 
-  Conversazioni get _c => widget.aehtra.conversazioni;
+  Conversazioni get _c => widget.surrexi.conversazioni;
 
   List<Conversazione> get _lista {
     final q = _cerca.text.trim();
@@ -208,7 +208,7 @@ class _StoricoChatState extends State<StoricoChat> {
 /// pannello dal basso. La chat resta sotto, in primo piano.
 Future<void> apriMenuChat(
   BuildContext context, {
-  required Aehtra aehtra,
+  required Surrexi surrexi,
   required Impostazioni imp,
   required bool admin,
   required bool voceDisponibile,
@@ -241,7 +241,7 @@ Future<void> apriMenuChat(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
             child: Text(n.toUpperCase(), style: TextStyle(color: t.testo3, fontSize: 11.5, letterSpacing: .8, fontWeight: FontWeight.w600)),
           );
-      final nome = aehtra.modello.nomeUtente;
+      final nome = surrexi.modello.nomeUtente;
       return ConIndietro(tasto: false, child: SafeArea(
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -253,7 +253,7 @@ Future<void> apriMenuChat(
                 secondary: Icon(Icons.science_outlined, color: t.testo2),
                 title: Text('Modalità prova', style: TextStyle(color: t.testo)),
                 subtitle: Text('Le risposte non vanno nei feedback e la chat non si salva', style: TextStyle(color: t.testo3, fontSize: 12)),
-                value: aehtra.prova,
+                value: surrexi.prova,
                 onChanged: (v) => Navigator.pop(s, v ? 'prova-on' : 'prova-off'),
               ),
             ],
@@ -268,7 +268,7 @@ Future<void> apriMenuChat(
             voce(Icons.shield_outlined, 'Dati e privacy', 'dati', sotto: 'Cosa resta salvato sul telefono'),
             // la voce resta solo finché le novità di questa versione non sono state viste
             if (novitaPer(admin).isNotEmpty && !imp.novitaViste) voce(Icons.auto_awesome_outlined, 'Novità', 'novita', sotto: 'Versione $kVersioneApp'),
-            voce(Icons.help_outline, 'Come funziona Aethra', 'tutorial'),
+            voce(Icons.help_outline, 'Come funziona Surrexi', 'tutorial'),
             sezione('Account'),
             voce(Icons.person_outline, nome.isNotEmpty ? 'Account · $nome' : 'Accedi', 'account'),
             voce(Icons.workspace_premium_outlined, 'Il tuo piano', 'piano'),
@@ -296,7 +296,7 @@ Future<void> apriMenuChat(
       pannelloAdmin();
     case 'prova-on':
     case 'prova-off':
-      aehtra.prova = scelta == 'prova-on';
+      surrexi.prova = scelta == 'prova-on';
       cambiato();
     case 'novita':
       await mostraNovita(context, imp, admin: admin);
@@ -310,7 +310,7 @@ Future<void> apriMenuChat(
                 data: Theme.of(context),
                 child: _PaginaImpostazioni(
                   quale: scelta,
-                  aehtra: aehtra,
+                  surrexi: surrexi,
                   imp: imp,
                   voceDisponibile: voceDisponibile,
                   voceAttiva: voceAttiva,
@@ -324,7 +324,7 @@ Future<void> apriMenuChat(
 
 class _PaginaImpostazioni extends StatefulWidget {
   final String quale;
-  final Aehtra aehtra;
+  final Surrexi surrexi;
   final Impostazioni imp;
   final bool voceDisponibile;
   final bool voceAttiva;
@@ -332,7 +332,7 @@ class _PaginaImpostazioni extends StatefulWidget {
   final VoidCallback cambiato;
   const _PaginaImpostazioni(
       {required this.quale,
-      required this.aehtra,
+      required this.surrexi,
       required this.imp,
       required this.voceDisponibile,
       required this.voceAttiva,
@@ -345,7 +345,7 @@ class _PaginaImpostazioni extends StatefulWidget {
 class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
   late bool _voce = widget.voceAttiva;
 
-  Stile get _s => widget.aehtra.stile;
+  Stile get _s => widget.surrexi.stile;
 
   Widget _scelta(String titolo, Map<String, String> opzioni, String attuale, Future<void> Function(String) imposta) {
     final t = Tinte.di(context);
@@ -379,8 +379,8 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
         SwitchListTile(
           title: const Text('Leggi le risposte ad alta voce'),
           subtitle: Text(widget.voceDisponibile
-              ? 'Con la voce di Aethra'
-              : 'Con la voce del telefono (quella di Aethra si accende con il pod)'),
+              ? 'Con la voce di Surrexi'
+              : 'Con la voce del telefono (quella di Surrexi si accende con il pod)'),
           value: _voce,
           onChanged: (v) {
             widget.cambiaVoce();
@@ -411,7 +411,7 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Text('Così appariranno le risposte di Aethra.', style: TextStyle(fontSize: 16 * imp.testo)),
+        child: Text('Così appariranno le risposte di Surrexi.', style: TextStyle(fontSize: 16 * imp.testo)),
       ),
       const SizedBox(height: 14),
       SwitchListTile(
@@ -428,7 +428,7 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
   }
 
   List<Widget> _dati() {
-    final a = widget.aehtra;
+    final a = widget.surrexi;
     final c = a.conversazioni;
     final kb = (c.dimensione / 1024).toStringAsFixed(1);
     final t = Tinte.di(context);
@@ -440,13 +440,13 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
         child: Text(
-            'Queste cose restano solo su questo telefono. Le domande e le risposte arrivano anche al server di Aethra '
+            'Queste cose restano solo su questo telefono. Le domande e le risposte arrivano anche al server di Surrexi '
             'per migliorarla, senza il tuo nome.',
             style: TextStyle(color: t.testo3, fontSize: 13)),
       ),
       riga('Conversazioni salvate', '${c.numero} · $kb KB'),
-      riga('Nome che hai detto ad Aethra', a.nome.isEmpty ? 'nessuno' : a.nome),
-      riga('Cose che Aethra ricorda senza collegamento', '${a.memoria.quante}'),
+      riga('Nome che hai detto a Surrexi', a.nome.isEmpty ? 'nessuno' : a.nome),
+      riga('Cose che Surrexi ricorda senza collegamento', '${a.memoria.quante}'),
       riga('Bozza del messaggio', widget.imp.bozza.isEmpty ? 'vuota' : '${widget.imp.bozza.length} caratteri'),
       const Divider(),
       ListTile(
@@ -494,7 +494,7 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
 /// Tutorial di prima apertura: tre schermate, si può saltare.
 Future<void> mostraTutorial(BuildContext context, Impostazioni imp) async {
   const pagine = [
-    ('👋', 'Ciao, sono Aethra', 'Un\'intelligenza artificiale per tutti i giorni: scrivere, spiegare, fare conti, organizzare, tradurre.'),
+    ('👋', 'Ciao, sono Surrexi', 'Un\'intelligenza artificiale per tutti i giorni: scrivere, spiegare, fare conti, organizzare, tradurre.'),
     ('📷', 'Foto e file', 'Col tasto + mandi fino a 3 foto (puoi ritagliarle) o un file. Puoi continuare a chiedermi della foto anche dopo: «Altro?», «Cosa c\'è scritto?».'),
     ('⚙️', 'Su misura per te', 'Dal menu in alto a destra scegli lunghezza, tono e lingua delle risposte. Scorri dal bordo sinistro per lo storico. Sotto ogni risposta: 👍 👎, copia, ascolta, chiedi di nuovo.'),
   ];

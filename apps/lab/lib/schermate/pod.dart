@@ -1,33 +1,33 @@
 import 'dart:convert';
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../tema.dart';
 import 'indietro.dart';
 
-/// Pannello per accendere o spegnere il pod che ospita Aehtra, senza passare
+/// Pannello per accendere o spegnere il pod che ospita Surrexi, senza passare
 /// dal sito di RunPod. Solo per Andrei: serve la chiave admin del sito.
-Future<void> apriPod(BuildContext context, Aehtra aehtra) => showModalBottomSheet<void>(
+Future<void> apriPod(BuildContext context, Surrexi surrexi) => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: kCarta,
-      builder: (_) => ConIndietro(child: _Pod(aehtra)),
+      builder: (_) => ConIndietro(child: _Pod(surrexi)),
     );
 
 enum _StatoPod { sconosciuto, acceso, spento, transizione }
 
 class _Pod extends StatefulWidget {
-  final Aehtra aehtra;
-  const _Pod(this.aehtra);
+  final Surrexi surrexi;
+  const _Pod(this.surrexi);
   @override
   State<_Pod> createState() => _PodState();
 }
 
 class _PodState extends State<_Pod> {
   static const _kChiave = 'pod-chiave-admin';
-  static const _base = 'https://aehtra.giveme1m.it';
+  static const _base = 'https://surrexi.giveme1m.it';
 
-  late final _chiave = TextEditingController(text: widget.aehtra.archivio.leggi(_kChiave) ?? '');
+  late final _chiave = TextEditingController(text: widget.surrexi.archivio.leggi(_kChiave) ?? '');
   final _http = http.Client();
   _StatoPod _stato = _StatoPod.sconosciuto;
   String? _statoGrezzo;
@@ -73,9 +73,9 @@ class _PodState extends State<_Pod> {
   Future<void> _leggiStato({bool silenzioso = false}) async {
     final k = _chiave.text.trim();
     if (k.isEmpty) return;
-    await widget.aehtra.archivio.scrivi(_kChiave, k);
+    await widget.surrexi.archivio.scrivi(_kChiave, k);
     if (!silenzioso && mounted) setState(() => _errore = null);
-    final j = await _chiamata(Uri.parse('$_base/api/aehtra/pod-stato-macchina?k=${Uri.encodeComponent(k)}'));
+    final j = await _chiamata(Uri.parse('$_base/api/surrexi/pod-stato-macchina?k=${Uri.encodeComponent(k)}'));
     if (j == null) {
       if (mounted) setState(() => _stato = _StatoPod.sconosciuto);
       return;
@@ -104,7 +104,7 @@ class _PodState extends State<_Pod> {
       setState(() => _errore = 'Metti prima la chiave admin.');
       return;
     }
-    await widget.aehtra.archivio.scrivi(_kChiave, k);
+    await widget.surrexi.archivio.scrivi(_kChiave, k);
     setState(() {
       _occupato = true;
       _errore = null;
@@ -115,7 +115,7 @@ class _PodState extends State<_Pod> {
     // aperto il pannello): si controlla lo stato vero appena prima di
     // decidere se accendere o spegnere, così il tasto fa sempre la cosa
     // giusta anche se il pallino è ancora grigio.
-    final statoJ = await _chiamata(Uri.parse('$_base/api/aehtra/pod-stato-macchina?k=${Uri.encodeComponent(k)}'));
+    final statoJ = await _chiamata(Uri.parse('$_base/api/surrexi/pod-stato-macchina?k=${Uri.encodeComponent(k)}'));
     if (statoJ == null) {
       if (mounted) setState(() => _occupato = false);
       return;
@@ -140,8 +140,8 @@ class _PodState extends State<_Pod> {
     }
 
     final percorso = statoVero == 'RUNNING' ? 'pod-spegni' : 'pod-accendi';
-    final chi = Uri.encodeComponent(widget.aehtra.modello.nomeUtente);
-    final j = await _chiamata(Uri.parse('$_base/api/aehtra/$percorso?k=${Uri.encodeComponent(k)}&chi=$chi'), post: true);
+    final chi = Uri.encodeComponent(widget.surrexi.modello.nomeUtente);
+    final j = await _chiamata(Uri.parse('$_base/api/surrexi/$percorso?k=${Uri.encodeComponent(k)}&chi=$chi'), post: true);
     if (mounted) setState(() => _occupato = false);
     if (j != null) {
       Future.delayed(const Duration(seconds: 3), () {
@@ -168,9 +168,9 @@ class _PodState extends State<_Pod> {
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Pod Aethra', style: TextStyle(color: kOro, fontSize: 18, fontWeight: FontWeight.w700)),
+          const Text('Pod Surrexi', style: TextStyle(color: kOro, fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          const Text('Accendi o spegni la macchina che ospita Aethra, senza passare dal sito di RunPod.',
+          const Text('Accendi o spegni la macchina che ospita Surrexi, senza passare dal sito di RunPod.',
               style: TextStyle(color: Colors.white60, fontSize: 13)),
           const SizedBox(height: 14),
           if (_chiave.text.trim().isEmpty)

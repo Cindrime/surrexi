@@ -1,24 +1,14 @@
 import 'dart:convert';
 
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 /// Client ID web del progetto Firebase "AFFINITY" (affinity-b564f), dedicato
-/// all'app Aehtra Lab: serve a "serverClientId" perché Google rilasci un
-/// id-token verificabile dal nostro server (vedi /api/aehtra/account-google),
+/// all'app Surrexi Lab: serve a "serverClientId" perché Google rilasci un
+/// id-token verificabile dal nostro server (vedi /api/surrexi/account-google),
 /// indipendentemente dal sistema di account del gioco.
 const _kGoogleWebClientId =
     '35793393749-gqsv32q9mogrqhm95k3dq4bevmd6tei2.apps.googleusercontent.com';
-
-/// Client ID iOS (lo stesso dentro CLIENT_ID in GoogleService-Info.plist).
-/// Va passato esplicitamente qui: senza, su alcune versioni del plugin
-/// google_sign_in la SDK nativa di Google non trova nessuna configurazione
-/// attiva e l'app si chiude di colpo (crash nativo "No active configuration.
-/// Make sure GIDClientID is set in Info.plist."), invece di restituire un
-/// errore gestibile da Dart. Passandolo qui non serve affidarsi al
-/// riconoscimento automatico di GoogleService-Info.plist.
-const _kGoogleIosClientId =
-    '35793393749-3e0tmmq2n3691sat0humlcq9pvpcm6ua.apps.googleusercontent.com';
 
 /// "Accedi con Google", per ora solo su iOS (vedi nota sulla firma instabile
 /// delle build Android in CI, che rende il SHA-1 di Google non affidabile).
@@ -28,7 +18,7 @@ Future<EsitoAccount> accediConGoogle(Server server) async {
   try {
     final google = GoogleSignIn(
       scopes: const ['email'],
-      clientId: _kGoogleIosClientId,
+      // Su iOS il plugin usa GIDClientID dal plist generato per questo bundle.
       serverClientId: _kGoogleWebClientId,
     );
     final account = await google.signIn();
@@ -41,7 +31,7 @@ Future<EsitoAccount> accediConGoogle(Server server) async {
     if (idToken == null) {
       return const EsitoAccount(ok: false, errore: 'Google non ha restituito un token valido.');
     }
-    final r = await server.post('/api/aehtra/account-google', {'idToken': idToken});
+    final r = await server.post('/api/surrexi/account-google', {'idToken': idToken});
     Map<String, dynamic> j;
     try {
       j = jsonDecode(r.body) as Map<String, dynamic>;

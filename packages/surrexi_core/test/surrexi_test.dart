@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -23,7 +23,7 @@ class ServerFinto {
   http.Client get client => MockClient((req) async {
         if (!acceso) throw const SocketException('spento');
         auth = req.headers['authorization'];
-        sessioneRicevuta = req.headers['x-aehtra-sessione'];
+        sessioneRicevuta = req.headers['x-surrexi-sessione'];
         if (req.url.path == '/api/fb/eventi') {
           ricevuti.addAll((jsonDecode(req.body) as List).cast<Map<String, dynamic>>());
           return json({'n': ricevuti.length});
@@ -32,14 +32,14 @@ class ServerFinto {
           chiamateSalute++;
           return json({'pronto': true});
         }
-        if (req.url.path == '/api/aehtra/salute') {
+        if (req.url.path == '/api/surrexi/salute') {
           chiamateSalute++;
           return json(podAcceso ? {'pronto': true, 'acceso': true} : {'pronto': false, 'acceso': false});
         }
-        if (req.url.path == '/api/aehtra/chat' && !podAcceso) {
+        if (req.url.path == '/api/surrexi/chat' && !podAcceso) {
           return json({'errore': 'Nessun modello collegato al momento (pod spento).'}, 503);
         }
-        if (req.url.path == '/v1/chat/completions' || req.url.path == '/api/aehtra/chat') {
+        if (req.url.path == '/v1/chat/completions' || req.url.path == '/api/surrexi/chat') {
           percorso = req.url.path;
           ultima = jsonDecode(req.body) as Map<String, dynamic>;
           final msgs = ultima!['messages'] as List;
@@ -55,9 +55,9 @@ class ServerFinto {
       });
 }
 
-Future<Aehtra> nuova(ServerFinto s, {String url = 'https://pod-8000.proxy.runpod.net/v1/'}) async {
+Future<Surrexi> nuova(ServerFinto s, {String url = 'https://pod-8000.proxy.runpod.net/v1/'}) async {
   final arc = ArchivioInMemoria();
-  final a = Aehtra(
+  final a = Surrexi(
     memoria: Memoria(arc),
     modello: Modello(arc, client: s.client, serverBase: 'https://srv.test'),
     contenuti: Contenuti(Directory.systemTemp, arc, Server()),
@@ -69,6 +69,20 @@ Future<Aehtra> nuova(ServerFinto s, {String url = 'https://pod-8000.proxy.runpod
 }
 
 void main() {
+  test('migra sessione, memoria e lezione senza sovrascrivere modifiche successive', () async {
+    final archivio = ArchivioInMemoria();
+    await archivio.scrivi('aehtra-sessione', 'precedente');
+    await archivio.scrivi('aehtra-qa', '[]');
+    await archivio.scriviInt('aehtra-lez', 7);
+    await migraArchivioSurrexi(archivio);
+    expect(archivio.leggi('surrexi-sessione'), 'precedente');
+    expect(archivio.leggi('surrexi-qa'), '[]');
+    expect(archivio.leggiInt('surrexi-lez'), 7);
+    await archivio.scrivi('surrexi-sessione', '');
+    await migraArchivioSurrexi(archivio);
+    expect(archivio.leggi('surrexi-sessione'), '');
+  });
+
   test('la memoria ricorda domande simili e sopravvive al riavvio', () async {
     final arc = ArchivioInMemoria();
     final m = Memoria(arc);
@@ -93,10 +107,10 @@ void main() {
     await a.rispondi('Come ti chiami?');
     final msgs = s.ultima!['messages'] as List;
     expect(msgs.first['role'], 'system');
-    expect(msgs.first['content'], contains('Aethra'));
+    expect(msgs.first['content'], contains('Surrexi'));
     expect(msgs[1]['role'], 'system');
     expect(msgs.length, 5); // istruzioni + chi scrive + domanda + risposta + domanda
-    expect(s.ultima!['model'], 'aehtra');
+    expect(s.ultima!['model'], 'surrexi');
     expect(s.percorso, '/v1/chat/completions');
     expect(s.auth, 'Bearer segreta');
   });
@@ -118,7 +132,7 @@ void main() {
     expect(await a.modello.prova(), 'collegamento automatico');
     final r = await a.rispondi('Ciao');
     expect(r.fonte, Fonte.modello);
-    expect(s.percorso, '/api/aehtra/chat');
+    expect(s.percorso, '/api/surrexi/chat');
   });
 
   test('senza sessione non manda l\'header; con una sessione impostata, sì', () async {
@@ -269,7 +283,7 @@ void main() {
     await c.salva(x);
     expect(c.elenco().map((x) => x.id), ['2']);
     expect(c.elenco(archiviate: true).map((x) => x.id), ['1']);
-    expect(c.leggi('2')!.comeTesto(), contains('Aethra: Ecco i turni'));
+    expect(c.leggi('2')!.comeTesto(), contains('Surrexi: Ecco i turni'));
     await c.elimina('2');
     expect(c.numero, 1);
     await c.eliminaTutte();

@@ -1,6 +1,6 @@
 import 'archivio.dart';
 
-/// Come deve rispondere Aethra: lunghezza, tono, tipo di risposta e lingua.
+/// Come deve rispondere Surrexi: lunghezza, tono, tipo di risposta e lingua.
 /// Si sceglie dal menu della chat e resta salvato sul telefono (2/12/2026).
 class Stile {
   static const lunghezze = {

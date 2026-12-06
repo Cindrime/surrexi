@@ -9,13 +9,13 @@ class Coppia {
   Map<String, String> toJson() => {'q': q, 'a': a};
 }
 
-/// Memoria di Aehtra: ricorda ciò che ha imparato e risponde da sola.
+/// Memoria di Surrexi: ricorda ciò che ha imparato e risponde da sola.
 /// Le chiavi di salvataggio sono le stesse della versione 0.3: aggiornando l'app
 /// non si perde niente.
 class Memoria {
-  static const _kQa = 'aehtra-qa';
-  static const _kStat = 'aehtra-stat';
-  static const _kLez = 'aehtra-lez';
+  static const _kQa = 'surrexi-qa';
+  static const _kStat = 'surrexi-stat';
+  static const _kLez = 'surrexi-lez';
   static const massimo = 3000;
   static const _stop = {
     'il', 'lo', 'la', 'i', 'gli', 'le', 'un', 'uno', 'una', 'di', 'a', 'da', 'in', 'con',

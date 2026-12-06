@@ -4,7 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'archivio.dart';
 import 'server.dart';
 
-/// Tiene aggiornati i file di Aehtra (rete, modelli, dati) scaricandoli dal server
+/// Tiene aggiornati i file di Surrexi (rete, modelli, dati) scaricandoli dal server
 /// e sostituendo quelli vecchi. Se la rete manca o un file è rovinato, resta il precedente.
 class Contenuti {
   /// Cartella dove stanno i file (l'app la sceglie, di solito ".../contenuti").

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prova di Aethra su enigmi mai visti in addestramento (1/12/2026).
+"""Prova di Surrexi su enigmi mai visti in addestramento (1/12/2026).
 Uso: aehtra_valuta.py prova.jsonl esito.json  — chiede al server locale di
 indovinare la parola dai 5 indizi e conta le risposte giuste per lingua; in
 più salva tre risposte di chat libera in italiano, da rileggere a mano."""
@@ -20,7 +20,7 @@ def chiedi(msgs, max_tokens=40, temperature=0.0):
     return json.loads(urllib.request.urlopen(rq, timeout=120).read())["choices"][0]["message"]["content"]
 
 tutte_righe = [json.loads(r) for r in open(sys.argv[1]) if r.strip()]
-# 2/12/2026: righe «genera» = Aethra scrive un giallo lungo o un lotto di enigmi, controllati in automatico
+# 2/12/2026: righe «genera» = Surrexi scrive un giallo lungo o un lotto di enigmi, controllati in automatico
 gen = [r for r in tutte_righe if r.get("genera")]
 tutte_righe = [r for r in tutte_righe if not r.get("genera")] + gen
 # 1/12/2026: righe «quotidiano» = esame di uso comune (scrivere, studiare, conti, vita quotidiana),
@@ -120,7 +120,7 @@ def chiedi_lungo(msgs, max_tokens, temperature=0.7):
 
 def prova_caso(r):
     """Giallo lungo: formato valido, 5 capitoli con parola nascosta, almeno 700 parole di storia,
-    5 indizi veri e 4 falsi, e Aethra deve risolverlo conoscendo solo storia, sospettati e indizi veri."""
+    5 indizi veri e 4 falsi, e Surrexi deve risolverlo conoscendo solo storia, sospettati e indizi veri."""
     import aehtra_enigmi as E
     caso, motivo = E.pulisci_caso(E._json_oggetto(chiedi_lungo(r["messages"], 7000)), r.get("tema", ""))
     if not caso:
@@ -142,7 +142,7 @@ ETICHETTE = re.compile(r"^(categoria|definizione|ambito|sinonimi?|spesso compare
 
 def prova_enigmi(r):
     """Lotto di enigmi: almeno 2 su 3 validi (5 indizi, non svelano la parola, primo indizio non da etichetta)
-    e indovinati dalla stessa Aethra con i soli indizi."""
+    e indovinati dalla stessa Surrexi con i soli indizi."""
     import aehtra_avvio as A
     lotto = A.estrai_enigmi(chiedi_lungo(r["messages"], 1400, 0.8))
     validi = [e for e in lotto if isinstance(e, dict) and not A.enigma_ok(e, set()) and not ETICHETTE.search(str(e["indizi"][0]).strip())]

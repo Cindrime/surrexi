@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CLIENT_ID</key>
-	<string>35793393749-3e0tmmq2n3691sat0humlcq9pvpcm6ua.apps.googleusercontent.com</string>
+	<string>35793393749-lrc4duqv32cp40vv6m99nup4fmjcftsv.apps.googleusercontent.com</string>
 	<key>REVERSED_CLIENT_ID</key>
-	<string>com.googleusercontent.apps.35793393749-3e0tmmq2n3691sat0humlcq9pvpcm6ua</string>
+	<string>com.googleusercontent.apps.35793393749-lrc4duqv32cp40vv6m99nup4fmjcftsv</string>
 	<key>API_KEY</key>
 	<string>AIzaSyBO4tuosKh_SD4VCYgP4gooFHQAhGOPH3M</string>
 	<key>GCM_SENDER_ID</key>
@@ -13,7 +13,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.affinityla.aehtra</string>
+	<string>com.cindrime.surrexi</string>
 	<key>PROJECT_ID</key>
 	<string>affinity-b564f</string>
 	<key>STORAGE_BUCKET</key>
@@ -29,6 +29,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:35793393749:ios:66b695e348e2898b869cdc</string>
+	<string>1:35793393749:ios:f81f67b2c2445363869cdc</string>
 </dict>
 </plist>

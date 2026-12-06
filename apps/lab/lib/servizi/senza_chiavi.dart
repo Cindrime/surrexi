@@ -3,6 +3,6 @@
 String senzaChiavi(Object? errore) {
   var t = errore?.toString() ?? '';
   t = t.replaceAllMapped(RegExp(r'([?&](k|key|token|chiave|access_token)=)[^&\s)]+', caseSensitive: false), (m) => '${m[1]}•••');
-  t = t.replaceAllMapped(RegExp(r'(x-aehtra-admin|authorization|bearer)(\s*[:=]?\s*)\S+', caseSensitive: false), (m) => '${m[1]}${m[2]}•••');
+  t = t.replaceAllMapped(RegExp(r'(x-(?:surrexi|aehtra)-admin|authorization|bearer)(\s*[:=]?\s*)\S+', caseSensitive: false), (m) => '${m[1]}${m[2]}•••');
   return t;
 }

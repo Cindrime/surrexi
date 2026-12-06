@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../tema.dart';
@@ -10,9 +10,9 @@ class Msg {
   final String testo;
   final String? nota;
   final bool pensa;
-  /// Per le risposte di Aehtra: la domanda a cui rispondono (serve per correggerle).
+  /// Per le risposte di Surrexi: la domanda a cui rispondono (serve per correggerle).
   final String? domanda;
-  /// Risposta che Aehtra sta ancora scrivendo (streaming).
+  /// Risposta che Surrexi sta ancora scrivendo (streaming).
   final bool inDiretta;
   /// Foto mandate con il messaggio (al massimo 3, solo per mostrarle).
   final List<Uint8List> foto;
@@ -38,7 +38,7 @@ class Msg {
       this.voto,
       this.fotoSalvate = 0});
 
-  /// Messaggio di Aehtra con la nota giusta secondo da dove arriva la risposta.
+  /// Messaggio di Surrexi con la nota giusta secondo da dove arriva la risposta.
   /// 2/12/2026: perché la risposta arriva dalla memoria o dalla piccola rete (pod spento,
   /// errori del server) lo vede solo l'admin; gli altri vedono solo la risposta.
   factory Msg.daRisposta(Risposta r, String domanda, {bool admin = false}) {
@@ -156,7 +156,7 @@ class Bolla extends StatelessWidget {
         ),
     ]);
     // Stile minimale: i tuoi messaggi in una bolla discreta a destra, le
-    // risposte di Aethra come semplice testo a tutta larghezza.
+    // risposte di Surrexi come semplice testo a tutta larghezza.
     if (x.io) {
       return Align(
         alignment: Alignment.centerRight,

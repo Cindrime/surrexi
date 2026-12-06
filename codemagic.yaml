@@ -1,10 +1,10 @@
-# Build iOS di Aethra su Codemagic (dal 2/12/2026, al posto dei Mac di GitHub,
+# Build iOS di Surrexi su Codemagic (dal 2/12/2026, al posto dei Mac di GitHub,
 # bloccati dal limite di spesa). Produce lo stesso .ipa non firmato della build
-# di GitHub, da installare con Sideloadly. aehtra_core sta in questo stesso
+# di GitHub, da installare con Sideloadly. surrexi_core sta in questo stesso
 # repo: non serve nessuna chiave in più.
 workflows:
-  aethra-ios:
-    name: Aethra iOS
+  surrexi-ios:
+    name: Surrexi iOS
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -19,8 +19,8 @@ workflows:
           include: true
       cancel_previous_builds: true
     scripts:
-      - name: Prove del cervello (aehtra_core)
-        working_directory: packages/aehtra_core
+      - name: Prove del cervello (surrexi_core)
+        working_directory: packages/surrexi_core
         script: |
           set -e
           dart pub get
@@ -38,18 +38,18 @@ workflows:
           set -e
           # come su GitHub: dipendenze iOS con CocoaPods (con Swift Package Manager la compilazione senza firma fallisce)
           flutter config --no-enable-swift-package-manager
-          flutter create --platforms=android,ios --org com.affinityla --project-name aehtra .
+          flutter create --platforms=android,ios --org com.cindrime --project-name surrexi .
       - name: Nome app, permessi, Firebase e accesso Google
         working_directory: apps/lab
         script: |
           P=ios/Runner/Info.plist
-          /usr/bin/plutil -replace CFBundleDisplayName -string "Aethra" "$P"
-          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Aethra usa il microfono solo quando tocchi il tasto per parlarle.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Aethra trasforma in testo quello che le dici, per risponderti.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Aethra usa la fotocamera solo quando scatti una foto da mostrarle.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Aethra apre la galleria solo per le foto che scegli di mostrarle.'" $P || true
+          /usr/bin/plutil -replace CFBundleDisplayName -string "Surrexi" "$P"
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Surrexi usa il microfono solo quando tocchi il tasto per parlarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Surrexi trasforma in testo quello che le dici, per risponderti.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Surrexi usa la fotocamera solo quando scatti una foto da mostrarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Surrexi apre la galleria solo per le foto che scegli di mostrarle.'" $P || true
           sed -i '' "s/^# platform :ios.*/platform :ios, '13.0'/" ios/Podfile 2>/dev/null || true
-          cp firebase/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' firebase/GoogleService-Info.plist)" = com.cindrime.surrexi
           REVERSED=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" firebase/GoogleService-Info.plist)
           CLIENTID=$(/usr/libexec/PlistBuddy -c "Print :CLIENT_ID" firebase/GoogleService-Info.plist)
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" $P
@@ -74,7 +74,8 @@ workflows:
           V=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+/-/')
           rm -rf Payload && mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
           test -d Payload/Runner.app
-          zip -qr "Aethra-$V.ipa" Payload
-          test $(stat -f%z "Aethra-$V.ipa") -gt 1000000
+          cp firebase/GoogleService-Info.plist Payload/Runner.app/GoogleService-Info.plist
+          zip -qr "Surrexi-$V.ipa" Payload
+          test $(stat -f%z "Surrexi-$V.ipa") -gt 1000000
     artifacts:
-      - apps/lab/Aethra-*.ipa
+      - apps/lab/Surrexi-*.ipa

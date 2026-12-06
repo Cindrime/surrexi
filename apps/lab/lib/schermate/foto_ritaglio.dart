@@ -4,7 +4,7 @@ import 'package:image/image.dart' as img;
 
 /// Ritaglio della foto prima di mandarla (2/12/2026): si ingrandisce e si
 /// sposta la foto con le dita, e si manda solo la zona che si vede nel
-/// riquadro. Così Aethra guarda solo la parte che conta (e legge meglio il
+/// riquadro. Così Surrexi guarda solo la parte che conta (e legge meglio il
 /// testo piccolo). Restituisce la foto ritagliata, o null se si annulla.
 Future<Uint8List?> ritagliaFoto(BuildContext context, Uint8List dati) =>
     Navigator.of(context).push<Uint8List>(MaterialPageRoute(builder: (_) => _Ritaglio(dati), fullscreenDialog: true));
@@ -84,7 +84,7 @@ class _RitaglioState extends State<_Ritaglio> {
       body: Column(children: [
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 4, 16, 10),
-          child: Text('Ingrandisci e sposta con le dita: Aethra vedrà solo ciò che resta nel riquadro.',
+          child: Text('Ingrandisci e sposta con le dita: Surrexi vedrà solo ciò che resta nel riquadro.',
               style: TextStyle(color: Colors.white60, fontSize: 13), textAlign: TextAlign.center),
         ),
         Expanded(

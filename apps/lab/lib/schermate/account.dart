@@ -1,25 +1,25 @@
 import 'dart:io' show Platform;
 
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
 import '../servizi/google_account.dart';
 import '../tema.dart';
 import 'indietro.dart';
 
-/// Pannello "chi sei": facoltativo. Se ti registri, Aehtra impara il tuo nome
+/// Pannello "chi sei": facoltativo. Se ti registri, Surrexi impara il tuo nome
 /// e lo usa in chat; se non lo fai, resta vaga su chi le sta scrivendo (va
 /// bene lo stesso). Una password serve solo a evitare che un altro telefono
 /// rubi un nome già preso, non è un vero sistema di permessi.
-Future<bool?> apriAccount(BuildContext context, Aehtra aehtra) => showModalBottomSheet<bool>(
+Future<bool?> apriAccount(BuildContext context, Surrexi surrexi) => showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: kCarta,
-      builder: (_) => ConIndietro(child: _Account(aehtra)),
+      builder: (_) => ConIndietro(child: _Account(surrexi)),
     );
 
 class _Account extends StatefulWidget {
-  final Aehtra aehtra;
-  const _Account(this.aehtra);
+  final Surrexi surrexi;
+  const _Account(this.surrexi);
   @override
   State<_Account> createState() => _AccountState();
 }
@@ -86,16 +86,16 @@ class _AccountState extends State<_Account> {
       _esito = azione == 'registrati' ? 'Registrazione…' : 'Accesso…';
     });
     final r = await registratiOAccedi(
-      Server(base: widget.aehtra.modello.serverBase),
+      Server(base: widget.surrexi.modello.serverBase),
       azione: azione,
       nome: nome,
       password: password,
     );
     if (!mounted) return;
     if (r.ok) {
-      await widget.aehtra.modello.impostaNomeUtente(r.nome ?? nome);
-      if (r.sessione != null) await widget.aehtra.modello.impostaSessione(r.sessione!);
-      await widget.aehtra.archivio.scrivi('pod-chiave-admin', ''); // un account a password non è mai admin
+      await widget.surrexi.modello.impostaNomeUtente(r.nome ?? nome);
+      if (r.sessione != null) await widget.surrexi.modello.impostaSessione(r.sessione!);
+      await widget.surrexi.archivio.scrivi('pod-chiave-admin', ''); // un account a password non è mai admin
       setState(() => _esito = '✅ Fatto, ciao ${r.nome ?? nome}!');
       if (r.recupero != null) await _mostraCodiceRecupero(r.recupero!);
       if (mounted) {
@@ -131,7 +131,7 @@ class _AccountState extends State<_Account> {
       _esito = 'Recupero…';
     });
     final r = await registratiOAccedi(
-      Server(base: widget.aehtra.modello.serverBase),
+      Server(base: widget.surrexi.modello.serverBase),
       azione: 'recupera',
       nome: nome,
       password: password,
@@ -139,9 +139,9 @@ class _AccountState extends State<_Account> {
     );
     if (!mounted) return;
     if (r.ok) {
-      await widget.aehtra.modello.impostaNomeUtente(r.nome ?? nome);
-      if (r.sessione != null) await widget.aehtra.modello.impostaSessione(r.sessione!);
-      await widget.aehtra.archivio.scrivi('pod-chiave-admin', '');
+      await widget.surrexi.modello.impostaNomeUtente(r.nome ?? nome);
+      if (r.sessione != null) await widget.surrexi.modello.impostaSessione(r.sessione!);
+      await widget.surrexi.archivio.scrivi('pod-chiave-admin', '');
       setState(() => _esito = '✅ Password cambiata, ciao ${r.nome ?? nome}!');
       if (r.recupero != null) await _mostraCodiceRecupero(r.recupero!);
       if (mounted) {
@@ -161,15 +161,15 @@ class _AccountState extends State<_Account> {
       _occupata = true;
       _esito = 'Accesso con Google…';
     });
-    final r = await accediConGoogle(Server(base: widget.aehtra.modello.serverBase));
+    final r = await accediConGoogle(Server(base: widget.surrexi.modello.serverBase));
     if (!mounted) return;
     if (r.ok) {
-      await widget.aehtra.modello.impostaNomeUtente(r.nome ?? '');
-      if (r.sessione != null) await widget.aehtra.modello.impostaSessione(r.sessione!);
+      await widget.surrexi.modello.impostaNomeUtente(r.nome ?? '');
+      if (r.sessione != null) await widget.surrexi.modello.impostaSessione(r.sessione!);
       // Solo per l'account Google di Andrei: il server la manda solo a lui,
       // così il pannello admin (e la chiave già pronta nel pannello del pod)
       // compaiono da soli, senza che nessun altro li veda mai.
-      await widget.aehtra.archivio.scrivi('pod-chiave-admin', r.chiaveAdmin ?? '');
+      await widget.surrexi.archivio.scrivi('pod-chiave-admin', r.chiaveAdmin ?? '');
       setState(() => _esito = '✅ Fatto, ciao ${r.nome}!');
       await Future.delayed(const Duration(milliseconds: 700));
       if (mounted) Navigator.pop(context, true);
@@ -185,10 +185,10 @@ class _AccountState extends State<_Account> {
   Future<void> _esci() async {
     // Revoca la sessione lato server PRIMA di dimenticarla in locale: dopo,
     // quel token non farà più accendere il pod da nessun telefono.
-    await esciAccount(Server(base: widget.aehtra.modello.serverBase), widget.aehtra.modello.sessione);
-    await widget.aehtra.modello.dimenticaNomeUtente();
-    await widget.aehtra.modello.dimenticaSessione();
-    await widget.aehtra.archivio.scrivi('pod-chiave-admin', ''); // uscendo spariscono pannello admin e pod
+    await esciAccount(Server(base: widget.surrexi.modello.serverBase), widget.surrexi.modello.sessione);
+    await widget.surrexi.modello.dimenticaNomeUtente();
+    await widget.surrexi.modello.dimenticaSessione();
+    await widget.surrexi.archivio.scrivi('pod-chiave-admin', ''); // uscendo spariscono pannello admin e pod
     if (mounted) Navigator.pop(context, true);
   }
 
@@ -201,14 +201,14 @@ class _AccountState extends State<_Account> {
 
   @override
   Widget build(BuildContext context) {
-    final registrata = widget.aehtra.modello.nomeUtente.isNotEmpty;
+    final registrata = widget.surrexi.modello.nomeUtente.isNotEmpty;
     return Padding(
       padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('Chi sei', style: TextStyle(color: kOro, fontSize: 18, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         const Text(
-          'Aethra conosce il tuo nome solo se glielo dici in chat («mi chiamo…»). '
+          'Surrexi conosce il tuo nome solo se glielo dici in chat («mi chiamo…»). '
           'Il nome resta salvato solo su questo telefono, mai sul server.',
           style: TextStyle(color: Colors.white60, fontSize: 13),
         ),
@@ -216,19 +216,19 @@ class _AccountState extends State<_Account> {
         Row(children: [
           Expanded(
             child: Text(
-              widget.aehtra.nome.isEmpty ? 'Aethra non sa come ti chiami.' : 'Aethra ti chiama: ${widget.aehtra.nome}',
+              widget.surrexi.nome.isEmpty ? 'Surrexi non sa come ti chiami.' : 'Surrexi ti chiama: ${widget.surrexi.nome}',
               style: const TextStyle(color: Colors.white, fontSize: 14),
             ),
           ),
-          if (widget.aehtra.nome.isNotEmpty)
+          if (widget.surrexi.nome.isNotEmpty)
             TextButton(
-              onPressed: () => setState(() => widget.aehtra.impostaNome('')),
+              onPressed: () => setState(() => widget.surrexi.impostaNome('')),
               child: const Text('Dimentica'),
             ),
         ]),
         const SizedBox(height: 14),
         if (registrata) ...[
-          Text('Registrata/o come ${widget.aehtra.modello.nomeUtente}.',
+          Text('Registrata/o come ${widget.surrexi.modello.nomeUtente}.',
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
           const SizedBox(height: 14),
           TextButton(onPressed: _esci, child: const Text('Esci (torna anonima)')),

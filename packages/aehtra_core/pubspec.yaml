@@ -1,12 +1,9 @@
 name: aehtra_core
-description: Il cervello di Aehtra (modello, memoria, piccola rete, contenuti). Senza schermate, usato dal Lab e in futuro dal Gioco.
+description: Compatibilità per le app che importano ancora il pacchetto precedente.
 publish_to: none
-version: 0.6.0
+version: 0.6.1
 environment:
   sdk: ">=3.0.0 <4.0.0"
 dependencies:
-  http: ^1.2.0
-  crypto: ^3.0.3
-dev_dependencies:
-  test: ^1.25.0
-  lints: ^4.0.0
+  surrexi_core:
+    path: ../surrexi_core

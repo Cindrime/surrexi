@@ -1,11 +1,11 @@
 import 'dart:math';
 
-/// Un personaggio che Aehtra, da regista invisibile, può far parlare quando
-/// serve (vedi claude/aehtra-regista-personaggi.md): lei resta sempre lei,
+/// Un personaggio che Surrexi, da regista invisibile, può far parlare quando
+/// serve (vedi claude/surrexi-regista-personaggi.md): lei resta sempre lei,
 /// loro sono voci diverse che usa per i commenti di gioco.
 ///
 /// Decisione di Andrei (30/11/2026): i personaggi non devono MAI svegliare il
-/// pod da soli. Possono chiedere una battuta ad Aehtra solo se il pod è già
+/// pod da soli. Possono chiedere una battuta a Surrexi solo se il pod è già
 /// acceso (acceso a mano dal pannello); altrimenti dicono una delle
 /// [frasiDefault], senza passare dal modello.
 class Personaggio {
@@ -18,13 +18,13 @@ class Personaggio {
 
   const Personaggio({required this.id, required this.nome, required this.tono, required this.frasiDefault});
 
-  /// Una battuta di default a caso, senza Aehtra.
+  /// Una battuta di default a caso, senza Surrexi.
   String frasaDefault([Random? casuale]) => frasiDefault[(casuale ?? _rGlobale).nextInt(frasiDefault.length)];
 }
 
 final _rGlobale = Random();
 
-/// I personaggi che Aehtra conosce oggi. NYX ed ECHO non hanno ancora un
+/// I personaggi che Surrexi conosce oggi. NYX ed ECHO non hanno ancora un
 /// tono definito: nasceranno sotto di lei più avanti.
 const personaggi = <Personaggio>[
   Personaggio(

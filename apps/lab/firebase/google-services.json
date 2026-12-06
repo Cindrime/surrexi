@@ -12,7 +12,12 @@
           "package_name": "com.affinityla.aehtra"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "35793393749-gqsv32q9mogrqhm95k3dq4bevmd6tei2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyD_EMsuEZ4cGEuspqIu7_e8EybxVujKWww"
@@ -20,7 +25,55 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "35793393749-5t2tdcm9to478h8kn50vk8h9tlpoan8r.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "35793393749-3e0tmmq2n3691sat0humlcq9pvpcm6ua.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.affinityla.aehtra"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:35793393749:android:f897b38b3cc72748869cdc",
+        "android_client_info": {
+          "package_name": "com.cindrime.surrexi"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "35793393749-gqsv32q9mogrqhm95k3dq4bevmd6tei2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD_EMsuEZ4cGEuspqIu7_e8EybxVujKWww"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "35793393749-5t2tdcm9to478h8kn50vk8h9tlpoan8r.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "35793393749-3e0tmmq2n3691sat0humlcq9pvpcm6ua.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.affinityla.aehtra"
+              }
+            }
+          ]
         }
       }
     }

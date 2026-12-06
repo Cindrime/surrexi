@@ -1,4 +1,5 @@
-// Server di Aethra: vedi wrangler.jsonc.
+import { archivioSurrexi } from "./archivio.js";
+// Server di Surrexi: vedi wrangler.jsonc.
 // I file in pubblico/ (gli script del pod) li serve Cloudflare prima di arrivare qui.
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { Dati, gruppoDi } from "./dati.js";
@@ -12,7 +13,7 @@ export { Dati };
 export class RunPod extends WorkerEntrypoint {
   async richiesta(url, opz = {}) {
     const chiave = String(this.env.RUNPOD_API_KEY || "");
-    if (!chiave) return { status: 500, tipo: "application/json", corpo: JSON.stringify({ title: "Chiave RunPod mancante nel server di Aethra" }) };
+    if (!chiave) return { status: 500, tipo: "application/json", corpo: JSON.stringify({ title: "Chiave RunPod mancante nel server di Surrexi" }) };
     const u = new URL(String(url));
     if (u.protocol !== "https:" || u.hostname !== "api.runpod.io") {
       return { status: 400, tipo: "application/json", corpo: JSON.stringify({ title: "Solo api.runpod.io" }) };
@@ -36,7 +37,7 @@ export class RunPod extends WorkerEntrypoint {
 // Pod e costi (2/12/2026): il gioco chiede qui accensioni, storico, tariffa, notifiche e indirizzo del pod.
 export class Pod extends WorkerEntrypoint {
   async rotta(percorso, metodo, cerca, corpo) {
-    const r = await this.env.DATI.get(this.env.DATI.idFromName("aethra")).rottaPod(String(percorso), String(metodo || "GET"), String(cerca || ""), corpo == null ? null : String(corpo));
+    const r = await archivioSurrexi(this.env).rottaPod(String(percorso), String(metodo || "GET"), String(cerca || ""), corpo == null ? null : String(corpo));
     return { status: r.status, tipo: r.headers.get("content-type") || "application/json", corpo: await r.text() };
   }
 }
@@ -45,12 +46,12 @@ export default {
   async fetch(req, env) {
     const u = new URL(req.url);
     if (u.pathname === "/" || u.pathname === "") {
-      return new Response("Aethra · server", { headers: { "content-type": "text/plain; charset=utf-8" } });
+      return new Response("Surrexi · server", { headers: { "content-type": "text/plain; charset=utf-8" } });
     }
-    // Rotte già spostate qui (archivio di Aethra). La prima volta si copiano i dati dal gioco.
+    // Rotte già spostate qui (archivio di Surrexi). La prima volta si copiano i dati dal gioco.
     const gruppo = gruppoDi(u.pathname);
     if (gruppo && env.DATI && env.VERIFICA) {
-      const dati = env.DATI.get(env.DATI.idFromName("aethra"));
+      const dati = archivioSurrexi(env);
       const corpo = req.method === "POST" ? await req.text() : null;
       try {
         await dati.assicura(gruppo);
@@ -59,19 +60,19 @@ export default {
         return await dati.rotta(u.pathname, req.method, u.search, corpo, { admin: v.admin, pod: v.pod, chi: u.searchParams.get("chi") || "" });
       } catch (e) {
         console.log("ARCHIVIO_AETHRA", gruppo, String((e && e.stack) || e));
-        // se l'archivio di Aethra non risponde, si torna alla strada di prima (i dati del gioco)
+        // se l'archivio di Surrexi non risponde, si torna alla strada di prima (i dati del gioco)
         req = new Request(req.url, { method: req.method, headers: req.headers, body: corpo });
       }
     }
     // Comprare ed eliminare pod (2/12/2026): solo admin, con la chiave RunPod che sta qui.
     if (rottaGestionePod(u.pathname)) return gestionePod(req, env, u.pathname);
     if (u.pathname === "/api/aethra-interno/diagnosi-pod") {
-      return Response.json(await env.DATI.get(env.DATI.idFromName("aethra")).diagnosiPod());
+      return Response.json(await archivioSurrexi(env).diagnosiPod());
     }
     if (u.pathname === "/api/aethra-interno/gruppi") {
-      return Response.json(await env.DATI.get(env.DATI.idFromName("aethra")).statoGruppi());
+      return Response.json(await archivioSurrexi(env).statoGruppi());
     }
-    // Tutto il resto va al Worker del gioco, che oggi custodisce ancora i dati di Aethra.
+    // Tutto il resto va al Worker del gioco, che oggi custodisce ancora i dati di Surrexi.
     // Si passa anche il paese di chi chiama, che il service binding non porta da solo.
     const h = new Headers(req.headers);
     h.set("x-aehtra-via", "aehtra");

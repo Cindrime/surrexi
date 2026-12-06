@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:aehtra_core/aehtra_core.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,11 +21,11 @@ class ArchivioTelefono implements Archivio {
   Future<void> scriviInt(String chiave, int valore) => _p.setInt(chiave, valore);
 }
 
-/// Collega Aehtra al telefono: archivio e cartella dei contenuti scaricati.
-Future<Aehtra> avviaAehtra() async {
+/// Collega Surrexi al telefono: archivio e cartella dei contenuti scaricati.
+Future<Surrexi> avviaSurrexi() async {
   final p = await SharedPreferences.getInstance();
   final base = await getApplicationSupportDirectory();
-  return Aehtra.avvia(
+  return Surrexi.avvia(
     archivio: ArchivioTelefono(p),
     cartella: Directory('${base.path}/contenuti'),
   );

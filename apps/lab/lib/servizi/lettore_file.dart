@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
-/// Estrae il testo dai file che si mandano ad Aehtra (1/12/2026): PDF, Word
+/// Estrae il testo dai file che si mandano a Surrexi (1/12/2026): PDF, Word
 /// (.docx), fogli (.xlsx, .csv) e testo semplice (.txt, .md). Tutto avviene sul
 /// telefono: al server arriva solo il testo.
 class LettoreFile {
