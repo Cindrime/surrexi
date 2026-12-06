@@ -35,5 +35,12 @@ jobs:
         run: |
           f=$(ls apps/lab/Surrexi-*.ipa)
           v=$(basename "$f" .ipa)
-          gh release create "mira-$v-${{ github.run_number }}" "$f" --draft --target "${{ github.sha }}" \
-            --title "$v (build di prova di Mira)" --notes "Build unica delle PR 12-23 di Mira, dal ramo ${{ github.ref_name }}."
+          tag="mira-$v-${{ github.run_number }}"
+          note="Build di prova di Mira dal ramo ${{ github.ref_name }} (commit ${{ github.sha }})."
+          # 6/12/2026: una volta GitHub ha risposto 403 alla creazione della bozza anche con
+          # contents: write. Si riprova; se non va, l'.ipa resta negli artifact e il run non fallisce.
+          for i in 1 2 3; do
+            gh release create "$tag" "$f" --draft --target "${{ github.sha }}" --title "$v (build di prova di Mira)" --notes "$note" && exit 0
+            sleep 20
+          done
+          echo "::warning::Bozza di release non creata: scarica l'.ipa dagli artifact (Surrexi-ipa)."
