@@ -516,11 +516,13 @@ class _ChatPageState extends State<ChatPage> {
     _ultimaVoce = null;
     var usate = <VocePersonale>[];
     final origine = _msgs.lastWhere((m)=>m.io);
-    final contestoProfilo = a.storia.reversed.take(2).map((t)=>t.testo).toList();
+    // Solo i messaggi dell'utente: un «per esempio» scritto da Mira non deve
+    // bloccare una presentazione vera.
+    final contestoProfilo = a.storia.reversed.where((t) => t.io).take(2).map((t) => t.testo).toList();
     var valutaProfilo = false;
     if (_modo == 'surrexi2' && !a.prova) {
       try {
-        final modifica = personale && (testo == null || dettata) ? await a.personale.osserva(domanda, contesto: a.storia.reversed.take(2).map((t) => t.testo)) : null;
+        final modifica = personale && (testo == null || dettata) ? await a.personale.osserva(domanda, contesto: contestoProfilo) : null;
         if (!mounted || sessione != _sessione) return;
         valutaProfilo = modifica == null && personale && (testo == null || dettata) && a.personale.attiva;
         final pertinenti = a.personale.pertinenti(domanda);
