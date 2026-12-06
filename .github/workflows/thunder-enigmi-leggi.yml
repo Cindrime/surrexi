@@ -1,0 +1,35 @@
+name: thunder-enigmi-leggi
+# Sola lettura: stampa nel log lo stato della produzione enigmi v2 di Allusive sulla A100
+# (riassunto, avanzamento e, in base64, i file prodotti). Avvio: push di server/bootstrap/avvia-enigmi-leggi.txt.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-enigmi-leggi.txt']
+permissions:
+  contents: read
+jobs:
+  leggi:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+    steps:
+      - run: |
+          set -euo pipefail
+          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          indice=$(echo "$lista" | jq -r 'to_entries[] | select(.value.uuid=="5qbvdn14") | .key')
+          ip=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].ip'); porta=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].port')
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/l
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            -d "$(jq -n --arg k "$(cat ~/.ssh/l.pub)" '{public_key:$k}')" "$API/v1/instances/$indice/add_key" >/dev/null
+          sleep 5
+          ssh -i ~/.ssh/l -p "$porta" -o StrictHostKeyChecking=no -o BatchMode=yes ubuntu@"$ip" 'sudo bash -s' <<'LEGGI'
+          cd /workspace/allusive/lavoro || exit 0
+          echo "--- riassunto"; tail -n 80 /workspace/allusive-enigmi.log
+          echo "--- processi"; pgrep -af 'enigmi_v2.py' | cut -c1-160
+          echo "--- slot llama"; curl -s -m 5 127.0.0.1:8086/slots | head -c 600; echo
+          for f in $(ls -t enigmi_v2_prod_*.log 2>/dev/null | head -1); do echo "--- $f"; tail -n 40 "$f"; done
+          echo "--- file"; ls -la enigmi_v2_* v2_pilota.json 2>/dev/null
+          echo INIZIOFILE; tar czf - enigmi_v2_prod_*.json enigmi_v2_prod_*.md enigmi_v2_pilota_inviato.json 2>/dev/null | base64 -w0; echo; echo FINEFILE
+          LEGGI
