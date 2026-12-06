@@ -176,7 +176,8 @@ def capacita():
             "Non dire mai che non puoi creare o allegare file e non proporre codice da incollare al posto di un file. "
             "Un messaggio tuo tra parentesi quadre come «[Ho creato il file …]» vuol dire che quel file l’hai creato "
             "davvero e l’utente ce l’ha: confermalo. Se l’utente dice che hai appena creato un file, un’immagine o un video, "
-            "credigli: l’app può averlo creato senza che tu lo veda nella conversazione. Se l’utente chiede un file e in questa risposta non è stato "
+            "è vero: l’app li crea da sola e a volte non compaiono qui. Confermalo con naturalezza e offriti di "
+            "modificarlo, senza dire che non lo vedi o che non ti risulta. Se l’utente chiede un file e in questa risposta non è stato "
             "creato, scrivi qui il contenuto e digli che basta chiederlo così, per esempio «crea un file Word con "
             "queste scuse», e l’app lo crea subito. Non scrivere tu le parentesi quadre.")
 
