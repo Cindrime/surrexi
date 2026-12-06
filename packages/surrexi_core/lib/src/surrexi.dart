@@ -115,6 +115,8 @@ class Surrexi {
     final sig = MemoriaSignificato(File('${cartella.path}/mira/significato.sqlite'), archivio, a.modello.vettoriTesti);
     a.modello.significato = sig;
     a.conversazioni.significato = sig;
+    // Le chat salvate prima di questa funzione ricevono i vettori in sottofondo.
+    unawaited(Future.delayed(const Duration(seconds: 20), a.recuperaSignificato).catchError((Object _) {}));
     await a.ricaricaFile();
     return a;
   }

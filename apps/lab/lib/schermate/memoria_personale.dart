@@ -3,7 +3,8 @@ import 'package:surrexi_core/surrexi_core.dart';
 
 class PaginaMemoriaPersonale extends StatefulWidget {
   final MemoriaPersonale memoria;
-  const PaginaMemoriaPersonale(this.memoria, {super.key});
+  final MemoriaSignificato? significato;
+  const PaginaMemoriaPersonale(this.memoria, {this.significato, super.key});
   @override
   State<PaginaMemoriaPersonale> createState() => _PaginaMemoriaPersonaleState();
 }
@@ -60,6 +61,18 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
                 await memoria.attivaMemoria(v);
                 if (mounted) setState(() {});
               }),
+          if (widget.significato case final sig?)
+            SwitchListTile(
+                title: const Text('Ritrova le chat passate'),
+                subtitle: const Text(
+                    'Mira cerca per significato nelle tue chat salvate e nei ricordi, anche se usi parole diverse. '
+                    'Testi e vettori restano su questo telefono; il pod calcola i vettori e non salva nulla.'),
+                value: sig.attiva,
+                onChanged: (v) async {
+                  await sig.impostaAttiva(v);
+                  if (!v) sig.eliminaTutto();
+                  if (mounted) setState(() {});
+                }),
           if (voci == null)
             const ListTile(
                 title: Text(

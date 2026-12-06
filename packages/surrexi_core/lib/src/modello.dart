@@ -334,6 +334,9 @@ class Modello {
       ],
       'temperature': 0.7,
       'max_tokens': maxToken,
+      // Stile di Mira e domande di chiarimento (6/12/2026): li applica il gateway.
+      if (personalita == 'surrexi2' && Stile(_archivio).datiStileMira != null) 'stileMira': Stile(_archivio).datiStileMira,
+      if (personalita == 'surrexi2') 'chiarimenti': Stile(_archivio).chiarimenti,
     };
     if (manuale && personalita == 'surrexi') {
       try {
