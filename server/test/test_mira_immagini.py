@@ -39,6 +39,29 @@ class ImmaginiTest(unittest.TestCase):
         with mock.patch.object(gw, "UPSTREAM", "http://127.0.0.1:9/v1/chat/completions"):
             self.assertEqual(gw._prompt_inglese("un gatto sul tetto"), "un gatto sul tetto")
 
+    def test_premi_allusive_passano_trasparente_e_immagine_di_partenza(self):
+        visti = []
+
+        class Risposta:
+            status = 200
+            headers = {"x-mira-ms": "900", "x-mira-seme": "3"}
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+            def read(self): return b"\x89PNGfinta"
+
+        def apri(r, timeout=0):
+            visti.append(json.loads(r.data))
+            return Risposta()
+
+        base = "A" * 40000  # più di 16 KB: ammesso solo con «base»
+        with mock.patch.object(gw.urllib.request, "urlopen", apri):
+            r = chiama({"prompt": "a cup", "riscrivi": False, "trasparente": True, "base": base, "forza": 5})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(visti[0]["trasparente"], True)
+        self.assertEqual(visti[0]["base"], base)
+        self.assertEqual(visti[0]["forza"], 0.95)
+        self.assertEqual(chiama({"prompt": "x" * 20000, "riscrivi": False}).status_code, 413)
+
 
 if __name__ == "__main__":
     unittest.main()
