@@ -4,6 +4,12 @@
 set -euo pipefail
 exec >>/workspace/compila-llama.log 2>&1
 echo "inizio $(date -u)"
+# Lo snapshot surrexi-duale-v1 ha lasciato file di sistema vuoti (es. libarchive, librhash): si
+# reinstallano i pacchetti che li contengono, altrimenti cmake e altri programmi non partono.
+vuoti=$(find /usr /lib /etc -xdev -type f -size 0 \( -name '*.so*' -o -path '*/bin/*' -o -path '*/sbin/*' \) 2>/dev/null || true)
+pacchetti=$(for f in $vuoti; do dpkg -S "$f" 2>/dev/null | cut -d: -f1; done | tr ', ' '\n\n' | sort -u | grep -v '^$' || true)
+echo "file vuoti: $(echo "$vuoti" | grep -c . || true); pacchetti da reinstallare: $(echo $pacchetti)"
+if [[ -n $pacchetti ]]; then rm -rf /var/lib/apt/lists/*; apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall $pacchetti; fi
 root=/workspace/surrexi2-qwen4; runtime=1579b02545274244eb159d204218d8dfab37baf0
 v=$(. /etc/os-release && echo "${VERSION_ID//./}")
 if [[ ! -x /usr/local/cuda/bin/nvcc ]]; then
