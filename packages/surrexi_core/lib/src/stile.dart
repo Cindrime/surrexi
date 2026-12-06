@@ -31,6 +31,10 @@ class Stile {
     'ro': 'Română',
   };
 
+  /// Intensità di pensiero di Mira (6/12/2026): quanto ragiona prima di rispondere.
+  /// Il gateway sul pod trasforma il livello in sforzo di ragionamento e tetto di token.
+  static const pensieri = {'basso': 'Basso', 'medio': 'Medio', 'alto': 'Alto', 'max': 'Max'};
+
   final Archivio _a;
   Stile(this._a);
 
@@ -43,11 +47,13 @@ class Stile {
   String get tono => _leggi('tono', 'neutro', toni);
   String get tipo => _leggi('tipo', 'auto', tipi);
   String get lingua => _leggi('lingua', 'auto', lingue);
+  String get pensiero => _leggi('pensiero', 'basso', pensieri);
 
   Future<void> impostaLunghezza(String v) => _a.scrivi('stile-lunghezza', v);
   Future<void> impostaTono(String v) => _a.scrivi('stile-tono', v);
   Future<void> impostaTipo(String v) => _a.scrivi('stile-tipo', v);
   Future<void> impostaLingua(String v) => _a.scrivi('stile-lingua', v);
+  Future<void> impostaPensiero(String v) => _a.scrivi('stile-pensiero', v);
 
   /// Quanti token può scrivere al massimo: la risposta dettagliata ne ha di più.
   int get maxToken => switch (lunghezza) {

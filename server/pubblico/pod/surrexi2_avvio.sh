@@ -8,6 +8,13 @@ cd "$root"
 exec 9>.avvio-duale.lock
 flock -n 9 || exit 0
 
+# Ambiente Python separato per i calcoli di Mira (surrexi2_calcolo.py): pandas e
+# numpy fuori dal Python del server, preparati in sottofondo una volta sola.
+calcolo=${SURREXI2_CALCOLO_VENV:-/workspace/aehtra/venv-calcolo}
+if ! "$calcolo/bin/python3" -c 'import pandas, numpy, openpyxl' 2>/dev/null; then
+  ( python3 -m venv "$calcolo" && "$calcolo/bin/pip" install -q pandas numpy openpyxl ) >>/workspace/aehtra/calcolo.log 2>&1 &
+fi
+
 # Lascia caricare il primo modello e il suo adattatore prima di occupare disco e GPU
 # (su una macchina solo per Mira, Surrexi risulta «disattivata» e si parte subito).
 until curl --fail --silent --max-time 5 http://127.0.0.1:8000/salute |

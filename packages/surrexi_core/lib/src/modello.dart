@@ -78,6 +78,24 @@ class Modello {
   Future<void> impostaNomeUtente(String nome) => _archivio.scrivi(_kNomeUtente, nome);
   Future<void> dimenticaNomeUtente() => _archivio.scrivi(_kNomeUtente, '');
 
+  /// Istruzioni personali fisse di Mira (menu ☰ › Istruzioni personali, 6/12/2026):
+  /// partono con ogni domanda a Mira e il gateway le aggiunge al messaggio di
+  /// sistema. Sono separate dalla memoria personale e restano solo su questo telefono.
+  static const maxIstruzioniPersonali = 1500;
+  String get istruzioniPersonali => _archivio.leggi('mira-istruzioni-personali') ?? '';
+  Future<void> impostaIstruzioniPersonali(String testo) {
+    var t = testo.trim();
+    if (t.length > maxIstruzioniPersonali) t = t.substring(0, maxIstruzioniPersonali).trim();
+    return _archivio.scrivi('mira-istruzioni-personali', t);
+  }
+
+  /// Data, ora e fuso del telefono per il gateway di Mira (vedi data_ora in
+  /// surrexi2_proxy_vision.py): il gateway usa l'ora del server spostata di questo fuso.
+  static Map<String, Object> contestoOrario([DateTime? adesso]) {
+    final ora = adesso ?? DateTime.now();
+    return {'ora': ora.toIso8601String(), 'fusoMinuti': ora.timeZoneOffset.inMinutes, 'fuso': ora.timeZoneName};
+  }
+
   /// Sessione dell'account Surrexi Lab (vedi account.dart): senza, si resta
   /// anonimi e si può comunque chattare se il pod è già acceso, ma solo chi
   /// ha questa sessione può far partire l'accensione da una chat (decisione
@@ -177,10 +195,18 @@ class Modello {
   /// Si mette a true per fermare la risposta che sta arrivando (tasto «ferma»).
   bool _interrotta = false;
   bool get interrotta => _interrotta;
+
+  /// Fonti web dell'ultima risposta di [chiedi] (6/12/2026): il server le manda
+  /// a parte (evento {"fonti":[…]} o campo "fonti") se l'app lo chiede.
+  List<FonteWeb> ultimeFonti = const [];
   void interrompi() => _interrotta = true;
 
   /// Vero solo se l'ultimo controllo di salute ha detto che la voce del pod è pronta.
   bool voceDisponibile = false;
+
+  /// Ripasso o interprete di Mira (6/12/2026): campi in più per la prossima
+  /// richiesta a Mira (vedi modi_mira.dart nell'app). null nella chat normale.
+  Map<String, dynamic>? extraMira;
 
   String _leggiSalute(http.Response r, String idSeOk) {
     Map<String, dynamic> j;
@@ -244,6 +270,7 @@ class Modello {
       throw 'Il server risponde con errore ${r.statusCode}.';
     }
     if (r.statusCode != 200) throw (j['errore'] as String?) ?? 'Il server risponde con errore ${r.statusCode}.';
+    if (j['fonti'] is List) ultimeFonti = FonteWeb.lista(j['fonti']);
     final testo = pulisci(((j['choices'] as List).first as Map)['message']['content'] as String? ?? '');
     if (testo.isEmpty) throw 'Il modello ha dato una risposta vuota.';
     if (testo.startsWith('Il modello si sta ancora caricando')) throw testo;
@@ -260,8 +287,9 @@ class Modello {
   /// riceve il testo scritto finora a ogni nuovo pezzo, e il Future restituisce
   /// la risposta completa alla fine.
   Future<String> chiedi(List<Turno> storia,
-      {void Function(String testoFinora)? onPezzo, String stile = '', int maxToken = 400, String personalita = 'surrexi', Conversazione? conversazione, ArchivioFatti? fattiChat, MemoriaPersonale? personale, String? domandaPersonale, bool rigenerata = false}) async {
+      {void Function(String testoFinora)? onPezzo, void Function(int caratteri)? onPensiero, String? pensiero, String stile = '', int maxToken = 400, String personalita = 'surrexi', Conversazione? conversazione, ArchivioFatti? fattiChat, MemoriaPersonale? personale, String? domandaPersonale, bool rigenerata = false}) async {
     _interrotta = false;
+    ultimeFonti = const [];
     if (personalita == 'surrexi2' && storia.isNotEmpty) {
       final temporanea = conversazione ?? Conversazione('', '', 0, 0,
         [for (final t in storia.take(storia.length - 1)) MessaggioSalvato(t.io, t.testo)], personalita: 'surrexi2');
@@ -271,7 +299,7 @@ class Modello {
       List<String> personali = const [];
       try {
         final domanda = domandaPersonale ?? storia.last.testo;
-        if (!domanda.contains('Considera questo estratto del file')) {
+        if (!domanda.contains('Considera questo estratto del file') && extraMira == null) {
           personali = personale?.pertinenti(domanda).map((v) => v.testo).toList() ?? [];
         }
       } catch (_) {}
@@ -314,6 +342,11 @@ class Modello {
       ],
       'temperature': 0.7,
       'max_tokens': maxToken,
+      // Intensità di pensiero (basso, medio, alto, max): la legge solo il gateway di Mira.
+      if (personalita == 'surrexi2' && pensiero != null) 'intensita': pensiero,
+      if (personalita == 'surrexi2') 'contesto': contestoOrario(),
+      if (personalita == 'surrexi2' && istruzioniPersonali.isNotEmpty) 'istruzioniUtente': istruzioniPersonali,
+      if (personalita == 'surrexi2' && extraMira != null) ...extraMira!,
     };
     if (manuale && personalita == 'surrexi') {
       try {
@@ -325,7 +358,7 @@ class Modello {
         // qualunque problema con l'indirizzo manuale: si prova comunque quello automatico
       }
     }
-    if (onPezzo != null) return _chiediInStreaming(corpo, onPezzo);
+    if (onPezzo != null) return _chiediInStreaming(corpo, onPezzo, onPensiero);
     final r = await _http
         .post(Uri.parse('$serverBase${_rottaChat(personalita)}'), headers: _intestazioniChat(personalita), body: jsonEncode(corpo))
         .timeout(const Duration(seconds: 60));
@@ -377,7 +410,7 @@ class Modello {
     final r = await _http.post(Uri.parse('$serverBase${_rottaChat("surrexi2")}'),
       headers: {..._intestazioniChat('surrexi2'), 'x-surrexi-ricerca':'0'},
       body: jsonEncode({'personalita':'surrexi2','model':'surrexi','stream':false,
-        'max_tokens':300,'temperature':0,'messages':[{'role':'user','content':
+        'contesto':contestoOrario(),'max_tokens':300,'temperature':0,'messages':[{'role':'user','content':
           '$regole\n${jsonEncode(dati)}'}]}))
         .timeout(const Duration(seconds:25));
     _verificaPersonalita('surrexi2', r);
@@ -386,9 +419,55 @@ class Modello {
     return jsonDecode(risposta) as List;
   }
 
+  /// Richiesta breve a Mira fuori dalla chat (titolo, domande di approfondimento,
+  /// riassunto: vedi aiuti_chat.dart). Niente ricerca web, niente cronologia.
+  Future<String> chiediMira(String testo, {int maxToken = 200, double temperatura = 0.3, Duration attesa = const Duration(seconds: 25)}) async {
+    final r = await _http.post(Uri.parse('$serverBase${_rottaChat("surrexi2")}'),
+      headers: {..._intestazioniChat('surrexi2'), 'x-surrexi-ricerca':'0'},
+      body: jsonEncode({'personalita':'surrexi2','model':'surrexi','stream':false,
+        'max_tokens':maxToken,'temperature':temperatura,'messages':[{'role':'user','content':testo}]}))
+        .timeout(attesa);
+    _verificaPersonalita('surrexi2', r);
+    return _leggiChat(r);
+  }
+
+  /// Immagine di Mira (FLUX.1 schnell sul pod, 6/12/2026). Se la GPU è occupata il pod
+  /// mette la richiesta in coda: si richiama con il numero del lavoro finché è pronta.
+  Future<({Uint8List jpeg, String prompt})> immagineMira(String richiesta, {void Function(int davanti)? inCoda}) async {
+    Map<String, Object> corpo = {'prompt': richiesta};
+    for (var giro = 0; giro < 20; giro++) {
+      final r = await _http
+          .post(Uri.parse('$serverBase/api/surrexi/immagine-qwen4'), headers: _intestazioniAutomatiche, body: jsonEncode(corpo))
+          .timeout(const Duration(seconds: 190));
+      Map<String, dynamic> j;
+      try {
+        j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+      } catch (_) {
+        throw 'Le immagini non sono disponibili in questo momento.';
+      }
+      final immagine = j['immagine'];
+      if (r.statusCode == 200 && immagine is String) {
+        return (jpeg: base64Decode(immagine), prompt: '${j['prompt'] ?? richiesta}');
+      }
+      final lavoro = j['lavoro'];
+      if (r.statusCode == 202 && lavoro is String) {
+        inCoda?.call((j['davanti'] as num?)?.toInt() ?? 0);
+        corpo = {'lavoro': lavoro};
+        await Future<void>.delayed(const Duration(seconds: 15));
+        continue;
+      }
+      throw '${j['errore'] ?? 'Le immagini non sono disponibili in questo momento.'}';
+    }
+    throw 'L’immagine è ancora in coda: riprova tra poco.';
+  }
+
   Map<String, String> _intestazioniChat(String modo) {
     final headers = _intestazioniAutomatiche;
-    if (modo == 'surrexi2') headers.remove('x-surrexi-nome');
+    if (modo == 'surrexi2') {
+      headers.remove('x-surrexi-nome');
+      // Le fonti arrivano a parte e diventano link sotto la risposta, non testo.
+      headers['x-surrexi-fonti'] = '1';
+    }
     return headers;
   }
 
@@ -405,7 +484,7 @@ class Modello {
   /// Chat in streaming: legge gli eventi SSE "data: {choices:[{delta:{content}}]}"
   /// del server. Se il server risponde invece con un JSON normale (pod che si
   /// sta caricando, errore), lo si legge come una risposta intera.
-  Future<String> _chiediInStreaming(Map<String, dynamic> corpo, void Function(String) onPezzo) async {
+  Future<String> _chiediInStreaming(Map<String, dynamic> corpo, void Function(String) onPezzo, [void Function(int)? onPensiero]) async {
     corpo['stream'] = true;
     final rq = http.Request('POST', Uri.parse('$serverBase${_rottaChat(corpo['personalita'] as String)}'))
       ..headers.addAll(_intestazioniChat(corpo['personalita'] as String))
@@ -417,6 +496,7 @@ class Modello {
       return _leggiChat(await http.Response.fromStream(r).timeout(const Duration(seconds: 60)));
     }
     final grezzo = StringBuffer();
+    var pensiero = 0;
     final datiEvento = <String>[];
     String? errore;
     final righe = r.stream.timeout(const Duration(seconds: 60))
@@ -436,7 +516,17 @@ class Modello {
           errore = j['errore'] as String;
           continue;
         }
+        if (j['fonti'] is List) {
+          ultimeFonti = FonteWeb.lista(j['fonti']);
+          continue;
+        }
         final delta = ((j['choices'] as List).first as Map)['delta'] as Map?;
+        // Ragionamento di Mira (intensità di pensiero): non si mostra, si conta.
+        final ragionamento = delta?['reasoning_content'];
+        if (ragionamento is String && ragionamento.isNotEmpty && grezzo.isEmpty) {
+          pensiero += ragionamento.length;
+          onPensiero?.call(pensiero);
+        }
         final c = delta?['content'] as String?;
         if (c != null && c.isNotEmpty) {
           grezzo.write(c);

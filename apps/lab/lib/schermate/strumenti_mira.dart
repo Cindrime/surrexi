@@ -1,0 +1,413 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:surrexi_core/surrexi_core.dart';
+
+import '../servizi/strumenti_mira.dart';
+import '../tema.dart';
+
+/// Schermate degli strumenti di Mira (6/12/2026): foglio delle azioni rapide,
+/// richieste salvate, pagina «Strumenti» del menu e statistiche personali.
+
+/// Foglio delle azioni rapide su una risposta. Restituisce (testo visibile, istruzione).
+Future<(String, String)?> scegliAzioneRapida(BuildContext context) {
+  final t = Tinte.di(context);
+  return showModalBottomSheet<(String, String)>(
+    context: context,
+    backgroundColor: t.barra,
+    showDragHandle: true,
+    builder: (s) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: Text('Cosa faccio con questa risposta?', style: TextStyle(color: t.testo, fontSize: 17, fontWeight: FontWeight.w600)),
+          ),
+          for (final a in AzioneRapida.tutte)
+            ListTile(
+              leading: Icon(switch (a.chiave) {
+                'accorcia' => Icons.compress_rounded,
+                'formale' => Icons.business_center_outlined,
+                'semplice' => Icons.child_care_outlined,
+                _ => Icons.format_list_bulleted,
+              }, color: t.testo2),
+              title: Text(a.etichetta, style: TextStyle(color: t.testo)),
+              onTap: () => Navigator.pop(s, (a.etichetta, a.istruzione)),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Row(children: [
+              Icon(Icons.translate, color: t.testo2, size: 20),
+              const SizedBox(width: 12),
+              Text('Traduci in', style: TextStyle(color: t.testo)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final e in AzioneRapida.lingue.entries)
+                ActionChip(
+                  label: Text(e.value),
+                  onPressed: () => Navigator.pop(s, ('Traduci in ${e.key}', AzioneRapida.traduci(e.key))),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    ),
+  );
+}
+
+/// Elenco delle richieste salvate: tocca per inserirla, tieni premuto per toglierla,
+/// «Salva il testo scritto» per aggiungerne una. Restituisce il testo scelto.
+Future<String?> scegliRichiestaSalvata(BuildContext context, RichiesteSalvate r, {String scritto = ''}) {
+  final t = Tinte.di(context);
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: t.barra,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (s) => StatefulBuilder(
+      builder: (s, aggiorna) {
+        final l = r.elenco;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(s).size.height * .7),
+            child: ListView(shrinkWrap: true, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                child: Text('Richieste salvate', style: TextStyle(color: t.testo, fontSize: 17, fontWeight: FontWeight.w600)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('Scrivi «/» e il nome nella chat per richiamarle. Tieni premuto per toglierne una.',
+                    style: TextStyle(color: t.testo3, fontSize: 12.5)),
+              ),
+              for (final x in l)
+                ListTile(
+                  title: Text('/${x.nome}', style: TextStyle(color: t.testo, fontWeight: FontWeight.w600)),
+                  subtitle: Text(x.testo.trim(), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: t.testo3)),
+                  onTap: () => Navigator.pop(s, x.testo),
+                  onLongPress: () async {
+                    await r.togli(x.nome);
+                    aggiorna(() {});
+                  },
+                ),
+              ListTile(
+                leading: Icon(Icons.add, color: t.testo2),
+                title: Text(scritto.trim().isEmpty ? 'Nuova richiesta' : 'Salva il testo scritto', style: TextStyle(color: t.testo)),
+                onTap: () async {
+                  final nuova = await _chiediRichiesta(s, scritto);
+                  if (nuova == null) return;
+                  await r.aggiungi(nuova.$1, nuova.$2);
+                  aggiorna(() {});
+                },
+              ),
+            ]),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+Future<(String, String)?> _chiediRichiesta(BuildContext context, String testo) async {
+  final nome = TextEditingController();
+  final corpo = TextEditingController(text: testo);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Nuova richiesta salvata'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: nome, decoration: const InputDecoration(labelText: 'Nome (per esempio email)', prefixText: '/')),
+        TextField(controller: corpo, minLines: 2, maxLines: 6, decoration: const InputDecoration(labelText: 'Testo')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annulla')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salva')),
+      ],
+    ),
+  );
+  final risultato = ok == true && RichiesteSalvate.nomeValido(nome.text).isNotEmpty && corpo.text.trim().isNotEmpty
+      ? (nome.text, corpo.text)
+      : null;
+  nome.dispose();
+  corpo.dispose();
+  return risultato;
+}
+
+/// Suggerimenti sopra la barra quando si scrive «/»: tocca per inserire il testo.
+class SuggerimentiRichieste extends StatelessWidget {
+  final TextEditingController ctl;
+  final RichiesteSalvate richieste;
+  final void Function(String testo) onScelta;
+  const SuggerimentiRichieste({super.key, required this.ctl, required this.richieste, required this.onScelta});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tinte.di(context);
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: ctl,
+      builder: (context, v, _) {
+        final l = richieste.cerca(v.text);
+        if (l.isEmpty) return const SizedBox.shrink();
+        return SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            children: [
+              for (final r in l)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ActionChip(
+                    avatar: Icon(Icons.bolt, size: 16, color: kOro),
+                    label: Text('/${r.nome}', style: TextStyle(fontSize: 13, color: t.testo2)),
+                    tooltip: r.testo,
+                    onPressed: () => onScelta(r.testo),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Scelta tra due risposte alla stessa domanda: la scelta va nei feedback.
+class SceltaDueRisposte extends StatelessWidget {
+  final String prima;
+  final String seconda;
+  final void Function(bool primaScelta) onScelta;
+  final TextSpan Function(String testo, TextStyle stile) formatta;
+  const SceltaDueRisposte({super.key, required this.prima, required this.seconda, required this.onScelta, required this.formatta});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tinte.di(context);
+    Widget scheda(String titolo, String testo, bool prima) => Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(border: Border.all(color: t.bordo), borderRadius: BorderRadius.circular(14)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titolo, style: TextStyle(color: t.testo3, fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text.rich(formatta(testo, TextStyle(fontSize: 15, height: 1.4, color: t.testo))),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton(onPressed: () => onScelta(prima), child: const Text('Preferisco questa')),
+            ),
+          ]),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Quale risposta è migliore?', style: TextStyle(color: t.testo, fontWeight: FontWeight.w600)),
+      scheda('Risposta A', prima, true),
+      scheda('Risposta B', seconda, false),
+    ]);
+  }
+}
+
+/// Pagina «Strumenti di Mira» dal menu.
+class PaginaStrumentiMira extends StatefulWidget {
+  final Surrexi surrexi;
+  const PaginaStrumentiMira({super.key, required this.surrexi});
+  @override
+  State<PaginaStrumentiMira> createState() => _PaginaStrumentiMiraState();
+}
+
+class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
+  Archivio get _a => widget.surrexi.archivio;
+
+  void _avviso(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+
+  Future<void> _calendario(bool v) async {
+    if (v && !await CalendarioTelefono.permesso()) {
+      _avviso('Per usare il calendario consenti l\'accesso in Impostazioni › Surrexi › Calendari.');
+      return;
+    }
+    await _a.scrivi(CalendarioTelefono.kAttivo, v ? '1' : '0');
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _esporta() async {
+    try {
+      final n = await BackupChat.esporta(widget.surrexi.conversazioni);
+      if (mounted && n == 0) _avviso('Non ci sono ancora chat salvate.');
+    } catch (_) {
+      if (mounted) _avviso('Non sono riuscita a preparare il backup.');
+    }
+  }
+
+  Future<void> _importa() async {
+    try {
+      final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['json'], withData: true);
+      final f = r?.files.single;
+      if (f?.bytes == null) return;
+      final (nuove, gia) = await BackupChat.importa(widget.surrexi.conversazioni, f!.bytes!);
+      if (!mounted) return;
+      _avviso('Importate $nuove chat${gia > 0 ? ' ($gia erano già sul telefono)' : ''}.');
+    } on FormatException catch (e) {
+      if (mounted) _avviso(e.message);
+    } catch (_) {
+      if (mounted) _avviso('Non sono riuscita a leggere il backup.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tinte.di(context);
+    Widget sezione(String n) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+          child: Text(n.toUpperCase(), style: TextStyle(color: t.testo3, fontSize: 11.5, letterSpacing: .8, fontWeight: FontWeight.w600)),
+        );
+    return Scaffold(
+      backgroundColor: t.sfondo,
+      appBar: AppBar(backgroundColor: t.sfondo, title: const Text('Strumenti di Mira')),
+      body: ListView(children: [
+        sezione('Scrivere più in fretta'),
+        ListTile(
+          leading: const Icon(Icons.bolt),
+          title: const Text('Richieste salvate'),
+          subtitle: const Text('Testi pronti da richiamare con «/» nella chat'),
+          onTap: () => scegliRichiestaSalvata(context, RichiesteSalvate(_a)),
+        ),
+        sezione('Telefono'),
+        SwitchListTile(
+          secondary: const Icon(Icons.event_outlined),
+          title: const Text('Il mio calendario'),
+          subtitle: const Text('Alle domande come «cosa ho domani?» Mira legge gli eventi del periodo chiesto. '
+              'Solo quelli partono verso Mira, e solo per quella domanda.'),
+          value: CalendarioTelefono.attivo(_a),
+          onChanged: _calendario,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.record_voice_over_outlined),
+          title: const Text('Interrompi Mira parlando (prova)'),
+          subtitle: const Text('Nella conversazione a voce il microfono resta acceso mentre Mira legge: se parli, si ferma e ti ascolta. '
+              'Funziona meglio con le cuffie. Anche toccando il microfono mentre parla la interrompi.'),
+          value: InterruzioneVoce.attiva(_a),
+          onChanged: (v) async {
+            await _a.scrivi(InterruzioneVoce.kAttiva, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        sezione('Backup delle chat'),
+        ListTile(
+          leading: const Icon(Icons.upload_file_outlined),
+          title: const Text('Esporta tutte le chat'),
+          subtitle: const Text('Un file da salvare in File o iCloud Drive'),
+          onTap: _esporta,
+        ),
+        ListTile(
+          leading: const Icon(Icons.download_outlined),
+          title: const Text('Importa chat da un backup'),
+          subtitle: const Text('Le chat già presenti restano come sono'),
+          onTap: _importa,
+        ),
+        sezione('Per te'),
+        ListTile(
+          leading: const Icon(Icons.insights_outlined),
+          title: const Text('Statistiche personali'),
+          subtitle: const Text('Calcolate solo sul telefono'),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaStatistiche(surrexi: widget.surrexi))),
+        ),
+        const ListTile(
+          leading: Icon(Icons.ios_share),
+          title: Text('Condividi con Mira'),
+          subtitle: Text('Da Safari, Note, Foto o File: tocca Condividi e scegli Surrexi. Il contenuto arriva nella chat pronto da mandare.'),
+        ),
+        const SizedBox(height: 24),
+      ]),
+    );
+  }
+}
+
+class PaginaStatistiche extends StatelessWidget {
+  final Surrexi surrexi;
+  const PaginaStatistiche({super.key, required this.surrexi});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Tinte.di(context);
+    final c = surrexi.conversazioni;
+    final s = Statistiche.calcola([...c.elenco(), ...c.elenco(archiviate: true)]);
+    final uso = UsoFunzioni.leggi(surrexi.archivio);
+    String sec(int? ms) => ms == null ? '—' : '${(ms / 1000).toStringAsFixed(1).replaceAll('.', ',')} s';
+    Widget numero(String etichetta, String valore) => Expanded(
+          child: Semantics(
+            label: '$etichetta: $valore',
+            excludeSemantics: true,
+            child: Container(
+              margin: const EdgeInsets.all(4),
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+              decoration: BoxDecoration(color: t.barra, borderRadius: BorderRadius.circular(14)),
+              child: Column(children: [
+                Text(valore, style: TextStyle(color: t.testo, fontSize: 22, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(etichetta, textAlign: TextAlign.center, style: TextStyle(color: t.testo3, fontSize: 12)),
+              ]),
+            ),
+          ),
+        );
+    final massimo = s.ultimiGiorni.fold<int>(1, (m, x) => x > m ? x : m);
+    const giorni = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
+    final oggi = DateTime.now();
+    return Scaffold(
+      backgroundColor: t.sfondo,
+      appBar: AppBar(backgroundColor: t.sfondo, title: const Text('Statistiche personali')),
+      body: ListView(padding: const EdgeInsets.all(12), children: [
+        Row(children: [numero('domande', '${s.domande}'), numero('chat', '${s.conversazioni}'), numero('foto mandate', '${s.foto}')]),
+        Row(children: [numero('risposta media', sec(s.mediaMs)), numero('risposta tipica', sec(s.medianaMs)), numero('file creati', '${s.documenti}')]),
+        const SizedBox(height: 16),
+        Text('Domande negli ultimi 7 giorni', style: TextStyle(color: t.testo2, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        Semantics(
+          label: 'Domande negli ultimi 7 giorni: ${s.ultimiGiorni.join(', ')}',
+          excludeSemantics: true,
+          child: SizedBox(
+            height: 120,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    Text('${s.ultimiGiorni[i]}', style: TextStyle(color: t.testo3, fontSize: 11)),
+                    const SizedBox(height: 2),
+                    Container(
+                      height: 80 * s.ultimiGiorni[i] / massimo + 2,
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(color: kViola, borderRadius: BorderRadius.circular(4)),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(giorni[oggi.subtract(Duration(days: 6 - i)).weekday - 1], style: TextStyle(color: t.testo3, fontSize: 11)),
+                  ]),
+                ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (s.oraPreferita != null)
+          ListTile(
+            leading: const Icon(Icons.schedule),
+            title: const Text('Ora in cui scrivi di più'),
+            trailing: Text('${s.oraPreferita}:00–${s.oraPreferita! + 1}:00'),
+          ),
+        for (final e in s.perPersonalita.entries.where((e) => e.value > 0))
+          ListTile(leading: const Icon(Icons.chat_bubble_outline), title: Text('Domande a ${e.key}'), trailing: Text('${e.value}')),
+        if (uso.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
+            child: Text('Funzioni più usate', style: TextStyle(color: t.testo2, fontWeight: FontWeight.w600)),
+          ),
+          for (final e in (uso.entries.toList()..sort((a, b) => b.value.compareTo(a.value))))
+            ListTile(title: Text(UsoFunzioni.nomi[e.key] ?? e.key), trailing: Text('${e.value}')),
+        ],
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Text('Contano le chat salvate su questo telefono (al massimo le ultime ${Conversazioni.massimo}). '
+              'Niente di questa pagina lascia il telefono.', style: TextStyle(color: t.testo3, fontSize: 12)),
+        ),
+      ]),
+    );
+  }
+}
