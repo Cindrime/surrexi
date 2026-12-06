@@ -487,6 +487,8 @@ export default {
         return new Response(res.body,{status:res.status,headers});
       }catch(e){return errore('Connessione tra il server e il pod Qwen4 non riuscita.',503);}
     }
+    // Risposta «ancora in coda» per chi ritira un lavoro (immagine o video) quando la macchina ha un intoppo momentaneo.
+    const ancoraInCoda=(lavoro,dopo)=>Response.json({lavoro,stato:'in_coda'},{status:202,headers:{'cache-control':'no-store','retry-after':dopo}});
     if (url.pathname === '/api/surrexi/immagine-qwen4') {
       // Immagini di Mira (FLUX.1 schnell sul pod): stessa prova riservata all'amministratore della chat Qwen4.
       const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
@@ -523,10 +525,15 @@ export default {
           signal:AbortSignal.timeout(180000),
         });
         if(res.status===404)return errore('Le immagini non sono ancora attive su questo pod.',503);
+        // Intoppo della macchina mentre si aspetta un lavoro già in coda (es. gateway che si riavvia): l'app continua ad aspettare.
+        if(lavoro&&res.status>=502&&res.status<=504)return ancoraInCoda(lavoro,'20');
         const headers={'cache-control':'no-store','content-type':res.headers.get('content-type')||'application/json'};
         if(res.status===202)headers['retry-after']=res.headers.get('retry-after')||'20';
         return new Response(res.body,{status:res.status,headers});
-      }catch(e){return errore('Connessione tra il server e il pod non riuscita.',503);}
+      }catch(e){
+        if(lavoro)return ancoraInCoda(lavoro,'20');
+        return errore('Connessione tra il server e il pod non riuscita.',503);
+      }
     }
     if (url.pathname === '/api/surrexi/video-qwen4') {
       // Video di Mira (LTX-Video 13B sulla macchina Thunder, 6/12/2026): solo amministratore, come le immagini, e solo sulla
@@ -567,10 +574,16 @@ export default {
           signal:AbortSignal.timeout(180000),
         });
         if(res.status===404&&!lavoro)return errore('I video non sono ancora attivi su questa macchina.',503);
+        // Intoppo della macchina mentre si aspetta un video già in coda (6/12: il gateway si è riavviato e l'app ha
+        // rinunciato al primo 502). Il servizio video tiene il lavoro e il file: l'app continua ad aspettare.
+        if(lavoro&&res.status>=502&&res.status<=504)return ancoraInCoda(lavoro,'20');
         const headers={'cache-control':'no-store','content-type':res.headers.get('content-type')||'application/json'};
         if(res.status===202)headers['retry-after']=res.headers.get('retry-after')||'30';
         return new Response(res.body,{status:res.status,headers});
-      }catch(e){return errore('Connessione tra il server e la macchina non riuscita.',503);}
+      }catch(e){
+        if(lavoro)return ancoraInCoda(lavoro,'20');
+        return errore('Connessione tra il server e la macchina non riuscita.',503);
+      }
     }
     if (url.pathname === '/') {
       return new Response('Surrexi · server', {headers: {'content-type': 'text/plain; charset=utf-8'}});
