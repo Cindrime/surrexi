@@ -40,6 +40,7 @@ jobs:
           for u in http://127.0.0.1:8000/salute http://127.0.0.1:8086/health http://127.0.0.1:8086/slots http://127.0.0.1:8092/salute http://127.0.0.1:8020/stato http://127.0.0.1:8021/stato http://127.0.0.1:8765/; do
             printf '%s -> ' "$u"; curl -s -m 5 "$u" | head -c 400; echo; done
           echo "--- Profilo"; grep -a -o 'SURREXI_PROFILO=[a-z]*' /proc/$(pgrep -f 'uvicorn aehtra_server' | head -1)/environ 2>/dev/null
+          echo "--- compila"; tail -n 8 /workspace/compila-llama.log 2>/dev/null | cut -c1-200
           echo "--- cuda"; ls -d /usr/local/cuda* 2>&1; ls /usr/local/cuda/bin 2>&1 | head -5; which nvcc; nvidia-smi | head -4
           d=/workspace/surrexi2-qwen4/llama-1579b02545274244eb159d204218d8dfab37baf0-cuda; ls $d | head; LD_LIBRARY_PATH=$d ldd $d/llama-server 2>&1 | grep -i "not found\|cuda\|cublas" | head; chmod +x $d/llama-* ; LD_LIBRARY_PATH=$d timeout 20 $d/llama-server --version 2>&1 | tail -3
           ls /workspace/surrexi2-qwen4/runtime-1579b02545274244eb159d204218d8dfab37baf0/ | head -40
