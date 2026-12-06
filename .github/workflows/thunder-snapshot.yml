@@ -1,0 +1,101 @@
+name: thunder-snapshot
+# Prepara una volta lo snapshot privato «surrexi-duale-v1» su Thunder Compute (6/12/2026), senza
+# terminale: crea la macchina più economica, esegue prepara-template.sh via SSH, salva lo snapshot,
+# aspetta READY e cancella la macchina (anche in caso di errore).
+# Serve il segreto THUNDER_API_TOKEN nel repository. Se lo snapshot esiste già non fa nulla.
+# Parte a mano (Actions → thunder-snapshot → Run workflow) o con un push che tocca
+# server/bootstrap/avvia-snapshot.txt sul ramo di lavoro.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-snapshot.txt']
+permissions:
+  contents: read
+concurrency: { group: thunder-snapshot, cancel-in-progress: false }
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+      NOME: surrexi-duale-v1
+      SCRIPT: https://raw.githubusercontent.com/Cindrime/surrexi/feature/mira-thunder-68/server/bootstrap/prepara-template.sh
+    steps:
+      - name: Controlli
+        id: controlli
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ]; then echo "::error::Manca il segreto THUNDER_API_TOKEN."; exit 1; fi
+          api() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API$1"; }
+          stato=$(api /v1/snapshots/list | jq -r --arg n "$NOME" '[.[] | select(.name==$n)][0].status // ""')
+          echo "Snapshot $NOME: ${stato:-assente}"
+          if [ "${stato^^}" = READY ]; then echo "fatto=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -n "$stato" ]; then echo "::error::Lo snapshot esiste ma è $stato: aspetta o cancellalo dalla console."; exit 1; fi
+          echo "fatto=0" >> "$GITHUB_OUTPUT"
+
+      - name: Crea la macchina
+        id: crea
+        if: steps.controlli.outputs.fatto == '0'
+        run: |
+          set -euo pipefail
+          api() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API$1"; }
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/thunder
+          # GPU singola più economica disponibile (di solito RTX A6000), CPU e disco minimi.
+          api /v2/pricing > prezzi.json; api /v2/specs > specs.json; api /v2/status > stato.json
+          scelta=$(jq -n --slurpfile p prezzi.json --slurpfile s specs.json --slurpfile d stato.json '
+            [$s[0].specs | to_entries[] | select(.value.gpuCount==1 and $d[0].specs[.key]=="available" and ($p[0].pricing[.key]//0) > 0)
+             | {k:.key, prezzo:$p[0].pricing[.key], cpu:.value.vcpuOptions[0], disco:([.value.storageGB.min,100]|max), nome:.value.displayName}]
+            | sort_by(.prezzo) | .[0]')
+          echo "Scelta: $scelta"
+          [ "$scelta" != null ]
+          template=$(api /v1/thunder-templates | jq -r '(to_entries | map(select(.value.default==true)) | .[0].key) // "base"')
+          echo "Template: $template"
+          corpo=$(jq -n --argjson s "$scelta" --arg t "$template" --arg k "$(cat ~/.ssh/thunder.pub)" \
+            '{gpu_type:($s.k|split("_")[0]), num_gpus:1, cpu_cores:$s.cpu, disk_size_gb:$s.disco, template:$t, public_key:$k}')
+          risposta=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "$corpo" "$API/v1/instances/create")
+          uuid=$(echo "$risposta" | jq -r .uuid)
+          echo "uuid=$uuid" >> "$GITHUB_OUTPUT"
+          echo "Macchina creata: $uuid"
+
+      - name: Prepara il template via SSH
+        if: steps.crea.outputs.uuid != ''
+        env: { UUID: "${{ steps.crea.outputs.uuid }}" }
+        run: |
+          set -euo pipefail
+          api() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API$1"; }
+          for i in $(seq 120); do
+            vm=$(api /v1/instances/list | jq -c --arg u "$UUID" '[.[] | select(.uuid==$u)][0]')
+            ip=$(echo "$vm" | jq -r '.ip // ""'); porta=$(echo "$vm" | jq -r '.port // 22')
+            echo "$(date +%H:%M) stato $(echo "$vm" | jq -r .status) ip=$ip"
+            if [ -n "$ip" ] && ssh -i ~/.ssh/thunder -p "$porta" -o StrictHostKeyChecking=no -o ConnectTimeout=10 -o BatchMode=yes ubuntu@"$ip" true 2>/dev/null; then break; fi
+            sleep 20
+          done
+          ssh -i ~/.ssh/thunder -p "$porta" -o StrictHostKeyChecking=no -o BatchMode=yes ubuntu@"$ip" \
+            "curl -fsSL '$SCRIPT' -o p.sh && sudo bash p.sh" | tee prepara.log
+          grep -q 'Template predisposto' prepara.log
+
+      - name: Snapshot e attesa READY
+        if: steps.crea.outputs.uuid != ''
+        env: { UUID: "${{ steps.crea.outputs.uuid }}" }
+        run: |
+          set -euo pipefail
+          api() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API$1"; }
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            -d "$(jq -n --arg i "$UUID" --arg n "$NOME" '{instanceId:$i, name:$n}')" "$API/v1/snapshots/create"
+          for i in $(seq 180); do
+            stato=$(api /v1/snapshots/list | jq -r --arg n "$NOME" '[.[] | select(.name==$n)][0].status // ""')
+            echo "$(date +%H:%M) snapshot: $stato"
+            [ "${stato^^}" = READY ] && exit 0
+            case "${stato^^}" in FAILED|ERROR) exit 1 ;; esac
+            sleep 20
+          done
+          exit 1
+
+      - name: Cancella la macchina di preparazione
+        if: always() && steps.crea.outputs.uuid != ''
+        env: { UUID: "${{ steps.crea.outputs.uuid }}" }
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{}' \
+            "$API/v1/instances/$UUID/delete" && echo "Macchina $UUID cancellata."
