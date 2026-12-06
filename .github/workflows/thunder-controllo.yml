@@ -38,6 +38,7 @@ jobs:
           echo "--- OOM e riavvii"; journalctl -k --no-pager --since '-3h' 2>/dev/null | grep -iE 'oom|killed process' | tail -n 12 | cut -c1-220
           echo "avvii gateway:"; journalctl --no-pager -o short-iso --since '-3h' 2>/dev/null | grep -a -E 'Started server process|Application startup complete' | tail -n 8 | cut -c1-160
           echo "--- chi ha riavviato il gateway alle 23:37 UTC"; journalctl --no-pager -o short-iso --since '2026-12-06 23:34' --until '2026-12-06 23:39' 2>/dev/null | grep -a -v -E 'surrexi2/(video|immagini)' | tail -n 60 | cut -c1-220
+          echo "--- file gateway"; grep -c -E '_ISTRUZIONI_VIDEO|trasparente' /workspace/aehtra/script/surrexi2_proxy_vision.py; journalctl --no-pager -o short-iso --since '-30min' 2>/dev/null | grep -a -E 'video richiesto|prompt video' | tail -n 5 | cut -c1-900
           echo "--- avvii processi"; ps -eo pid,lstart,args --sort=start_time 2>/dev/null | grep -a -E 'uvicorn|inferenza|mira_|flux|immagin|archivio|llama' | grep -v grep | cut -c1-200
           echo "voce:"; ss -ltnp | grep -E ':8765 |aehtra_voce' ; curl -s -m 5 127.0.0.1:8765/salute | head -c 300; echo
           echo "--- RAM e CPU"; free -g | head -2; nproc
@@ -54,7 +55,7 @@ jobs:
           d=/workspace/surrexi2-qwen4/llama-1579b02545274244eb159d204218d8dfab37baf0-cuda; ls $d | head; LD_LIBRARY_PATH=$d ldd $d/llama-server 2>&1 | grep -i "not found\|cuda\|cublas" | head; chmod +x $d/llama-* ; LD_LIBRARY_PATH=$d timeout 20 $d/llama-server --version 2>&1 | tail -3
           ls /workspace/surrexi2-qwen4/runtime-1579b02545274244eb159d204218d8dfab37baf0/ | head -40
           echo "--- llama"; pgrep -af llama-server | cut -c1-250; ls -la /workspace/surrexi2-qwen4 | cut -c1-150
-          for f in /workspace/aehtra/surrexi2.log /workspace/aehtra/video.log /workspace/aehtra/immagini.log /workspace/aehtra/voce.log /workspace/mira-significato/servizio.log /workspace/video/log/servizio.log /workspace/copia-allusive.log /workspace/video/log/riavvio.log /workspace/video/log/fermato.log /workspace/prova-consegna.log /workspace/allusive-verifica.log /workspace/allusive-detective.log /workspace/allusive-fasttext.log /workspace/video/log/installa-ltx.log /workspace/video/log/prova-video.log; do
+          for f in /workspace/aehtra/surrexi2.log /workspace/aehtra/video.log /workspace/aehtra/immagini.log /workspace/aehtra/voce.log /workspace/mira-significato/servizio.log /workspace/video/log/servizio.log /workspace/copia-allusive.log /workspace/video/log/riavvio.log /workspace/video/log/fermato.log /workspace/prova-consegna.log /workspace/allusive-verifica.log /workspace/allusive-detective.log /workspace/allusive-fasttext.log /workspace/video/log/installa-ltx.log /workspace/video/log/prova-video.log /workspace/video/log/aggiorna-gateway.log; do
             echo "--- $f"; tail -n 50 "$f" 2>/dev/null | cut -c1-300; done
           echo "--- montaggi"; lsblk 2>/dev/null | head; mount | grep -vE 'proc|sys|cgroup|tmpfs|devpts|mqueue' | head; ls / /home /home/ubuntu 2>&1 | head -30; ls -la /etc/systemd/system | grep -i surrexi
           echo "--- avvio"; systemctl is-active surrexi-thunder; ls -la /opt/surrexi /var/lib/surrexi /var/lib/surrexi/gestione 2>&1 | grep -v runtime.json | head -20; ss -ltnp | head -20
