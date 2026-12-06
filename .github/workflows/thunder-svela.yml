@@ -1,0 +1,35 @@
+name: thunder-svela
+# Allusive / Svela: genera sulla A100 le immagini di prova (strumenti/svela/prova_svela.py) con il servizio FLUX
+# già acceso (127.0.0.1:8020), una alla volta e solo quando Mira è libera, poi stampa le miniature nel log.
+# Non accende macchine, non riavvia servizi. Avvio: push di server/bootstrap/avvia-svela.txt («uuid [parole...]»).
+on:
+  push:
+    branches: [claude/project-thread-4mp20i]
+    paths: ['server/bootstrap/avvia-svela.txt']
+permissions:
+  contents: read
+jobs:
+  svela:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          read -r UUID PAROLE < server/bootstrap/avvia-svela.txt || true
+          UUID=$(echo "$UUID" | tr -dc 'a-zA-Z0-9-'); PAROLE=$(echo "${PAROLE:-}" | tr -dc 'a-z ')
+          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          indice=$(echo "$lista" | jq -r --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | .key')
+          stato=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].status')
+          echo "macchina $UUID stato $stato"
+          ip=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].ip'); porta=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].port')
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/s
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            -d "$(jq -n --arg k "$(cat ~/.ssh/s.pub)" '{public_key:$k}')" "$API/v1/instances/$indice/add_key" >/dev/null
+          sleep 5
+          o="-i $HOME/.ssh/s -o StrictHostKeyChecking=no -o BatchMode=yes -o ServerAliveInterval=30"
+          scp $o -P "$porta" strumenti/svela/prova_svela.py ubuntu@"$ip":/tmp/
+          ssh $o -p "$porta" ubuntu@"$ip" "curl -s 127.0.0.1:8020/stato; echo; sudo /workspace/flux/venv/bin/python /tmp/prova_svela.py $PAROLE"
