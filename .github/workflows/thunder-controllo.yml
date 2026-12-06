@@ -31,6 +31,8 @@ jobs:
             ssh -i ~/.ssh/c -p "$porta" -o StrictHostKeyChecking=no -o ConnectTimeout=20 -o BatchMode=yes ubuntu@"$ip" 'sudo bash -s' <<'DIAG'
           set +e
           echo "--- GPU"; nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv
+          echo "--- GPU per processo"; nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader | while IFS=, read -r p m; do echo "$m $(ps -o args= -p $p | cut -c1-120)"; done
+          echo "--- errori video"; grep -a -iE 'error|memory|Traceback|video [0-9]|scaricato|Wan ' /workspace/video/log/servizio.log | grep -v 'GET /' | tail -n 25 | cut -c1-300
           echo "--- RAM e CPU"; free -g | head -2; nproc
           echo "--- Disco"; df -h /workspace / 2>/dev/null
           echo "--- /workspace"; du -sh /workspace/* 2>/dev/null
