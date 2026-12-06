@@ -1,0 +1,36 @@
+name: thunder-pulizia
+# Cancella SOLO la macchina Thunder scritta in server/bootstrap/avvia-pulizia.txt (uuid), per esempio
+# la macchina di preparazione dello snapshot se la sua cancellazione automatica non è riuscita.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-pulizia.txt']
+permissions:
+  contents: read
+jobs:
+  pulizia:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -uo pipefail
+          UUID=$(head -1 server/bootstrap/avvia-pulizia.txt | tr -dc 'a-zA-Z0-9-')
+          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          echo "$lista" | jq -c 'to_entries[] | {chiave:.key, uuid:.value.uuid, id:.value.id, stato:.value.status, gpu:.value.gpuType}'
+          chiave=$(echo "$lista" | jq -r --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | .key')
+          [ -n "$chiave" ] || { echo "Macchina $UUID non trovata: niente da cancellare."; exit 0; }
+          for id in "$UUID" "$chiave"; do
+            for base in "$API/v1" "$API"; do
+              echo "Provo $base/instances/$id/delete"
+              if curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{}' \
+                   -w '\n%{http_code}\n' "$base/instances/$id/delete" | tee r.txt | tail -1 | grep -q '^2'; then
+                echo "Cancellata con $base/instances/$id/delete"; exit 0
+              fi
+              cat r.txt
+            done
+          done
+          exit 1
