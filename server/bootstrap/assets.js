@@ -10,10 +10,13 @@ import qwen from '../pubblico/pod/surrexi2_avvio.sh';
 import pesi from '../pubblico/pod/qwen4-files.tsv';
 import voce from '../pubblico/pod/voce_avvia.sh';
 import sintesi from '../pubblico/pod/aehtra_voce.py';
+import immagini from '../pubblico/pod/mira_immagini.py';
+import immaginiAvvio from '../pubblico/pod/immagini_avvia.sh';
 const file = new Map(Object.entries({
   'avvio.sh': avvio, 'inferenza.sh':inferenza, 'archivio-agent.py':agente, 'aehtra_server.py': server, 'aehtra_adattatore.py': adattatore,
   'surrexi2_proxy_vision.py': gateway, 'surrexi2_calcolo.py': calcolo, 'surrexi2_avvio.sh': qwen, 'qwen4-files.tsv': pesi,
   'voce_avvia.sh': voce, 'aehtra_voce.py': sintesi,
+  'mira_immagini.py': immagini, 'immagini_avvia.sh': immaginiAvvio,
 }));
 export function assetDuale(path) {
   const contenuto = file.get(path.slice('/bootstrap-duale/v1/'.length));

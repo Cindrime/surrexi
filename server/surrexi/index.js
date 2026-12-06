@@ -454,6 +454,47 @@ export default {
         return new Response(res.body,{status:res.status,headers});
       }catch(e){return errore('Connessione tra il server e il pod Qwen4 non riuscita.',503);}
     }
+    if (url.pathname === '/api/surrexi/immagine-qwen4') {
+      // Immagini di Mira (FLUX.1 schnell sul pod): stessa prova riservata all'amministratore della chat Qwen4.
+      const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
+      if(request.method!=='POST')return errore('Metodo non consentito.',405);
+      const admin=request.headers.get('x-surrexi-admin')||'';
+      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare le immagini di Mira.',403);
+      try{
+        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Le immagini di Mira sono in prova per l’amministratore.',403);
+      }catch(e){return errore('Impossibile verificare l’accesso admin.',503);}
+      let d;
+      try{
+        const s=await request.text();
+        if(s.length>16*1024)return errore('Richiesta troppo lunga.',413);
+        d=JSON.parse(s);
+      }catch{return errore('Richiesta non valida.',400);}
+      const prompt=typeof d?.prompt==='string'?d.prompt.trim():'';
+      const lavoro=typeof d?.lavoro==='string'&&/^[0-9a-f]{12}$/.test(d.lavoro)?d.lavoro:null;
+      if(!lavoro&&(prompt.length<2||prompt.length>1500))return errore('Scrivi cosa vuoi nell’immagine.',400);
+      // Con «lavoro» si ritira un'immagine rimasta in coda sul pod (risposta 202 della prima chiamata).
+      const corpo=lavoro?{lavoro}:{prompt};
+      for(const k of ['larghezza','altezza','seme'])if(Number.isInteger(d[k]))corpo[k]=d[k];
+      if(d.riscrivi===false)corpo.riscrivi=false;
+      try{
+        const pod = await env.CHAT_POD.attuale();
+        if (!pod) return errore('Le chatbot sono in preparazione.',503);
+        const thunder = pod.provider === 'thunder' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pod.id);
+        if (!thunder && !/^[a-z0-9]{1,40}$/.test(pod.id)) return errore('Istanza non valida.',503);
+        const host = thunder ? pod.id+'-8000.thundercompute.net' : pod.id+'-'+(pod.legacy?8888:8000)+'.proxy.runpod.net';
+        const token = pod.legacy ? env.SURREXI2_TOKEN : pod.token;
+        if (!token) return errore('Manca la configurazione del modello.',503);
+        const res=await fetch('https://'+host+'/v1/surrexi2/immagini',{
+          method:'POST',redirect:'manual',body:JSON.stringify(corpo),
+          headers:{'content-type':'application/json','x-surrexi2-token':token},
+          signal:AbortSignal.timeout(180000),
+        });
+        if(res.status===404)return errore('Le immagini non sono ancora attive su questo pod.',503);
+        const headers={'cache-control':'no-store','content-type':res.headers.get('content-type')||'application/json'};
+        if(res.status===202)headers['retry-after']=res.headers.get('retry-after')||'20';
+        return new Response(res.body,{status:res.status,headers});
+      }catch(e){return errore('Connessione tra il server e il pod non riuscita.',503);}
+    }
     if (url.pathname === '/') {
       return new Response('Surrexi · server', {headers: {'content-type': 'text/plain; charset=utf-8'}});
     }
