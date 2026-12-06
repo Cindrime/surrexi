@@ -21,7 +21,18 @@ class ShareViewController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    view.backgroundColor = .clear
+    // Prima era trasparente e si vedeva solo una schermata nera: ora dice cosa sta facendo.
+    view.backgroundColor = .systemBackground
+    let attesa = UILabel()
+    attesa.text = "Apro Mira…"
+    attesa.font = .systemFont(ofSize: 17)
+    attesa.textColor = .secondaryLabel
+    attesa.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(attesa)
+    NSLayoutConstraint.activate([
+      attesa.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      attesa.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+    ])
     let elementi = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
     for elemento in elementi {
       if let t = elemento.attributedContentText?.string, !t.isEmpty { aggiungiTesto(t) }
