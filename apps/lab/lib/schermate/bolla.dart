@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../tema.dart';
+import 'grafico.dart';
 
 /// Un messaggio della chat.
 class Msg {
@@ -15,10 +16,12 @@ class Msg {
   final String? domanda;
   /// Risposta che Surrexi sta ancora scrivendo (streaming).
   final bool inDiretta;
-  /// Foto mandate con il messaggio (al massimo 3, solo per mostrarle).
+  /// Foto mandate con il messaggio (fino a 10 con Mira, solo per mostrarle).
   final List<Uint8List> foto;
   /// Millisecondi impiegati a rispondere (si vedono solo da admin).
   final int? ms;
+  /// Millisecondi fino alla prima parola visibile (si vedono solo da admin).
+  final int? msPrima;
   /// La risposta è stata fermata a metà.
   final bool fermata;
   /// Risposta di riserva (senza modello): si può riprovare.
@@ -40,6 +43,7 @@ class Msg {
       this.inDiretta = false,
       this.foto = const [],
       this.ms,
+      this.msPrima,
       this.fermata = false,
       this.riprova = false,
       this.voto,
@@ -48,11 +52,13 @@ class Msg {
   /// Messaggio di Surrexi con la nota giusta secondo da dove arriva la risposta.
   /// 2/12/2026: perché la risposta arriva dalla memoria o dalla piccola rete (pod spento,
   /// errori del server) lo vede solo l'admin; gli altri vedono solo la risposta.
-  factory Msg.daRisposta(Risposta r, String domanda, {bool admin = false}) {
+  /// [ms] e [msPrima], se misurati dalla chat, contano dal tocco su Invia.
+  factory Msg.daRisposta(Risposta r, String domanda, {bool admin = false, int? ms, int? msPrima}) {
     final perche = r.motivo == null ? '' : '${r.motivo} ';
     return Msg(false, r.testo,
         domanda: domanda,
-        ms: r.ms,
+        ms: r.fonte == Fonte.modello ? (ms ?? r.ms) : r.ms,
+        msPrima: r.fonte == Fonte.modello ? msPrima : null,
         fermata: r.fermata,
         riprova: r.fonte != Fonte.modello,
         fonti: r.fonti,
@@ -65,9 +71,16 @@ class Msg {
   }
 
   MessaggioSalvato salvato() =>
-      MessaggioSalvato(io, testo, partiPersonali:partiPersonali, domanda: domanda, ms: ms, foto: foto.isNotEmpty ? foto.length : fotoSalvate, documento: documento, fonti: fonti);
+      MessaggioSalvato(io, testo, partiPersonali:partiPersonali, domanda: domanda, ms: ms, foto: foto.isNotEmpty ? foto.length : fotoSalvate, documento: documento, fonti: fonti, msPrima: msPrima);
 
-  static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, fotoSalvate: m.foto, documento: m.documento, fonti: m.fonti);
+  static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, fotoSalvate: m.foto, documento: m.documento, fonti: m.fonti, msPrima: m.msPrima);
+}
+
+/// Riga dei tempi sotto la risposta: prima parola visibile e risposta completa,
+/// entrambe dal tocco su Invia (misura chiesta in STATO.md).
+String tempiRisposta(int ms, int? msPrima) {
+  String s(int v) => '${(v / 1000).toStringAsFixed(1).replaceAll('.', ',')} s';
+  return msPrima == null ? '⏱ ${s(ms)}' : '⏱ prima parola ${s(msPrima)} · completa ${s(ms)}';
 }
 
 /// Pezzo di testo: normale, blocco di codice (tra ```), che ha il tasto copia,
@@ -76,16 +89,20 @@ class _Pezzo {
   final String testo;
   final bool codice;
   final TabellaMd? tabella;
-  const _Pezzo(this.testo, this.codice, {this.tabella});
+  /// Linguaggio scritto dopo ``` («grafico» = dati da disegnare, vedi grafico.dart).
+  final String lingua;
+  /// Il blocco è chiuso dalle ``` finali (durante lo streaming può non esserlo ancora).
+  final bool chiuso;
+  const _Pezzo(this.testo, this.codice, {this.tabella, this.lingua = '', this.chiuso = true});
 }
 
 List<_Pezzo> _pezzi(String t) {
   final out = <_Pezzo>[];
-  final re = RegExp(r'```[a-zA-Z0-9_+-]*\n?([\s\S]*?)(```|$)');
+  final re = RegExp(r'```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)(```|$)');
   var da = 0;
   for (final m in re.allMatches(t)) {
     if (m.start > da) out.addAll(_conTabelle(t.substring(da, m.start)));
-    out.add(_Pezzo((m.group(1) ?? '').trimRight(), true));
+    out.add(_Pezzo((m.group(2) ?? '').trimRight(), true, lingua: (m.group(1) ?? '').toLowerCase(), chiuso: m.group(3) == '```'));
     da = m.end;
   }
   if (da < t.length) out.addAll(_conTabelle(t.substring(da)));
@@ -227,8 +244,13 @@ class Bolla extends StatelessWidget {
   final double scala;
   /// Mostra il tempo di risposta (solo admin).
   final bool mostraTempo;
+  /// Tasto altoparlante sotto la risposta: legge solo questa (6/12/2026).
+  final VoidCallback? onAscolta;
+  /// Questa risposta si sta leggendo: il tasto diventa «ferma».
+  final bool inLettura;
   const Bolla(this.msg,
-      {super.key, this.onTieniPremuto, this.azioni, this.onRipetiFoto, this.scala = 1.0, this.mostraTempo = false});
+      {super.key, this.onTieniPremuto, this.azioni, this.onRipetiFoto, this.scala = 1.0, this.mostraTempo = false,
+      this.onAscolta, this.inLettura = false});
 
   Widget _testo(BuildContext context, Tinte t) {
     final x = msg;
@@ -247,6 +269,13 @@ class Bolla extends StatelessWidget {
           _Tabella(p.tabella!, stile: stile)
         else if (!p.codice)
           Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text.rich(testoFormattato(p.testo, stile)))
+        else if (p.lingua == 'grafico' && DatiGrafico.leggi(p.testo) != null)
+          GraficoRisposta(DatiGrafico.leggi(p.testo)!, scala: scala)
+        else if (p.lingua == 'grafico' && (x.inDiretta || !p.chiuso))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text('📊 Sto disegnando il grafico…', style: stile.copyWith(color: t.testo3, fontStyle: FontStyle.italic)),
+          )
         else
           _BloccoCodice(p.testo, scala: scala),
     ]);
@@ -289,11 +318,23 @@ class Bolla extends StatelessWidget {
         ),
       _testo(context, t),
       if (!x.io && x.fonti.isNotEmpty) _Fonti(x.fonti, scala: scala),
-      if (mostraTempo && x.ms != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text('⏱ ${(x.ms! / 1000).toStringAsFixed(1)} s', style: TextStyle(fontSize: 11, color: t.testo3)),
-        ),
+      if ((mostraTempo && x.ms != null) || (!x.io && onAscolta != null))
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          if (!x.io && onAscolta != null)
+            IconButton(
+              icon: Icon(inLettura ? Icons.stop_circle_outlined : Icons.volume_up_outlined, size: 18, color: inLettura ? kOro : t.testo3),
+              tooltip: inLettura ? 'Ferma la lettura' : 'Ascolta questa risposta',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              onPressed: onAscolta,
+            ),
+          if (mostraTempo && x.ms != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(tempiRisposta(x.ms!, x.msPrima), style: TextStyle(fontSize: 11, color: t.testo3)),
+            ),
+        ]),
     ]);
     // Stile minimale: i tuoi messaggi in una bolla discreta a destra, le
     // risposte di Surrexi come semplice testo a tutta larghezza.

@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../main.dart' show surrexiGlobale;
@@ -18,6 +19,8 @@ import '../servizi/modi_mira.dart';
 import '../servizi/impostazioni.dart';
 import '../servizi/lettore_file.dart';
 import '../servizi/promemoria.dart';
+import '../servizi/scansione.dart';
+import '../servizi/verbale.dart';
 import '../servizi/voce.dart';
 import '../tema.dart';
 import 'account.dart';
@@ -25,6 +28,8 @@ import 'admin.dart';
 import 'bolla.dart';
 import 'collegamento.dart';
 import 'foto_ritaglio.dart';
+import 'grafico.dart';
+import 'pagina_verbale.dart';
 import 'menu_chat.dart';
 import 'memoria_personale.dart';
 import 'piano.dart';
@@ -59,8 +64,14 @@ class _ChatPageState extends State<ChatPage> {
   int _sessione = 0;
   int _operazioneDocumento = 0;
   bool _documentoInCorso = false;
-  DocumentoLungo? _file2InAttesa;
-  String? _fileIntero; // testo completo del file in attesa, per il pulsante Ripassa
+  // File scelti col tasto + per Mira (al massimo AllegatiSurrexi2.massimoFile). Con un
+  // solo file vale il documento lungo (Mira riceve le parti utili); con più file
+  // partono insieme degli estratti, tagliati secondo quanti sono.
+  final _file2InAttesa = <DocumentoLungo>[];
+  List<({String nome, String testo, bool troncato})> get _estrattiFile => [
+        for (final f in _file2InAttesa)
+          AllegatiSurrexi2.preparaFile(f.nome, f.testo, byte: AllegatiSurrexi2.byteOgniFile(_file2InAttesa.length)),
+      ];
   final _modoMira = ModoMira(); // ripasso o interprete (6/12/2026)
   String get _modo => _surrexi?.personalita ?? 'surrexi';
   String get _nomeModo => nomePersonalitaChat(_modo);
@@ -81,8 +92,7 @@ class _ChatPageState extends State<ChatPage> {
     _sessione++;
     _operazioneDocumento++;
     _documentoInCorso = false;
-    _file2InAttesa = null;
-    _fileIntero = null;
+    _file2InAttesa.clear();
     _modoMira.chiudi();
     _timerPezzo?.cancel();
     _timerPezzo = null;
@@ -198,7 +208,11 @@ class _ChatPageState extends State<ChatPage> {
       _imp = imp;
       // La voce parte spenta: parla solo se chi usa l'app la accende.
       _voceAttiva = a.archivio.leggi('voce-attiva') == '1';
-      _lettore = Lettore(a.modello)..onCambio = () { if (mounted) setState(() {}); };
+      _lettore = Lettore(a.modello)..onCambio = () {
+        if (!(_lettore?.parlando ?? false)) _inLettura = null;
+        if (mounted) setState(() {});
+      };
+      _applicaVoce();
       if (imp.bozza.isNotEmpty) _ctl.text = imp.bozza;
       // La conversazione lasciata aperta torna com'era.
       final id = imp.conversazioneAperta;
@@ -439,7 +453,7 @@ class _ChatPageState extends State<ChatPage> {
     } else {
       _timerPezzo ??= Timer(const Duration(milliseconds: 100), _mostraPezzo);
     }
-    if (parla) _lettore?.aggiungi(finora);
+    if (parla) _lettore?.aggiungi(Grafici.senza(finora));
   }
 
   /// Mira sta ragionando (intensità di pensiero): la bolla «sta pensando» mostra
@@ -462,7 +476,8 @@ class _ChatPageState extends State<ChatPage> {
     };
   }
 
-  // Foto scelte col tasto +, in attesa di partire con il prossimo messaggio (al massimo 3).
+  // Foto scelte col tasto +, in attesa di partire con il prossimo messaggio
+  // (al massimo Surrexi.limiteFoto: 10 con Mira, 3 con le altre personalità).
   final _fotoInAttesa = <Uint8List>[];
 
   /// Troppi messaggi in pochi secondi: un messaggio gentile e si aspetta un attimo.
@@ -504,41 +519,52 @@ class _ChatPageState extends State<ChatPage> {
     final a = _surrexi;
     if (a == null || _occupata) return;
     final foto = List<Uint8List>.from(_fotoInAttesa);
-    final file = _modo == 'surrexi2' ? _file2InAttesa : null;
+    // Un solo file: documento lungo. Più file: estratti tagliati che partono insieme.
+    final allegati = _modo == 'surrexi2' ? List<DocumentoLungo>.of(_file2InAttesa) : const <DocumentoLungo>[];
+    final file = allegati.length == 1 ? allegati.single : null;
+    final estratti = allegati.length > 1 ? _estrattiFile : const <({String nome, String testo, bool troncato})>[];
     var q = (testo ?? _ctl.text).trim();
     if (q.isEmpty && foto.isNotEmpty) q = foto.length == 1 ? 'Cosa vedi in questa foto?' : 'Cosa vedi in queste foto?';
-    if (q.isEmpty && file != null) q = 'Riassumi il contenuto del file.';
+    if (q.isEmpty && allegati.isNotEmpty) q = allegati.length == 1 ? 'Riassumi il contenuto del file.' : 'Riassumi e confronta il contenuto dei file.';
     if (q.isEmpty) return;
     // Documento lungo (6/12/2026): quello appena allegato, oppure quello già
     // attivo nella chat se la domanda lo riguarda. Mira riceve solo le parti utili.
     final modoMira = _modo == 'surrexi2' && _modoMira.attivo;
-    final doc = _modo == 'surrexi2' && foto.isEmpty && !modoMira ? (file ?? a.documento) : null;
+    final doc = _modo == 'surrexi2' && foto.isEmpty && !modoMira && estratti.isEmpty ? (file ?? a.documento) : null;
     final usaDoc = doc != null && (file != null || conDocumento || doc.pertinente(q));
-    final personale = _modo == 'surrexi2' && !a.prova && !usaDoc && foto.isEmpty && !modoMira;
+    final personale = _modo == 'surrexi2' && !a.prova && !usaDoc && estratti.isEmpty && foto.isEmpty && !modoMira;
     if (personale && await _comandoPersonale(a.personale, q)) return;
     if (!mounted || _occupata) return;
     // Senza rete (o con messaggi già in coda in questa chat): il messaggio aspetta.
-    final accodabile = foto.isEmpty && file == null && _modo != 'surrexi' && !soloChat && !modoMira;
+    final accodabile = foto.isEmpty && allegati.isEmpty && _modo != 'surrexi' && !soloChat && !modoMira;
     if (accodabile && !_svuotando && (_offline || _codaQui.isNotEmpty)) {
       await _mettiInCoda(q, daCasella: testo == null);
       return;
     }
     if (!_svuotando && _troppoVeloce()) return;
     // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
-    final promemoria = _modo == 'surrexi2' && file == null && foto.isEmpty && !soloChat && !modoMira ? RichiestaPromemoria.leggi(q) : null;
+    final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira ? RichiestaPromemoria.leggi(q) : null;
     if (promemoria != null) {
       await _creaPromemoria(promemoria, q, testo == null);
       return;
     }
-    final formato = _modo == 'allusive' || foto.isNotEmpty || usaDoc || soloChat || modoMira ? null : FormatoDocumento.richiesto(q);
+    final formato = _modo == 'allusive' || foto.isNotEmpty || usaDoc || estratti.isNotEmpty || soloChat || modoMira ? null : FormatoDocumento.richiesto(q);
     if (formato != null) {
       await _creaDocumento(a, q, formato);
       return;
     }
     final domanda = q;
-    final domandaModello = usaDoc ? doc.perDomanda(domanda) : domanda;
-    final domandaVisibile = usaDoc ? '📎 ${doc.nome}\n$domanda' : domanda;
+    // Grafici (6/12/2026): con Mira, se si chiede un grafico, si chiede anche il blocco di dati da disegnare.
+    final grafico = _modo == 'surrexi2' && Grafici.richiesto(domanda);
+    final chiesta = grafico ? '$domanda${Grafici.istruzione}' : domanda;
+    final domandaModello = usaDoc ? doc.perDomanda(chiesta) : AllegatiSurrexi2.domandaConFile(chiesta, estratti);
+    final domandaVisibile = usaDoc
+        ? '📎 ${doc.nome}\n$domanda'
+        : estratti.isEmpty ? domanda : '${estratti.map((f) => '📎 ${f.nome}').join('\n')}\n$domanda';
     final sessione = _sessione;
+    // Tempi visti dall'iPhone: dal tocco su Invia alla prima parola e alla fine.
+    final cronometro = Stopwatch()..start();
+    int? primaParola;
     final tastiera = _focus.hasFocus;
     await _lettore?.ferma();
     await _tts?.stop();
@@ -551,7 +577,7 @@ class _ChatPageState extends State<ChatPage> {
     if (file != null) a.allegaDocumento(file);
     setState(() {
       _fotoInAttesa.clear();
-      _file2InAttesa = null;
+      _file2InAttesa.clear();
       _occupata = true;
       _azioniAperte = null;
       _msgs.add(Msg(true, domandaVisibile, foto: foto));
@@ -577,8 +603,9 @@ class _ChatPageState extends State<ChatPage> {
     final vuoleVoce = _voceAttiva || _conversazione;
     final conIPhone = interprete != null && vuoleVoce &&
         (!a.modello.voceDisponibile || (versoStraniero && !interprete.voceMira));
-    final parla = vuoleVoce && a.modello.voceDisponibile && !conIPhone;
-    if (parla) await _lettore?.inizia(frasiIntere: _modo == 'surrexi2');
+    // Senza la voce del pod legge la voce dell'iPhone (come promette il menu Risposte).
+    final parla = vuoleVoce && !conIPhone;
+    if (parla) await _lettore?.inizia(frasiIntere: _modo == 'surrexi2', telefono: !a.modello.voceDisponibile);
     // Streaming: la bolla si riempie mentre Surrexi scrive, e la voce legge
     // ogni frase appena è conclusa.
     if (sessione != _sessione) return;
@@ -616,7 +643,11 @@ class _ChatPageState extends State<ChatPage> {
           foto: [for (final f in foto) 'data:image/jpeg;base64,${base64Encode(f)}'],
           lunghezza: lunghezza,
           onPensiero: _onPensiero(sessione),
-          onPezzo: (finora) { if (sessione == _sessione) _onPezzo(finora, parla); });
+          onPezzo: (finora) {
+            if (sessione != _sessione) return;
+            if (finora.trim().isNotEmpty) primaParola ??= cronometro.elapsedMilliseconds;
+            _onPezzo(finora, parla);
+          });
     } finally {
       a.modello.extraMira = null;
     }
@@ -638,6 +669,7 @@ class _ChatPageState extends State<ChatPage> {
       return;
     }
     await _dopoRisposta(r, domandaVisibile, parla, personali: usate,
+        ms: cronometro.elapsedMilliseconds, msPrima: primaParola ?? cronometro.elapsedMilliseconds,
         primaDiAscoltare: conIPhone && r.fonte == Fonte.modello
             ? () => parlaConIPhone(_tts ??= FlutterTts(), r.testo,
                 (dettata ? versoStraniero : !sembraItaliano(r.testo)) ? interprete.tts : 'it-IT')
@@ -815,7 +847,7 @@ class _ChatPageState extends State<ChatPage> {
   );
 
   Future<void> _dopoRisposta(Risposta r, String domanda, bool parla,
-      {List<VocePersonale> personali = const [], Future<void> Function()? primaDiAscoltare}) async {
+      {List<VocePersonale> personali = const [], int? ms, int? msPrima, Future<void> Function()? primaDiAscoltare}) async {
     final a = _surrexi;
     if (a == null) return;
     _timerPezzo?.cancel();
@@ -844,7 +876,7 @@ class _ChatPageState extends State<ChatPage> {
     }
     String? errore;
     if (parla && r.fonte == Fonte.modello) {
-      errore = await _lettore?.concludi(r.testo);
+      errore = await _lettore?.concludi(Grafici.senza(r.testo));
     } else if (parla) {
       await _lettore?.ferma();
     }
@@ -948,7 +980,7 @@ class _ChatPageState extends State<ChatPage> {
     final testo = nuovo ?? _testoDomanda(m);
     final i = _msgs.indexOf(m);
     if (a == null || _occupata || testo == null || i < 0) return;
-    if (_fotoInAttesa.isNotEmpty || _file2InAttesa != null) {
+    if (_fotoInAttesa.isNotEmpty || _file2InAttesa.isNotEmpty) {
       _avviso('Prima invia o togli la foto o il file in attesa.');
       return;
     }
@@ -1042,19 +1074,41 @@ class _ChatPageState extends State<ChatPage> {
     _avviso('Segnalata: servirà per il prossimo addestramento.');
   }
 
+  /// Velocità e voce scelte nel menu Risposte (6/12/2026).
+  void _applicaVoce() {
+    final l = _lettore, imp = _imp;
+    if (l == null || imp == null) return;
+    l.velocita = imp.velocitaVoce;
+    l.voceTelefono = VociTelefono.daSalvata(imp.voce);
+  }
+
+  /// Risposta che si sta leggendo col tasto altoparlante della bolla.
+  Msg? _inLettura;
+
+  /// «Ascolta questa risposta» (6/12/2026): legge solo questa risposta, senza
+  /// accendere la lettura di tutte. Un secondo tocco la ferma.
   Future<void> _ascoltaRisposta(Msg x) async {
     final a = _surrexi;
-    if (a == null) return;
-    if (a.modello.voceDisponibile && _lettore != null) {
-      final errore = await _lettore!.leggi(x.testo, frasiIntere: _modo == 'surrexi2');
-      if (errore == null) return;
-      a.modello.voceDisponibile = false;
+    final l = _lettore;
+    if (a == null || l == null) return;
+    if (identical(_inLettura, x)) {
+      _inLettura = null;
+      await l.ferma();
+      if (mounted) setState(() {});
+      return;
     }
-    // Senza la voce di Surrexi (pod spento): la voce del telefono.
-    final tts = _tts ??= FlutterTts();
-    await tts.setLanguage('it-IT');
-    await tts.stop();
-    await tts.speak(x.testo.replaceAll('```', ''));
+    await _tts?.stop();
+    await l.ferma(); // prima si ferma l'altra lettura, poi si segna questa
+    if (!mounted) return;
+    setState(() => _inLettura = x);
+    // Senza la voce del pod (spento o solo Mira): la voce del telefono, con la velocità scelta.
+    final telefono = !a.modello.voceDisponibile;
+    final errore = await l.leggi(Grafici.senza(x.testo), frasiIntere: _modo == 'surrexi2', telefono: telefono);
+    if (errore != null && !telefono) {
+      a.modello.voceDisponibile = false;
+      if (identical(_inLettura, x)) await l.leggi(Grafici.senza(x.testo), frasiIntere: _modo == 'surrexi2', telefono: true);
+    }
+    if (identical(_inLettura, x) && mounted) setState(() => _inLettura = null);
   }
 
   void _copia(String t) {
@@ -1070,7 +1124,7 @@ class _ChatPageState extends State<ChatPage> {
     setState(() {
       _fotoInAttesa
         ..clear()
-        ..addAll(x.foto.take(3));
+        ..addAll(x.foto.take(Surrexi.limiteFoto(_modo)));
     });
     _focus.requestFocus();
     _avviso('Foto pronte: scrivi una domanda più precisa.');
@@ -1089,6 +1143,14 @@ class _ChatPageState extends State<ChatPage> {
     final c = _conv ??= Conversazione(Conversazioni.nuovoId(), '', ora, ora, [], personalita: _modo);
     if (c.titolo.isEmpty) c.titolo = _titoloDa(primo);
     c.aggiornata = ora;
+    // Fissata, cartella e archivio si cambiano dallo storico su un'altra copia: si tengono quelli salvati.
+    final salvata = a.conversazioni.leggi(c.id);
+    if (salvata != null) {
+      c
+        ..fissata = salvata.fissata
+        ..cartella = salvata.cartella
+        ..archiviata = salvata.archiviata;
+    }
     c.messaggi
       ..clear()
       ..addAll(salvabili.map((m) => m.salvato()));
@@ -1479,6 +1541,7 @@ class _ChatPageState extends State<ChatPage> {
       pannelloAdmin: _apriAdmin,
       cambiato: () {
         if (!mounted) return;
+        _applicaVoce();
         final c = _conv;
         if (c != null && c.personalita == 'surrexi2' && _surrexi?.archivio.leggi('conv-${c.id}') == '') {
           _nuovaChat();
@@ -1502,8 +1565,7 @@ class _ChatPageState extends State<ChatPage> {
     setState(() {
       _modoMira.chiudi();
       _modoMira.ripasso = (nome: p.nome, testo: p.testo);
-      _file2InAttesa = null;
-      _fileIntero = null;
+      _file2InAttesa.clear();
     });
     if (p.troncato) _avviso('Il documento è lungo: il ripasso riguarda la prima parte (circa 8.000 caratteri).');
     _invia('Iniziamo il ripasso: fammi la prima domanda.');
@@ -1717,6 +1779,8 @@ class _ChatPageState extends State<ChatPage> {
                     x,
                     scala: scala,
                     mostraTempo: _admin,
+                    inLettura: identical(_inLettura, x),
+                    onAscolta: x.io || x.pensa || x.inDiretta || x.documento != null || x.testo.trim().isEmpty ? null : () => _ascoltaRisposta(x),
                     onTieniPremuto: (x.io && !x.pensa) || x.domanda != null ? () => _alternaAzioni(x) : null,
                     onRipetiFoto: x.io && x.foto.isNotEmpty ? () => _ripetiFoto(x) : null,
                     azioni: x.documento != null ? _tastoDocumento(x.documento!) : x.io ? (identical(_azioniAperte, x) ? _azioniMie(x) : null) : (!x.io && !x.pensa && !x.inDiretta && x.domanda != null && (x.riprova || identical(_azioniAperte, x)))
@@ -1935,6 +1999,10 @@ class _ChatPageState extends State<ChatPage> {
             _avviso('Interprete attivo: scrivi o tocca il microfono. Mira traduce tra italiano e ${l.nome.toLowerCase()}.');
           } else if (v == 'file') {
             _scegliFile();
+          } else if (v == 'scansione') {
+            _scansiona();
+          } else if (v == 'verbale') {
+            _verbale();
           } else {
             _scegliFoto(v == 'fotocamera' ? ImageSource.camera : ImageSource.gallery);
           }
@@ -1945,6 +2013,8 @@ class _ChatPageState extends State<ChatPage> {
           if (_modo != 'allusive') const PopupMenuItem(value: 'file', child: Text('File (PDF, Word, Excel, CSV, testo)')),
           if (_modo == 'surrexi2') const PopupMenuItem(value: 'ripasso', child: Text('Ripasso da un documento')),
           if (_modo == 'surrexi2') const PopupMenuItem(value: 'interprete', child: Text('Interprete')),
+          if (_modo == 'surrexi2') const PopupMenuItem(value: 'scansione', child: Text('Scansiona un documento')),
+          if (_modo == 'surrexi2') const PopupMenuItem(value: 'verbale', child: Text('Verbale di una riunione')),
           if (_modo != 'allusive') const PopupMenuDivider(),
           if (_modo != 'allusive') CheckedPopupMenuItem(value: 'web', checked: _ricercaWeb, child: const Text('Ricerca web')),
         ],
@@ -1962,7 +2032,8 @@ class _ChatPageState extends State<ChatPage> {
       final picker = ImagePicker();
       final scelte = <XFile>[];
       if (origine == ImageSource.gallery && posto > 1) {
-        scelte.addAll(await picker.pickMultiImage(maxWidth: 1280, maxHeight: 1280, imageQuality: 75));
+        // limit: la galleria di iOS stessa non lascia scegliere più foto di quante ne entrano.
+        scelte.addAll(await picker.pickMultiImage(maxWidth: 1280, maxHeight: 1280, imageQuality: 75, limit: posto));
       } else {
         final x = await picker.pickImage(source: origine, maxWidth: 1280, maxHeight: 1280, imageQuality: 75);
         if (x != null) scelte.add(x);
@@ -1991,32 +2062,188 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  /// Scansione di documenti (6/12/2026): si fotografano le pagine una dopo l'altra,
+  /// il telefono le pulisce e ne fa un PDF; Mira trascrive ogni pagina (una foto per
+  /// richiesta, a piena risoluzione) e il testo resta allegato alla prossima domanda.
+  Future<void> _scansiona() async {
+    final a = _surrexi;
+    if (a == null || _occupata) return;
+    final sessione = _sessione;
+    final grezze = <Uint8List>[];
+    try {
+      while (grezze.length < Scansione.massimoPagine) {
+        final x = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 2200, maxHeight: 2200, imageQuality: 88);
+        if (!mounted || sessione != _sessione) return;
+        if (x == null) break;
+        grezze.add(await x.readAsBytes());
+        if (!mounted || grezze.length >= Scansione.massimoPagine) break;
+        final altra = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text('Pagina ${grezze.length} acquisita'),
+            content: const Text('Fotografa la pagina dall\'alto, ben illuminata e intera.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Fine')),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Aggiungi pagina')),
+            ],
+          ),
+        );
+        if (altra != true) break;
+      }
+    } catch (_) {
+      _avviso('Non riesco ad aprire la fotocamera: controlla i permessi dell\'app.');
+      return;
+    }
+    if (grezze.isEmpty || !mounted || sessione != _sessione || _occupata) return;
+    final op = ++_operazioneDocumento;
+    bool attiva() => mounted && sessione == _sessione && op == _operazioneDocumento;
+    final n = grezze.length;
+    setState(() {
+      _occupata = _documentoInCorso = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(true, '📄 Scansione · ${n == 1 ? '1 pagina' : '$n pagine'}'));
+      _msgs.add(Msg(false, 'Preparo il PDF…', pensa: true));
+    });
+    _giu();
+    void stato(String t) {
+      if (!attiva()) return;
+      setState(() {
+        final i = _msgs.lastIndexWhere((m) => m.pensa);
+        if (i >= 0) _msgs[i] = Msg(false, t, pensa: true);
+      });
+    }
+    String esito;
+    String? allegato;
+    try {
+      final pulite = [for (final g in grezze) await compute(Scansione.pulisci, g)];
+      if (!attiva()) return;
+      final ora = DateTime.now();
+      String due(int v) => v.toString().padLeft(2, '0');
+      final nome = 'Scansione ${ora.year}-${due(ora.month)}-${due(ora.day)} ${due(ora.hour)}.${due(ora.minute)}.pdf';
+      allegato = await DocumentiChat.salva(DocumentoGenerato(nome, await compute(Scansione.pdf, pulite)));
+      final testi = <String>[];
+      for (var i = 0; i < n; i++) {
+        stato('$_nomeModo sta leggendo la pagina ${i + 1} di $n…');
+        final foto = AllegatiSurrexi2.preparaFoto(pulite[i]);
+        testi.add(await a.modello.chiedi([Turno(true, Scansione.istruzioneTrascrivi, ['data:image/jpeg;base64,${base64Encode(foto)}'])],
+            maxToken: 2000, personalita: 'surrexi2'));
+        if (!attiva()) return;
+      }
+      _file2InAttesa
+        ..clear()
+        ..add(DocumentoLungo(nome, Scansione.testo(testi)));
+      final lungo = _file2InAttesa.single.lungo;
+      esito = 'Ho letto ${n == 1 ? 'la pagina' : 'le $n pagine'}: il PDF è qui sotto e il testo è allegato alla prossima domanda. '
+          '${lungo ? 'Il documento è lungo: a ogni domanda leggo le parti utili. ' : ''}Cosa vuoi sapere?';
+    } catch (e) {
+      if (!attiva()) return;
+      esito = allegato == null
+          ? 'Non sono riuscita a preparare la scansione. Riprova con foto più nitide.'
+          : 'Il PDF è pronto, ma non sono riuscita a leggere le pagine${e is String ? ': $e' : '.'}';
+    }
+    if (!attiva()) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _msgs.add(Msg(false, esito, documento: allegato));
+      _occupata = _documentoInCorso = false;
+    });
+    _salvaConversazione();
+    _giu();
+    _focus.requestFocus();
+  }
+
+  /// Verbale di una riunione (6/12/2026): la dettatura dell'iPhone trascrive (anche a
+  /// lungo, ripartendo da sola), poi Mira prende appunti parte per parte e scrive il
+  /// verbale con riassunto, decisioni e cose da fare. La trascrizione si può salvare.
+  Future<void> _verbale() async {
+    final a = _surrexi;
+    if (a == null || _occupata) return;
+    if (_conversazione) {
+      setState(() => _conversazione = false);
+      await _fermaAscolto(invia: false);
+    }
+    await _lettore?.ferma();
+    if (!mounted) return;
+    final sessione = _sessione;
+    final reg = await apriVerbale(context);
+    if (reg == null || !mounted || sessione != _sessione || _occupata) return;
+    final op = ++_operazioneDocumento;
+    bool attiva() => mounted && sessione == _sessione && op == _operazioneDocumento;
+    final parti = Verbale.parti(reg.testo);
+    final titolo = '🎙 Verbale della riunione · ${Verbale.durata(reg.durata)}';
+    setState(() {
+      _occupata = _documentoInCorso = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(true, titolo));
+      _msgs.add(Msg(false, '$_nomeModo sta scrivendo il verbale…', pensa: true));
+    });
+    _giu();
+    String? trascrizione;
+    String esito;
+    try {
+      final ora = DateTime.now();
+      String due(int v) => v.toString().padLeft(2, '0');
+      trascrizione = await DocumentiChat.salva(DocumentoGenerato(
+          'Trascrizione riunione ${ora.year}-${due(ora.month)}-${due(ora.day)} ${due(ora.hour)}.${due(ora.minute)}.txt',
+          Uint8List.fromList(utf8.encode(reg.testo))));
+      final appunti = <String>[];
+      for (var i = 0; i < parti.length; i++) {
+        if (parti.length > 1 && attiva()) {
+          setState(() {
+            final k = _msgs.lastIndexWhere((m) => m.pensa);
+            if (k >= 0) _msgs[k] = Msg(false, '$_nomeModo sta leggendo la parte ${i + 1} di ${parti.length}…', pensa: true);
+          });
+        }
+        appunti.add(await a.modello.chiedi([Turno(true, Verbale.richiestaParte(parti[i], i, parti.length))],
+            maxToken: parti.length == 1 ? 2500 : 900, personalita: 'surrexi2'));
+        if (!attiva()) return;
+      }
+      esito = parti.length == 1
+          ? appunti.single
+          : await a.modello.chiedi([Turno(true, Verbale.richiestaUnione(Verbale.accorcia(appunti)))], maxToken: 2500, personalita: 'surrexi2');
+      // Il verbale entra nella storia della chat: si può chiedere «mettilo in un Word».
+      a.storia
+        ..add(Turno(true, titolo))
+        ..add(Turno(false, esito));
+    } catch (e) {
+      esito = trascrizione == null
+          ? 'Non sono riuscita a salvare la trascrizione.'
+          : 'La trascrizione è salvata qui sotto, ma non sono riuscita a scrivere il verbale${e is String ? ': $e' : '.'} Riprova più tardi.';
+    }
+    if (!attiva()) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _msgs.add(Msg(false, esito, documento: trascrizione, domanda: titolo));
+      _occupata = _documentoInCorso = false;
+    });
+    _salvaConversazione();
+    _giu();
+  }
+
   Future<void> _scegliFile({bool ripasso = false}) async {
     final sessione = _sessione;
     final a = _surrexi;
     if (a == null) return;
     try {
-      final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: LettoreFile.estensioni, withData: true);
-      final f = r?.files.single;
-      if (!mounted || sessione != _sessione || f == null || f.bytes == null) return;
-      if (_modo == 'surrexi2') {
+      final mira = _modo == 'surrexi2';
+      final posto = AllegatiSurrexi2.massimoFile - _file2InAttesa.length;
+      if (mira && !ripasso && posto <= 0) {
+        _avviso('Al massimo ${AllegatiSurrexi2.massimoFile} file per messaggio.');
+        return;
+      }
+      final r = await FilePicker.platform.pickFiles(
+          type: FileType.custom, allowedExtensions: LettoreFile.estensioni, withData: true, allowMultiple: mira && !ripasso && posto > 1);
+      if (!mounted || sessione != _sessione || r == null || r.files.isEmpty) return;
+      if (mira && ripasso) {
+        // Ripasso da un documento: Mira interroga sul file, una domanda alla volta.
+        final f = r.files.first;
+        if (f.bytes == null) return;
         if (f.size > AllegatiSurrexi2.byteFile) {
           _avviso('File troppo grande per Mira (massimo 5 MB).');
           return;
         }
         try {
-          final intero = LettoreFile.leggi(f.name, f.bytes!);
-          if (ripasso) {
-            _avviaRipasso(f.name, intero);
-            return;
-          }
-          final p = DocumentoLungo(f.name, intero);
-          if (!mounted || sessione != _sessione) return;
-          setState(() {
-            _file2InAttesa = p;
-            _fileIntero = intero;
-          });
-          _focus.requestFocus();
+          _avviaRipasso(f.name, LettoreFile.leggi(f.name, f.bytes!));
         } on FormatException catch (e) {
           _avviso(e.message);
         } catch (_) {
@@ -2024,6 +2251,33 @@ class _ChatPageState extends State<ChatPage> {
         }
         return;
       }
+      if (mira) {
+        // Con Mira si possono allegare più file allo stesso messaggio (per esempio per confrontarli).
+        if (r.files.length > posto) _avviso('Ne ho presi $posto: al massimo ${AllegatiSurrexi2.massimoFile} file per messaggio.');
+        final presi = <DocumentoLungo>[];
+        for (final f in r.files.take(posto)) {
+          if (f.bytes == null) continue;
+          if (f.size > AllegatiSurrexi2.byteFile) {
+            _avviso('${f.name}: troppo grande per Mira (massimo 5 MB).');
+            continue;
+          }
+          try {
+            final testo = LettoreFile.leggi(f.name, f.bytes!);
+            final p = AllegatiSurrexi2.preparaFile(f.name, testo); // controlla che ci sia testo
+            presi.add(DocumentoLungo(p.nome, testo));
+          } on FormatException catch (e) {
+            _avviso('${f.name}: ${e.message}');
+          } catch (_) {
+            _avviso('Non sono riuscita a leggere ${f.name}.');
+          }
+        }
+        if (presi.isEmpty || !mounted || sessione != _sessione) return;
+        setState(() => _file2InAttesa.addAll(presi));
+        _focus.requestFocus();
+        return;
+      }
+      final f = r.files.single;
+      if (f.bytes == null) return;
       if (f.size > 15 * 1024 * 1024) {
         _avviso('File troppo grande (massimo 15 MB).');
         return;
@@ -2180,40 +2434,40 @@ class _ChatPageState extends State<ChatPage> {
             if (_modo == 'surrexi2' && _modoMira.attivo)
               BarraModoMira(modo: _modoMira, colore: t.testo2, onTermina: _terminaModoMira,
                   onScambia: () => setState(() => _modoMira.parlaAltro = !_modoMira.parlaAltro)),
-            if (_file2InAttesa case final allegato?)
+            for (final (i, allegato) in _file2InAttesa.indexed)
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.attach_file),
                 title: Text(allegato.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(allegato.troncato
-                    ? 'File enorme: Mira userà solo il primo ${DocumentoLungo.byteMassimo ~/ (1024 * 1024)} MB di testo'
-                    : allegato.lungo
-                        ? 'Documento lungo (${allegato.pezzi.length} parti): a ogni domanda Mira legge le parti utili'
-                        : 'Pronto da inviare'),
+                subtitle: Text(_file2InAttesa.length > 1
+                    ? (_estrattiFile[i].troncato ? 'Estratto iniziale: il file è più lungo' : 'Pronto da inviare')
+                    : allegato.troncato
+                        ? 'File enorme: Mira userà solo il primo ${DocumentoLungo.byteMassimo ~/ (1024 * 1024)} MB di testo'
+                        : allegato.lungo
+                            ? 'Documento lungo (${allegato.pezzi.length} parti): a ogni domanda Mira legge le parti utili'
+                            : 'Pronto da inviare'),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   // Ripasso (6/12/2026): Mira interroga sul file, una domanda alla volta.
-                  if (_fileIntero != null)
+                  if (_file2InAttesa.length == 1)
                     TextButton.icon(
-                      onPressed: _occupata ? null : () => _avviaRipasso(allegato.nome, _fileIntero!),
+                      onPressed: _occupata ? null : () => _avviaRipasso(allegato.nome, allegato.testo),
                       icon: const Icon(Icons.school_outlined, size: 18),
                       label: const Text('Ripassa'),
                     ),
-                  IconButton(tooltip: 'Togli allegato', onPressed: () => setState(() {
-                    _file2InAttesa = null;
-                    _fileIntero = null;
-                  }), icon: const Icon(Icons.close)),
+                  IconButton(tooltip: 'Togli allegato', onPressed: () => setState(() => _file2InAttesa.removeAt(i)), icon: const Icon(Icons.close)),
                 ]),
-              )
-            else if (_surrexi?.documento case final attivo? when _modo == 'surrexi2')
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.description_outlined),
-                title: Text(attivo.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: const Text('Mira lo consulta quando la domanda lo riguarda'),
-                trailing: IconButton(
-                    tooltip: 'Togli documento',
-                    onPressed: () => setState(() => _surrexi?.togliDocumento(conversazione: _conv)),
-                    icon: const Icon(Icons.close)),
+              ),
+            if (_file2InAttesa.isEmpty)
+              if (_surrexi?.documento case final attivo? when _modo == 'surrexi2')
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.description_outlined),
+                  title: Text(attivo.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: const Text('Mira lo consulta quando la domanda lo riguarda'),
+                  trailing: IconButton(
+                      tooltip: 'Togli documento',
+                      onPressed: () => setState(() => _surrexi?.togliDocumento(conversazione: _conv)),
+                      icon: const Icon(Icons.close)),
               ),
             const SizedBox(height: 4),
             Container(
@@ -2239,7 +2493,7 @@ class _ChatPageState extends State<ChatPage> {
                           ? 'Ti ascolto…'
                           : (_conversazione
                               ? 'Conversazione a voce…'
-                              : (_fotoInAttesa.isNotEmpty ? 'Cosa vuoi sapere delle foto?' : (_file2InAttesa != null ? 'Cosa vuoi sapere del file?' : 'Scrivi a $_nomeModo'))),
+                              : (_fotoInAttesa.isNotEmpty ? 'Cosa vuoi sapere delle foto?' : (_file2InAttesa.isNotEmpty ? (_file2InAttesa.length == 1 ? 'Cosa vuoi sapere del file?' : 'Cosa vuoi sapere dei file?') : 'Scrivi a $_nomeModo'))),
                       hintStyle: TextStyle(color: t.testo3),
                       border: InputBorder.none,
                       isDense: true,

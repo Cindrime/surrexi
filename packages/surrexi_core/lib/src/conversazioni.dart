@@ -47,6 +47,8 @@ class MessaggioSalvato {
   final String testo;
   final String? domanda;
   final int? ms;
+  /// Millisecondi fino alla prima parola visibile (misura dal tocco su Invia).
+  final int? msPrima;
   final int foto;
   final String? documento;
   final List<FonteWeb> fonti;
@@ -63,7 +65,7 @@ class MessaggioSalvato {
     }
     return risultato;
   }
-  const MessaggioSalvato(this.io, this.testo, {this.domanda, this.ms, this.foto = 0, this.documento, this.partiPersonali = const [], this.fonti = const []});
+  const MessaggioSalvato(this.io, this.testo, {this.domanda, this.ms, this.msPrima, this.foto = 0, this.documento, this.partiPersonali = const [], this.fonti = const []});
 
   Map<String, dynamic> toJson() => {
         'io': io,
@@ -71,6 +73,7 @@ class MessaggioSalvato {
         't': testo,
         if (domanda != null) 'd': domanda,
         if (ms != null) 'ms': ms,
+        if (msPrima != null) 'mp': msPrima,
         if (foto > 0) 'f': foto,
         if (documento != null) 'doc': documento,
         if (fonti.isNotEmpty) 'fonti': fonti.map((f) => f.toJson()).toList(),
@@ -78,7 +81,7 @@ class MessaggioSalvato {
 
   static MessaggioSalvato daJson(Map j) => MessaggioSalvato(j['io'] == true, (j['t'] as String?) ?? '',
       partiPersonali: (j['partiPersonali'] as List?)?.whereType<int>().toList() ?? const [],
-      domanda: j['d'] as String?, ms: (j['ms'] as num?)?.toInt(), foto: (j['f'] as num?)?.toInt() ?? 0, documento: j['doc'] is String ? j['doc'] as String : null, fonti: FonteWeb.lista(j['fonti']));
+      domanda: j['d'] as String?, ms: (j['ms'] as num?)?.toInt(), msPrima: (j['mp'] as num?)?.toInt(), foto: (j['f'] as num?)?.toInt() ?? 0, documento: j['doc'] is String ? j['doc'] as String : null, fonti: FonteWeb.lista(j['fonti']));
 }
 
 /// Una conversazione: titolo (la prima domanda), date e messaggi.
@@ -89,9 +92,13 @@ class Conversazione {
   int aggiornata;
   final String personalita;
   bool archiviata;
+  /// Fissata in cima all'elenco (6/12/2026).
+  bool fissata;
+  /// Cartella o etichetta scelta dall'utente ('' = nessuna).
+  String cartella;
   NotaContesto nota = NotaContesto.vuota;
   final List<MessaggioSalvato> messaggi;
-  Conversazione(this.id, this.titolo, this.creata, this.aggiornata, this.messaggi, {this.archiviata = false, this.personalita = 'surrexi'});
+  Conversazione(this.id, this.titolo, this.creata, this.aggiornata, this.messaggi, {this.archiviata = false, this.personalita = 'surrexi', this.fissata = false, this.cartella = ''});
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -100,6 +107,8 @@ class Conversazione {
         'creata': creata,
         'aggiornata': aggiornata,
         if (archiviata) 'archiviata': true,
+        if (fissata) 'fissata': true,
+        if (cartella.isNotEmpty) 'cartella': cartella,
         if (personalita == 'surrexi2' && nota.finoA > 0) 'notaContesto': nota.toJson(),
         'messaggi': messaggi.map((m) => m.toJson()).toList(),
       };
@@ -112,6 +121,8 @@ class Conversazione {
         [for (final m in (j['messaggi'] as List? ?? const [])) MessaggioSalvato.daJson(m as Map)],
         personalita: normalizzaPersonalitaChat(j['personalita']),
         archiviata: j['archiviata'] == true,
+        fissata: j['fissata'] == true,
+        cartella: Conversazioni.nomeCartella(j['cartella']),
       )..nota = j['personalita'] == 'surrexi2'
           ? NotaContesto.daJson(j['notaContesto'], (j['messaggi'] as List?)?.length ?? 0)
           : NotaContesto.vuota;
@@ -164,15 +175,32 @@ class Conversazioni {
     }
   }
 
-  /// Tutte le conversazioni, dalla più recente.
-  List<Conversazione> elenco({bool archiviate = false}) {
+  /// Tutte le conversazioni: prima le fissate, poi dalla più recente. Con
+  /// [cartella] solo quelle di quella cartella.
+  List<Conversazione> elenco({bool archiviate = false, String? cartella}) {
     final out = <Conversazione>[];
     for (final id in _ids) {
       final c = leggi(id);
-      if (c != null && c.archiviata == archiviate) out.add(c);
+      if (c != null && c.archiviata == archiviate && (cartella == null || c.cartella == cartella)) out.add(c);
     }
-    out.sort((a, b) => b.aggiornata.compareTo(a.aggiornata));
+    out.sort((a, b) => a.fissata != b.fissata ? (a.fissata ? -1 : 1) : b.aggiornata.compareTo(a.aggiornata));
     return out;
+  }
+
+  /// Le cartelle usate dalle conversazioni salvate, in ordine alfabetico.
+  List<String> get cartelle {
+    final s = <String>{};
+    for (final id in _ids) {
+      final c = leggi(id);
+      if (c != null && c.cartella.isNotEmpty) s.add(c.cartella);
+    }
+    return s.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
+
+  /// Nome di cartella pulito: una riga, al massimo 30 caratteri.
+  static String nomeCartella(Object? v) {
+    final s = (v is String ? v : '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return s.length > 30 ? s.substring(0, 30).trim() : s;
   }
 
   // Serializza indice e record anche se un salvataggio e una cancellazione
@@ -191,9 +219,11 @@ class Conversazioni {
     final ids = _ids;
     if (!ids.contains(c.id)) {
       ids.add(c.id);
-      // Oltre il massimo si toglie la più vecchia (non archiviata prima).
+      // Oltre il massimo si toglie la più vecchia; le fissate restano.
       while (ids.length > massimo) {
-        final via = ids.removeAt(0);
+        final i = ids.indexWhere((id) => id != c.id && leggi(id)?.fissata != true);
+        if (i < 0) break;
+        final via = ids.removeAt(i);
         _eliminate.add(via);
         fatti?.elimina(via);
         await _a.scrivi('conv-$via', '');

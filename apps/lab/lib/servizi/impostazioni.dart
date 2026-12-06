@@ -50,6 +50,15 @@ class Impostazioni {
   bool get novitaViste => a.leggi('app-versione-vista') == kVersioneApp;
   Future<void> segnaNovita() => a.scrivi('app-versione-vista', kVersioneApp);
 
+  /// Voce che legge le risposte: '' voce del pod, 'telefono' o 'nome|locale' una
+  /// voce dell'iPhone (vedi VociTelefono in voce.dart).
+  String get voce => a.leggi('app-voce') ?? '';
+  Future<void> impostaVoce(String v) => a.scrivi('app-voce', v);
+
+  /// Velocità di lettura delle risposte (0.75–1.5).
+  double get velocitaVoce => (double.tryParse(a.leggi('app-voce-velocita') ?? '') ?? 1.0).clamp(0.75, 1.5).toDouble();
+  Future<void> impostaVelocitaVoce(double v) => a.scrivi('app-voce-velocita', v.toStringAsFixed(2));
+
   String get bozza => a.leggi('app-bozza') ?? '';
   Future<void> salvaBozza(String t) => a.scrivi('app-bozza', t);
 

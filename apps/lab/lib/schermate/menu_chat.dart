@@ -1,7 +1,9 @@
 import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:share_plus/share_plus.dart';
 import '../servizi/impostazioni.dart';
+import '../servizi/voce.dart';
 import '../tema.dart';
 import 'indietro.dart';
 import 'istruzioni_personali.dart';
@@ -61,6 +63,8 @@ class StoricoChat extends StatefulWidget {
 class _StoricoChatState extends State<StoricoChat> {
   final _cerca = TextEditingController();
   bool _archiviate = false;
+  /// Cartella mostrata (null = tutte le recenti).
+  String? _cartella;
 
   @override
   void dispose() {
@@ -73,7 +77,44 @@ class _StoricoChatState extends State<StoricoChat> {
   List<Conversazione> get _lista {
     final q = _cerca.text.trim();
     if (q.isNotEmpty) return _c.cerca(q);
-    return _c.elenco(archiviate: _archiviate);
+    return _c.elenco(archiviate: _archiviate, cartella: _archiviate ? null : _cartella);
+  }
+
+  /// Sceglie la cartella della conversazione: una di quelle usate, una nuova o nessuna.
+  Future<String?> _chiediCartella(Conversazione c) async {
+    final ctl = TextEditingController();
+    final esistenti = _c.cartelle;
+    final scelta = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Sposta in una cartella'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (esistenti.isNotEmpty)
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final n in esistenti)
+                  ChoiceChip(label: Text(n), selected: c.cartella == n, onSelected: (_) => Navigator.pop(d, n)),
+              ]),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctl,
+              autofocus: esistenti.isEmpty,
+              maxLength: 30,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(hintText: 'Nuova cartella (es. Lavoro, Viaggi)'),
+              onSubmitted: (v) => Navigator.pop(d, v),
+            ),
+          ]),
+        ),
+        actions: [
+          if (c.cartella.isNotEmpty) TextButton(onPressed: () => Navigator.pop(d, ''), child: const Text('Togli dalla cartella')),
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Annulla')),
+          FilledButton(onPressed: () => Navigator.pop(d, ctl.text), child: const Text('Sposta')),
+        ],
+      ),
+    );
+    ctl.dispose();
+    return scelta;
   }
 
   Future<void> _azioni(Conversazione c) async {
@@ -86,6 +127,16 @@ class _StoricoChatState extends State<StoricoChat> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
             child: Text(c.titolo, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: t.testo, fontWeight: FontWeight.w600)),
+          ),
+          ListTile(
+            leading: Icon(c.fissata ? Icons.push_pin : Icons.push_pin_outlined),
+            title: Text(c.fissata ? 'Togli dalla cima' : 'Fissa in cima'),
+            onTap: () => Navigator.pop(s, 'fissa'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(c.cartella.isEmpty ? 'Sposta in una cartella' : 'Cartella: ${c.cartella}'),
+            onTap: () => Navigator.pop(s, 'cartella'),
           ),
           ListTile(
             leading: Icon(c.archiviata ? Icons.unarchive_outlined : Icons.archive_outlined),
@@ -107,7 +158,18 @@ class _StoricoChatState extends State<StoricoChat> {
       ),
     );
     if (!mounted || scelta == null) return;
-    if (scelta == 'archivia') {
+    if (scelta == 'fissa') {
+      c.fissata = !c.fissata;
+      await _c.salva(c);
+    } else if (scelta == 'cartella') {
+      final nuova = await _chiediCartella(c);
+      if (!mounted || nuova == null) return;
+      final nome = Conversazioni.nomeCartella(nuova);
+      if (nome.isEmpty && c.cartella.isEmpty) return;
+      c.cartella = nome;
+      await _c.salva(c);
+      if (_cartella != null && !_c.cartelle.contains(_cartella)) _cartella = null;
+    } else if (scelta == 'archivia') {
       c.archiviata = !c.archiviata;
       await _c.salva(c);
     } else if (scelta == 'esporta') {
@@ -163,12 +225,37 @@ class _StoricoChatState extends State<StoricoChat> {
             ),
           ),
           if (_cerca.text.isEmpty)
-            Padding(
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(children: [
-                ChoiceChip(label: const Text('Recenti'), selected: !_archiviate, onSelected: (_) => setState(() => _archiviate = false)),
+                ChoiceChip(
+                    label: const Text('Recenti'),
+                    selected: !_archiviate && _cartella == null,
+                    onSelected: (_) => setState(() {
+                          _archiviate = false;
+                          _cartella = null;
+                        })),
+                // Le cartelle stanno tra Recenti e Archiviate (6/12/2026).
+                for (final n in _c.cartelle) ...[
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                      avatar: const Icon(Icons.folder_outlined, size: 16),
+                      label: Text(n),
+                      selected: !_archiviate && _cartella == n,
+                      onSelected: (_) => setState(() {
+                            _archiviate = false;
+                            _cartella = n;
+                          })),
+                ],
                 const SizedBox(width: 8),
-                ChoiceChip(label: const Text('Archiviate'), selected: _archiviate, onSelected: (_) => setState(() => _archiviate = true)),
+                ChoiceChip(
+                    label: const Text('Archiviate'),
+                    selected: _archiviate,
+                    onSelected: (_) => setState(() {
+                          _archiviate = true;
+                          _cartella = null;
+                        })),
               ]),
             ),
           Expanded(
@@ -188,8 +275,15 @@ class _StoricoChatState extends State<StoricoChat> {
                       return ListTile(
                         selected: aperta,
                         selectedTileColor: t.barra,
-                        title: Text(c.titolo, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: t.testo, fontSize: 14.5)),
-                        subtitle: Text('${_quando(c.aggiornata)} · ${c.messaggi.length} messaggi', style: TextStyle(color: t.testo3, fontSize: 12)),
+                        title: Row(children: [
+                          if (c.fissata) Padding(padding: const EdgeInsets.only(right: 4), child: Icon(Icons.push_pin, size: 14, color: t.testo3)),
+                          Expanded(child: Text(c.titolo, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: t.testo, fontSize: 14.5))),
+                        ]),
+                        subtitle: Text(
+                            '${_quando(c.aggiornata)} · ${c.messaggi.length} messaggi${c.cartella.isNotEmpty && _cartella == null ? ' · ${c.cartella}' : ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: t.testo3, fontSize: 12)),
                         trailing: IconButton(icon: Icon(Icons.more_horiz, color: t.testo3), onPressed: () => _azioni(c)),
                         onLongPress: () => _azioni(c),
                         onTap: () {
@@ -360,6 +454,101 @@ class _PaginaImpostazioni extends StatefulWidget {
 
 class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
   late bool _voce = widget.voceAttiva;
+  List<Map<String, String>> _vociTelefono = const [];
+  FlutterTts? _prova;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.quale == 'risposte') {
+      VociTelefono.elenco().then((v) {
+        if (mounted) setState(() => _vociTelefono = v);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _prova?.stop();
+    super.dispose();
+  }
+
+  /// Fa sentire la voce dell'iPhone scelta, alla velocità scelta.
+  Future<void> _provaVoce() async {
+    final imp = widget.imp;
+    final tts = _prova ??= FlutterTts();
+    await tts.stop();
+    final v = VociTelefono.daSalvata(imp.voce);
+    if (v != null && v['name'] != null) {
+      await tts.setVoice({'name': v['name']!, 'locale': v['locale']!});
+    } else {
+      await tts.setLanguage('it-IT');
+    }
+    await tts.setSpeechRate(VociTelefono.rateIos(imp.velocitaVoce));
+    await tts.speak('Ciao, sono ${nomePersonalitaChat(widget.surrexi.personalita)}. Così leggo le mie risposte.');
+  }
+
+  /// Velocità e scelta della voce (6/12/2026).
+  List<Widget> _sceltaVoce() {
+    final imp = widget.imp;
+    final t = Tinte.di(context);
+    final scelta = imp.voce;
+    final telefono = scelta.isNotEmpty;
+    final nomi = {for (final v in _vociTelefono) VociTelefono.salvata(v): v['name']!};
+    String velocita(double v) => '${v.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '').replaceAll('.', ',')}×';
+    return [
+      _scelta('Voce che legge', const {'': 'Voce del pod', 'telefono': 'Voce dell\'iPhone'}, telefono ? 'telefono' : '',
+          (v) => imp.impostaVoce(v)),
+      if (!telefono && !widget.voceDisponibile)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Text('La voce del pod ora non è accesa: finché manca legge la voce dell\'iPhone.', style: TextStyle(color: t.testo3, fontSize: 12)),
+        ),
+      if (telefono && nomi.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+          child: DropdownButton<String>(
+            isExpanded: true,
+            value: nomi.containsKey(scelta) ? scelta : 'telefono',
+            items: [
+              const DropdownMenuItem(value: 'telefono', child: Text('Predefinita (italiano)')),
+              for (final e in nomi.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) async {
+              if (v == null) return;
+              await imp.impostaVoce(v);
+              widget.cambiato();
+              if (mounted) setState(() {});
+              _provaVoce();
+            },
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        child: Text('Velocità della voce: ${velocita(imp.velocitaVoce)}', style: TextStyle(color: t.testo2, fontWeight: FontWeight.w600)),
+      ),
+      Slider(
+        min: 0.75,
+        max: 1.5,
+        divisions: 6,
+        value: imp.velocitaVoce,
+        label: velocita(imp.velocitaVoce),
+        onChanged: (v) async {
+          await imp.impostaVelocitaVoce(v);
+          widget.cambiato();
+          if (mounted) setState(() {});
+        },
+      ),
+      if (telefono || !widget.voceDisponibile)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: TextButton.icon(onPressed: _provaVoce, icon: const Icon(Icons.play_arrow_rounded), label: const Text('Prova la voce')),
+          ),
+        ),
+    ];
+  }
 
   Stile get _s => widget.surrexi.stile;
 
@@ -404,6 +593,7 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
             setState(() => _voce = v);
           },
         ),
+        ..._sceltaVoce(),
       ];
 
   List<Widget> _aspetto() {
@@ -512,7 +702,7 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
 Future<void> mostraTutorial(BuildContext context, Impostazioni imp) async {
   const pagine = [
     ('👋', 'Ciao, sono Surrexi', 'Un\'intelligenza artificiale per tutti i giorni: scrivere, spiegare, fare conti, organizzare, tradurre.'),
-    ('📷', 'Foto e file', 'Col tasto + mandi fino a 3 foto (puoi ritagliarle) o un file. Puoi continuare a chiedermi della foto anche dopo: «Altro?», «Cosa c\'è scritto?».'),
+    ('📷', 'Foto e file', 'Col tasto + mandi fino a 10 foto con Mira (3 con Surrexi; puoi ritagliarle) o dei file. Puoi continuare a chiedermi della foto anche dopo: «Altro?», «Cosa c\'è scritto?».'),
     ('⚙️', 'Su misura per te', 'Dal menu in alto a destra scegli lunghezza, tono e lingua delle risposte. Scorri dal bordo sinistro per lo storico. Sotto ogni risposta: 👍 👎, copia, ascolta, chiedi di nuovo.'),
   ];
   final ctl = PageController();
