@@ -9,7 +9,11 @@ const kVersioneApp = '0.18.45';
 /// vede chi usa Surrexi. Le modifiche di sistema (pannello admin, pod, costi,
 /// addestramento) vanno in [kNovitaAdmin]: le vede solo l'admin. Ogni versione
 /// riparte da liste nuove. Se non c'è niente da mostrare la schermata non compare.
-const kNovita = <String>[];
+const kNovita = <String>[
+  'Mira sa che giorno e che ora è da te: «che giorno è dopodomani?» ha la risposta giusta.',
+  'Istruzioni personali (menu ☰): scrivi una volta come vuoi che Mira ti risponda e vale in ogni chat.',
+  'Promemoria veri: scrivi «ricordami alle 18 di chiamare Marco» e alle 18 arriva una notifica, anche con l’app chiusa.',
+];
 
 // Novità di sistema (pannello admin, pod, addestramento, costi): le vede solo l'admin,
 // nello stesso pannello, sotto quelle della chat (2/12/2026, richiesta di Andrei).

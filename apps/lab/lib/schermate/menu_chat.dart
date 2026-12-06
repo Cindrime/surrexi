@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import '../servizi/impostazioni.dart';
 import '../tema.dart';
 import 'indietro.dart';
+import 'istruzioni_personali.dart';
 import 'memoria_personale.dart';
 
 String _quando(int ms) {
@@ -265,6 +266,8 @@ Future<void> apriMenuChat(
             voce(Icons.ios_share, 'Esporta questa chat', 'esporta'),
             sezione('Impostazioni'),
             if (surrexi.personalita == 'surrexi2') voce(Icons.person_outline, 'Memoria personale', 'personale'),
+            if (surrexi.personalita == 'surrexi2') voce(Icons.edit_note, 'Istruzioni personali', 'istruzioni', sotto: 'Come vuoi che Mira ti risponda, sempre'),
+            if (surrexi.personalita == 'surrexi2') voce(Icons.alarm, 'Promemoria', 'promemoria', sotto: '«Ricordami alle 18 di…»'),
             voce(Icons.tune, 'Risposte', 'risposte', sotto: 'Lunghezza, tono, tipo, lingua, voce'),
             voce(Icons.palette_outlined, 'Aspetto', 'aspetto', sotto: 'Tema, dimensione del testo, vibrazioni'),
             voce(Icons.shield_outlined, 'Dati e privacy', 'dati', sotto: 'Cosa resta salvato sul telefono'),
@@ -306,6 +309,10 @@ Future<void> apriMenuChat(
       await mostraTutorial(context, imp);
     case 'personale':
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(surrexi.personale)));
+    case 'istruzioni':
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaIstruzioniPersonali(surrexi.modello)));
+    case 'promemoria':
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PaginaPromemoria()));
     case 'risposte':
     case 'aspetto':
     case 'dati':

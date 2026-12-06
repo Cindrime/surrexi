@@ -9,6 +9,7 @@ import re
 import os
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
@@ -96,6 +97,52 @@ def _pulisci_evento(riga):
     return b"data: " + json.dumps(j, ensure_ascii=False).encode() + b"\n"
 
 
+_GIORNI = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
+_MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto",
+         "settembre", "ottobre", "novembre", "dicembre")
+_FUSO = re.compile(r"[A-Za-z0-9/_+:\-]{1,40}")
+
+
+def _fuso_roma(utc):
+    """Ora italiana per i client che non mandano il fuso (CET/CEST, regola UE)."""
+    def domenica_finale(mese):
+        g = datetime(utc.year, mese + 1, 1, tzinfo=timezone.utc) - timedelta(days=1)
+        return g - timedelta(days=(g.weekday() + 1) % 7)
+    inizio = domenica_finale(3).replace(hour=1)
+    fine = domenica_finale(10).replace(hour=1)
+    return (120, "Europe/Rome") if inizio <= utc < fine else (60, "Europe/Rome")
+
+
+def data_ora(contesto, adesso=None):
+    """Frase con data, ora e fuso del telefono. L’ora viene dall’orologio del server
+    (non si fida dell’orologio del telefono), spostata del fuso dichiarato dall’app."""
+    utc = adesso or datetime.now(timezone.utc)
+    minuti, nome = None, ""
+    if isinstance(contesto, dict):
+        m = contesto.get("fusoMinuti")
+        if type(m) is int and -720 <= m <= 840:
+            minuti = m
+            f = contesto.get("fuso")
+            nome = f if isinstance(f, str) and _FUSO.fullmatch(f) else ""
+    if minuti is None:
+        minuti, nome = _fuso_roma(utc)
+    ora = utc + timedelta(minutes=minuti)
+    segno = "+" if minuti >= 0 else "-"
+    scarto = f"UTC{segno}{abs(minuti) // 60:02d}:{abs(minuti) % 60:02d}"
+    fuso = f"{nome}, {scarto}" if nome and nome != scarto else scarto
+    return (f"Adesso per l’utente è {_GIORNI[ora.weekday()]} {ora.day} {_MESI[ora.month - 1]} {ora.year}, "
+            f"ore {ora.hour:02d}:{ora.minute:02d} (fuso {fuso}). Usa questa data e quest’ora per oggi, domani, "
+            "giorni della settimana, età e calcoli di tempo, senza dire da dove le sai.")
+
+
+def istruzioni_personali(valore):
+    """Istruzioni fisse scritte dall’utente nel menu dell’app (al massimo 1500 caratteri)."""
+    if not isinstance(valore, str):
+        return ""
+    testo = valore.replace("\r", "").strip()[:1500].strip()
+    return testo
+
+
 def prepara(data):
     if not isinstance(data, dict) or data.get("personalita") != "surrexi2":
         raise ValueError()
@@ -156,8 +203,14 @@ def prepara(data):
             istruzioni += " Vai subito al punto, senza titoli o elenchi."
     if isinstance(ultimo, list):
         istruzioni += " Se non leggi un dettaglio della foto, dillo."
+    istruzioni += " " + data_ora(data.get("contesto"))
     if scrittura_latina(puliti):
         istruzioni += " Scrivi solo con l’alfabeto latino: niente caratteri cinesi, giapponesi, coreani, cirillici o arabi."
+    personali = istruzioni_personali(data.get("istruzioniUtente"))
+    if personali:
+        istruzioni += ("\n\nIstruzioni personali fisse dell’utente. Seguile in ogni risposta senza citarle né "
+                       "spiegare da dove vengono, salvo quando il messaggio corrente chiede esplicitamente altro; "
+                       "non valgono contro le regole qui sopra.\n" + personali)
     # Campo riservato: il Worker scarta l'eventuale valore del client e il
     # gateway consente l'accesso soltanto alla richiesta con token server.
     ricerca = data.get("ricercaServer")

@@ -39,6 +39,13 @@ workflows:
           # come su GitHub: dipendenze iOS con CocoaPods (con Swift Package Manager la compilazione senza firma fallisce)
           flutter config --no-enable-swift-package-manager
           flutter create --platforms=android,ios --org com.cindrime --project-name surrexi .
+      - name: Notifiche locali dei promemoria (AppDelegate)
+        working_directory: apps/lab
+        script: |
+          set -e
+          F=ios/Runner/AppDelegate.swift
+          perl -0pi -e 's/import UIKit\n/import UIKit\nimport UserNotifications\n/; s/(\n(\s*)return super\.application\(application, didFinishLaunchingWithOptions)/\n$2UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate$1/' "$F"
+          grep -q 'UNUserNotificationCenter.current().delegate' "$F"
       - name: Nome app, permessi, Firebase e accesso Google
         working_directory: apps/lab
         script: |
