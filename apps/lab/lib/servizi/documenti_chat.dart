@@ -120,6 +120,20 @@ enum FormatoDocumento {
   }
 
   static FormatoDocumento? _nellaFrase(String frase) {
+    // «Sì invece guarda, creami un file…»: «guarda» qui non chiede di leggere.
+    while (true) {
+      final m = _intercalare.firstMatch(frase);
+      if (m != null) {
+        frase = frase.substring(m.end);
+        continue;
+      }
+      // «guarda il pdf e fammi…» resta una lettura: si toglie solo prima di un verbo.
+      final g = _guarda.firstMatch(frase);
+      if (g == null) break;
+      final resto = frase.substring(g.end);
+      if (_verbo.matchAsPrefix(resto) == null && _intercalare.firstMatch(resto) == null) break;
+      frase = resto;
+    }
     final verbo = _verbo.firstMatch(frase);
     final lettura = _lettura.firstMatch(frase);
     final crea = verbo != null && (lettura == null || verbo.start < lettura.start);
@@ -189,6 +203,9 @@ enum FormatoDocumento {
       r"|aggiungi(?:l[oaie]|mi)?|aggiungere|aggiungerl[oaie]"
       r"|scarica(?:re|rl[oaie]|rmi)?|riporta(?:l[oaie]|mi|re)?|inserisci(?:l[oaie])?|inserire|organizza(?:l[oaie]|mi|re)?"
       r")\b");
+
+  static final _intercalare = _re(r"^(?:s[iì]|no|ok|okay|invece|allora|dai|ehi|mira|beh|ma|e|per favore|perfavore)[,!.]? ");
+  static final _guarda = _re(r"^(?:guarda|senti|ascolta)[,!.]? ");
 
   static final _lettura = _re(r"\b(?:leggi\w*|rilegg\w*|riassum\w*|analizz\w*|tradu\w*|spiega\w*"
       r"|apri(?:lo|la|li|mi)?|controll\w*|guarda\w*|correggi\w*|verific\w*|esamin\w*|commenta\w*|confronta\w*|riepiloga\w*)\b");

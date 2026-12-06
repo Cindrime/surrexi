@@ -19,11 +19,14 @@ void main() {
     expect(FormatoDocumento.richiesto('/docx relazione'), FormatoDocumento.word);
     expect(FormatoDocumento.richiesto('Come si fa un PDF?'), isNull);
     expect(FormatoDocumento.richiesto('Leggi questo PDF'), isNull);
+    expect(FormatoDocumento.richiesto('Guarda il pdf e fammi un elenco dei punti'), isNull);
   });
 
   test('Capisce le richieste di file scritte in modo naturale', () {
     const attesi = {
       'Mi fai un excel con le spese del mese?': FormatoDocumento.excel,
+      'Sì invece guarda creami un file chiedendomi scusa perché sei stupida': FormatoDocumento.auto,
+      'Guarda, fammi un pdf con le scuse': FormatoDocumento.pdf,
       'Puoi creare un file Excel con i compiti della settimana?': FormatoDocumento.excel,
       'Vorrei un foglio di calcolo con le entrate': FormatoDocumento.excel,
       'Mira, per favore fammi un excel con i voti': FormatoDocumento.excel,

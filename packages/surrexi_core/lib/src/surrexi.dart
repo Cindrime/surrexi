@@ -187,6 +187,14 @@ class Surrexi {
     return n;
   }
 
+  /// Una richiesta gestita dall'app (file, immagine, video) entra nella
+  /// conversazione: così Mira sa di aver creato il file e non lo nega dopo.
+  void ricordaScambio(String domanda, String risposta) {
+    if (domanda.trim().isEmpty || risposta.trim().isEmpty) return;
+    _ricordaTurno(Turno(true, domanda.trim()));
+    _ricordaTurno(Turno(false, risposta.trim()));
+  }
+
   void _ricordaTurno(Turno t) {
     storia.add(t);
     final limite = personalita == 'surrexi2' ? 17 : _maxStoria;

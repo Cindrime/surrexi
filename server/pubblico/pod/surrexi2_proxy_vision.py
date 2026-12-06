@@ -164,6 +164,23 @@ def data_ora(contesto, adesso=None):
             "giorni della settimana, età e calcoli di tempo, senza dire da dove le sai.")
 
 
+def capacita():
+    """Cosa sa fare l'app di Mira. Senza questa frase Mira diceva «non posso creare file,
+    ti do solo il codice» e negava il file appena creato (screenshot di Andrei, 6/12/2026)."""
+    video = (" e video brevi (ci vogliono alcuni minuti)"
+             if os.environ.get("SURREXI_SCHEDA_GRANDE") == "1" else "")
+    return ("Nell’app puoi creare file veri (Word, PDF, Excel, PowerPoint, CSV, calendario, contatti, codice): "
+            "l’app li costruisce col contenuto che prepari e li mette in chat con il tasto «Salva o condividi». "
+            "Puoi anche creare immagini" + video + " e rifarle corrette (l’utente scrive per esempio «rifalla con la neve»), "
+            "fare calcoli esatti, cercare sul web, leggere immagini e documenti. Non dire mai che non puoi creare file "
+            "o immagini e non proporre codice da incollare al posto di un file. Un tuo messaggio tra parentesi quadre "
+            "come «[Ho creato il file …]» vuol dire che l’hai creato davvero: confermalo. Con una risposta scritta "
+            "non crei né rifai nulla: non dire «rifaccio» o «ecco l’immagine» e non scrivere parentesi quadre. "
+            "Se l’utente dice che hai appena creato un file, un’immagine o un video, è vero anche se qui non compare: "
+            "confermalo e, se va corretto, digli di scrivere «rifalla con …». Se chiede un file che qui non è stato creato, scrivi il "
+            "contenuto e digli di chiederlo così: «crea un file Word con queste scuse».")
+
+
 def istruzioni_personali(valore):
     """Istruzioni fisse scritte dall’utente nel menu dell’app (al massimo 1500 caratteri)."""
     if not isinstance(valore, str):
@@ -338,6 +355,8 @@ def prepara(data):
             istruzioni += " Vai subito al punto, senza titoli o elenchi."
     if isinstance(ultimo, list):
         istruzioni += " Se non leggi un dettaglio della foto, dillo."
+    if modo is None:
+        istruzioni += " " + capacita()
     if modo != "interprete":
         istruzioni += " " + data_ora(data.get("contesto"))
     if scrittura_latina(puliti) and not (modo == "interprete" and valore in LINGUE_NON_LATINE):
@@ -465,7 +484,10 @@ async def chat_surrexi2(req: Request, x_surrexi2_token: str = Header(default="")
 IMMAGINI = os.environ.get("MIRA_IMMAGINI_URL", "http://127.0.0.1:8020")
 _ISTRUZIONI_IMMAGINE = (
     "Trasforma la richiesta dell'utente in un prompt in inglese per un generatore di immagini: "
-    "una o due frasi descrittive con soggetto, ambiente, luce, stile e inquadratura. "
+    "due o tre frasi descrittive con soggetto, ambiente, luce, stile e inquadratura. "
+    "Mantieni OGNI dettaglio chiesto (meteo come neve o pioggia, oggetti, colori, azioni, numero di soggetti) "
+    "e mettilo in evidenza nella prima frase: non tralasciarne nessuno. "
+    "Se dopo la richiesta c'è una «Modifica richiesta», descrivi la stessa immagine con quella modifica applicata. "
     "Se la richiesta chiede una scritta, riportala tra virgolette. Rispondi SOLO con il prompt, senza commenti."
 )
 

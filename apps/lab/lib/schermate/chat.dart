@@ -97,9 +97,12 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   String? _ultimaVoce;
+  // Richiesta dell'ultima immagine creata in questa chat, per «rifalla con la neve».
+  String? _ultimaImmagine;
 
   void _cambiaSessione() {
     _ultimaVoce = null;
+    _ultimaImmagine = null;
     _sessione++;
     _operazioneDocumento++;
     _documentoInCorso = false;
@@ -572,6 +575,13 @@ class _ChatPageState extends State<ChatPage> {
       await _creaImmagine(a, q, testo == null);
       return;
     }
+    final precedente = _ultimaImmagine;
+    if (_modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira && perModello == null &&
+        precedente != null && (ImmaginiMira.rifai(q) ||
+            (_msgs.isNotEmpty && !_msgs.last.io && _msgs.last.foto.isNotEmpty && ImmaginiMira.ritocco(q)))) {
+      await _creaImmagine(a, q, testo == null, richiesta: ImmaginiMira.conCorrezione(precedente, q));
+      return;
+    }
     // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
     final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira ? RichiestaPromemoria.leggi(q) : null;
     if (promemoria != null) {
@@ -779,7 +789,7 @@ class _ChatPageState extends State<ChatPage> {
 
   /// Crea il file chiesto in chat (Excel, Word, PDF, PowerPoint, calendario,
   /// codice…): Mira prepara il contenuto, il telefono costruisce il file.
-  Future<void> _creaImmagine(Surrexi a, String domanda, bool svuota) async {
+  Future<void> _creaImmagine(Surrexi a, String domanda, bool svuota, {String? richiesta}) async {
     final sessione = _sessione;
     await _lettore?.ferma();
     await _tts?.stop();
@@ -798,8 +808,9 @@ class _ChatPageState extends State<ChatPage> {
     String esito;
     Uint8List? jpeg;
     String? allegato;
+    String? descrizione;
     try {
-      final r = await a.modello.immagineMira(domanda, inCoda: (davanti) {
+      final r = await a.modello.immagineMira(richiesta ?? domanda, inCoda: (davanti) {
         if (!mounted || sessione != _sessione) return;
         setState(() {
           final i = _msgs.lastIndexWhere((m) => m.pensa);
@@ -807,6 +818,8 @@ class _ChatPageState extends State<ChatPage> {
         });
       });
       jpeg = r.jpeg;
+      descrizione = r.prompt;
+      if (sessione == _sessione) _ultimaImmagine = (richiesta ?? domanda).length > 1200 ? domanda : (richiesta ?? domanda);
       final ora = DateTime.now();
       String due(int v) => v.toString().padLeft(2, '0');
       allegato = await DocumentiChat.salva(DocumentoGenerato(
@@ -821,6 +834,10 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(Msg(false, esito, foto: jpeg == null ? const [] : [jpeg], documento: allegato));
       _occupata = false;
     });
+    // Con la descrizione usata Mira vede se manca un dettaglio (la neve, 6/12/2026) e propone di rifarla.
+    a.ricordaScambio(domanda, allegato == null ? esito
+        : '[Ho creato l’immagine e l’ho mostrata qui in chat, con il tasto «Salva o condividi». '
+            'Descrizione usata per disegnarla: ${(descrizione ?? domanda).length > 600 ? (descrizione ?? domanda).substring(0, 600) : descrizione ?? domanda}]');
     _vibra('click');
     _salvaConversazione();
     _giu();
@@ -874,6 +891,8 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(Msg(false, esito, documento: allegato));
       _occupata = false;
     });
+    a.ricordaScambio(domanda, allegato == null ? esito
+        : '[Ho creato il video e l’ho messo qui in chat, con il tasto «Salva o condividi».]');
     _vibra('click');
     _salvaConversazione();
     _giu();
@@ -916,6 +935,7 @@ class _ChatPageState extends State<ChatPage> {
     _giu();
     String esito;
     String? allegato;
+    String? nomeFile;
     var mostrati = 0;
     try {
       final risposta = await a.modello.chiedi(
@@ -941,6 +961,7 @@ class _ChatPageState extends State<ChatPage> {
         final file = await DocumentiChat.genera(formato, dati);
         if (!attiva()) return;
         allegato = await DocumentiChat.salva(file);
+        nomeFile = file.nome;
         esito = dati['_troncato'] == true
             ? '${file.nome}\nEra troppo lungo: ho tenuto solo la parte completa. Chiedimi il resto se ti serve.'
             : file.nome;
@@ -964,6 +985,10 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(Msg(false, esito, documento: allegato));
       _occupata = _documentoInCorso = false;
     });
+    // Senza questa riga Mira non sapeva di aver creato il file e lo negava
+    // alla domanda dopo («non posso creare file», 6/12/2026).
+    a.ricordaScambio(domanda, nomeFile == null ? esito
+        : '[Ho creato il file «$nomeFile» e l’ho allegato qui in chat, con il tasto «Salva o condividi».]');
     // Nessun JSON, documento o richiesta di esportazione inviato al flusso di feedback.
     _salvaConversazione();
     _giu();
