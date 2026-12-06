@@ -29,5 +29,7 @@ modelli=${SURREXI_MODELLI:-entrambe}
 if [[ $modelli == mira ]]; then export AEHTRA_SENZA_MODELLO=1; fi
 if [[ $modelli != surrexi ]]; then bash surrexi2_avvio.sh >>/workspace/aehtra/surrexi2.log 2>&1 & fi
 # Immagini di Mira (FLUX.1 schnell): processo separato, pesi in VRAM solo quando servono.
+# Accese per default ma a priorità minima (nice 19, 2 core) e solo dopo che Mira risponde:
+# con pochi core rallentavano Mira (6/12/2026). Si spengono con MIRA_IMMAGINI=0.
 if [[ $modelli != surrexi && ${MIRA_IMMAGINI:-1} == 1 ]]; then bash immagini_avvia.sh >>/workspace/aehtra/immagini.log 2>&1 & fi
 exec python3 -m uvicorn aehtra_server:app --host 0.0.0.0 --port 8000
