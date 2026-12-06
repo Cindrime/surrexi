@@ -14,10 +14,12 @@ class Msg {
   final String? domanda;
   /// Risposta che Surrexi sta ancora scrivendo (streaming).
   final bool inDiretta;
-  /// Foto mandate con il messaggio (al massimo 3, solo per mostrarle).
+  /// Foto mandate con il messaggio (fino a 10 con Mira, solo per mostrarle).
   final List<Uint8List> foto;
   /// Millisecondi impiegati a rispondere (si vedono solo da admin).
   final int? ms;
+  /// Millisecondi fino alla prima parola visibile (si vedono solo da admin).
+  final int? msPrima;
   /// La risposta è stata fermata a metà.
   final bool fermata;
   /// Risposta di riserva (senza modello): si può riprovare.
@@ -35,6 +37,7 @@ class Msg {
       this.inDiretta = false,
       this.foto = const [],
       this.ms,
+      this.msPrima,
       this.fermata = false,
       this.riprova = false,
       this.voto,
@@ -43,11 +46,13 @@ class Msg {
   /// Messaggio di Surrexi con la nota giusta secondo da dove arriva la risposta.
   /// 2/12/2026: perché la risposta arriva dalla memoria o dalla piccola rete (pod spento,
   /// errori del server) lo vede solo l'admin; gli altri vedono solo la risposta.
-  factory Msg.daRisposta(Risposta r, String domanda, {bool admin = false}) {
+  /// [ms] e [msPrima], se misurati dalla chat, contano dal tocco su Invia.
+  factory Msg.daRisposta(Risposta r, String domanda, {bool admin = false, int? ms, int? msPrima}) {
     final perche = r.motivo == null ? '' : '${r.motivo} ';
     return Msg(false, r.testo,
         domanda: domanda,
-        ms: r.ms,
+        ms: r.fonte == Fonte.modello ? (ms ?? r.ms) : r.ms,
+        msPrima: r.fonte == Fonte.modello ? msPrima : null,
         fermata: r.fermata,
         riprova: r.fonte != Fonte.modello,
         nota: switch (r.fonte) {
@@ -59,9 +64,16 @@ class Msg {
   }
 
   MessaggioSalvato salvato() =>
-      MessaggioSalvato(io, testo, partiPersonali:partiPersonali, domanda: domanda, ms: ms, foto: foto.isNotEmpty ? foto.length : fotoSalvate, documento: documento);
+      MessaggioSalvato(io, testo, partiPersonali:partiPersonali, domanda: domanda, ms: ms, msPrima: msPrima, foto: foto.isNotEmpty ? foto.length : fotoSalvate, documento: documento);
 
-  static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, fotoSalvate: m.foto, documento: m.documento);
+  static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, msPrima: m.msPrima, fotoSalvate: m.foto, documento: m.documento);
+}
+
+/// Riga dei tempi sotto la risposta: prima parola visibile e risposta completa,
+/// entrambe dal tocco su Invia (misura chiesta in STATO.md).
+String tempiRisposta(int ms, int? msPrima) {
+  String s(int v) => '${(v / 1000).toStringAsFixed(1).replaceAll('.', ',')} s';
+  return msPrima == null ? '⏱ ${s(ms)}' : '⏱ prima parola ${s(msPrima)} · completa ${s(ms)}';
 }
 
 /// Pezzo di testo: normale o blocco di codice (tra ```), che ha il tasto copia.
@@ -199,7 +211,7 @@ class Bolla extends StatelessWidget {
       if (mostraTempo && x.ms != null)
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Text('⏱ ${(x.ms! / 1000).toStringAsFixed(1)} s', style: TextStyle(fontSize: 11, color: t.testo3)),
+          child: Text(tempiRisposta(x.ms!, x.msPrima), style: TextStyle(fontSize: 11, color: t.testo3)),
         ),
     ]);
     // Stile minimale: i tuoi messaggi in una bolla discreta a destra, le

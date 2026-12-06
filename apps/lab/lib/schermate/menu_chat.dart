@@ -499,7 +499,7 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
 Future<void> mostraTutorial(BuildContext context, Impostazioni imp) async {
   const pagine = [
     ('👋', 'Ciao, sono Surrexi', 'Un\'intelligenza artificiale per tutti i giorni: scrivere, spiegare, fare conti, organizzare, tradurre.'),
-    ('📷', 'Foto e file', 'Col tasto + mandi fino a 3 foto (puoi ritagliarle) o un file. Puoi continuare a chiedermi della foto anche dopo: «Altro?», «Cosa c\'è scritto?».'),
+    ('📷', 'Foto e file', 'Col tasto + mandi fino a 10 foto con Mira (3 con Surrexi; puoi ritagliarle) o dei file. Puoi continuare a chiedermi della foto anche dopo: «Altro?», «Cosa c\'è scritto?».'),
     ('⚙️', 'Su misura per te', 'Dal menu in alto a destra scegli lunghezza, tono e lingua delle risposte. Scorri dal bordo sinistro per lo storico. Sotto ogni risposta: 👍 👎, copia, ascolta, chiedi di nuovo.'),
   ];
   final ctl = PageController();

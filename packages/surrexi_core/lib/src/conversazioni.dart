@@ -23,6 +23,8 @@ class MessaggioSalvato {
   final String testo;
   final String? domanda;
   final int? ms;
+  /// Millisecondi fino alla prima parola visibile (misura dal tocco su Invia).
+  final int? msPrima;
   final int foto;
   final String? documento;
   // Intervalli nel testo visibile che provengono dal profilo. In questo modo
@@ -38,7 +40,7 @@ class MessaggioSalvato {
     }
     return risultato;
   }
-  const MessaggioSalvato(this.io, this.testo, {this.domanda, this.ms, this.foto = 0, this.documento, this.partiPersonali = const []});
+  const MessaggioSalvato(this.io, this.testo, {this.domanda, this.ms, this.msPrima, this.foto = 0, this.documento, this.partiPersonali = const []});
 
   Map<String, dynamic> toJson() => {
         'io': io,
@@ -46,13 +48,14 @@ class MessaggioSalvato {
         't': testo,
         if (domanda != null) 'd': domanda,
         if (ms != null) 'ms': ms,
+        if (msPrima != null) 'mp': msPrima,
         if (foto > 0) 'f': foto,
         if (documento != null) 'doc': documento,
       };
 
   static MessaggioSalvato daJson(Map j) => MessaggioSalvato(j['io'] == true, (j['t'] as String?) ?? '',
       partiPersonali: (j['partiPersonali'] as List?)?.whereType<int>().toList() ?? const [],
-      domanda: j['d'] as String?, ms: (j['ms'] as num?)?.toInt(), foto: (j['f'] as num?)?.toInt() ?? 0, documento: j['doc'] is String ? j['doc'] as String : null);
+      domanda: j['d'] as String?, ms: (j['ms'] as num?)?.toInt(), msPrima: (j['mp'] as num?)?.toInt(), foto: (j['f'] as num?)?.toInt() ?? 0, documento: j['doc'] is String ? j['doc'] as String : null);
 }
 
 /// Una conversazione: titolo (la prima domanda), date e messaggi.
