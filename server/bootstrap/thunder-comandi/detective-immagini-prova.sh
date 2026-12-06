@@ -18,7 +18,21 @@ occupati = sum(1 for s in slots if s.get('is_processing'))
 print('posti llama occupati', occupati, 'su', len(slots))
 casi = get('https://affinity.sascau1607.workers.dev/api/casi')['casi']
 print('casi approvati', len(casi))
+if not casi:
+    # nessun caso ancora approvato: uno di quelli scritti da Allusive sulla macchina (sola lettura)
+    import glob, os
+    for f in sorted(glob.glob('/workspace/allusive/**/caso*.json', recursive=True) + glob.glob('/workspace/allusive/**/casi*.json', recursive=True),
+                    key=os.path.getmtime, reverse=True):
+        try:
+            d = json.load(open(f))
+        except Exception:
+            continue
+        lista = d if isinstance(d, list) else d.get('casi', [d]) if isinstance(d, dict) else []
+        lista = [x for x in lista if isinstance(x, dict) and x.get('titolo') and x.get('intro')]
+        print('file', f, len(lista))
+        if lista: casi = lista; break
 c = casi[-1]
+c.setdefault('id', 'locale')
 print('CASO', c['id'], '|', c.get('tema'), '|', c['titolo'])
 print('INTRO', c['intro'][:400].replace('\n', ' '))
 def inglese(cosa):
