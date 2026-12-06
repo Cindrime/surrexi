@@ -61,3 +61,6 @@ flutter_native_splash:
 # usa solo TZDateTime e le zone, che non sono cambiati.
 dependency_overrides:
   timezone: ^0.11.2
+  # 6/12/2026: dalla 2.12.2 il player iOS è in Swift e usa withCheckedContinuation(isolation:),
+  # che lo Xcode del Mac di GitHub (macos-15) non compila. La 2.12.1 è l'ultima che passa.
+  video_player_avfoundation: 2.12.1
