@@ -575,16 +575,12 @@ class _ChatPageState extends State<ChatPage> {
     ].join('\n');
   }
 
-  void _preparaDocumento(FormatoDocumento formato) {
-    final comando = '/${formato.estensione} ';
-    _ctl.value = TextEditingValue(text: comando, selection: TextSelection.collapsed(offset: comando.length));
-    _focus.requestFocus();
-  }
-
+  /// Crea il file chiesto in chat (Excel, Word, PDF, PowerPoint, calendario,
+  /// codice…): Mira prepara il contenuto, il telefono costruisce il file.
   Future<void> _creaDocumento(Surrexi a, String domanda, FormatoDocumento formato) async {
-    final richiesta = domanda.replaceFirst(RegExp(r'^/\w+(?:\s+|$)'), '').trim();
+    final richiesta = domanda.replaceFirst(RegExp(r'^/\S+(?:\s+|$)'), '').trim();
     if (richiesta.isEmpty) {
-      _avviso('Scrivi cosa vuoi nel file ${formato.etichetta}.');
+      _avviso('Scrivi cosa vuoi nel ${formato.nomeFile}.');
       return;
     }
     final sessione = _sessione;
@@ -595,27 +591,47 @@ class _ChatPageState extends State<ChatPage> {
     final op = ++_operazioneDocumento;
     final modo = _modo;
     final invia = DocumentiChat.istruzione(formato, richiesta);
-    final recenti = a.storia.where((t) => t.testo.length <= 800).toList().reversed.take(4).toList().reversed;
+    // Le risposte precedenti servono per «mettilo in un Excel»: si tengono le
+    // più recenti finché entrano nel limite del gateway (12 kB di testo in tutto).
+    var spazio = 11000 - utf8.encode(invia).length;
+    final recenti = <Turno>[];
+    for (final t in a.storia.reversed.take(6)) {
+      final peso = utf8.encode(t.testo).length;
+      if (peso > spazio) break;
+      spazio -= peso;
+      recenti.insert(0, Turno(t.io, t.testo));
+    }
     bool attiva() => mounted && sessione == _sessione && op == _operazioneDocumento;
+    final attesa = 'Sto preparando il ${formato.nomeFile}…';
     _ctl.clear();
     _imp?.salvaBozza('');
     setState(() {
       _occupata = _documentoInCorso = true;
       _azioniAperte = null;
       _msgs.add(Msg(true, domanda));
-      _msgs.add(Msg(false, 'Sto preparando il file ${formato.etichetta}…', pensa: true));
+      _msgs.add(Msg(false, attesa, pensa: true));
     });
     _giu();
     String esito;
     String? allegato;
+    var mostrati = 0;
     try {
       final risposta = await a.modello.chiedi(
-        [for (final t in recenti) Turno(t.io, t.testo), Turno(true, invia)],
-        maxToken: 1200, personalita: modo, conversazione: a.prova ? null : _conv,
+        [...recenti, Turno(true, invia)],
+        maxToken: modo == 'surrexi2' ? 3500 : 1200, personalita: modo, conversazione: a.prova ? null : _conv,
         personale: a.prova ? null : a.personale, domandaPersonale: richiesta,
+        // In streaming: un file lungo non scade dopo 60 secondi e si vede che procede.
+        onPezzo: (finora) {
+          if (!attiva() || finora.length < mostrati + 400) return;
+          mostrati = finora.length;
+          setState(() {
+            final i = _msgs.lastIndexWhere((m) => m.pensa);
+            if (i >= 0) _msgs[i] = Msg(false, '$attesa ${(finora.length / 1000).toStringAsFixed(1)}k caratteri', pensa: true);
+          });
+        },
       );
       if (!attiva()) return;
-      final dati = DocumentiChat.leggi(risposta);
+      final dati = DocumentiChat.leggiPer(formato, risposta);
       final chiarimento = DocumentiChat.chiarimento(dati);
       if (chiarimento != null) {
         esito = chiarimento;
@@ -623,10 +639,12 @@ class _ChatPageState extends State<ChatPage> {
         final file = await DocumentiChat.genera(formato, dati);
         if (!attiva()) return;
         allegato = await DocumentiChat.salva(file);
-        esito = file.nome;
+        esito = dati['_troncato'] == true
+            ? '${file.nome}\nEra troppo lungo: ho tenuto solo la parte completa. Chiedimi il resto se ti serve.'
+            : file.nome;
       }
     } on FormatException {
-      esito = 'Non ho ricevuto i dati in un formato valido. Prova con un file più corto o indicami le colonne e i dati da usare.';
+      esito = 'Non ho ricevuto i dati in un formato valido. Prova con un file più corto o indicami meglio cosa metterci.';
     } catch (_) {
       esito = 'Non sono riuscita a creare il file. Verifica che il modello sia connesso e riprova.';
     }
@@ -657,8 +675,7 @@ class _ChatPageState extends State<ChatPage> {
         return;
       }
       final nome = chiave.split('/').last;
-      final formato = FormatoDocumento.values.firstWhere((v) => nome.endsWith('.${v.estensione}'));
-      await Share.shareXFiles([XFile(f.path, mimeType: formato.mime, name: nome)], sharePositionOrigin: origine);
+      await Share.shareXFiles([XFile(f.path, mimeType: DocumentiChat.mime(nome), name: nome)], sharePositionOrigin: origine);
     } catch (_) {
       _avviso('Non sono riuscita ad aprire il file.');
     }
@@ -758,6 +775,7 @@ class _ChatPageState extends State<ChatPage> {
   void _ferma() {
     if (_documentoInCorso) {
       _operazioneDocumento++;
+      _surrexi?.interrompi();
       setState(() {
         _msgs.removeWhere((m) => m.pensa);
         _occupata = _documentoInCorso = false;
@@ -1380,9 +1398,7 @@ class _ChatPageState extends State<ChatPage> {
         color: _t.barra,
         enabled: !_occupata,
         onSelected: (v) async {
-          if (v.startsWith('crea-')) {
-            _preparaDocumento(FormatoDocumento.values.byName(v.substring(5)));
-          } else if (v == 'web') {
+          if (v == 'web') {
             await _surrexi?.archivio.scrivi('ricerca-web', _ricercaWeb ? '0' : '1');
             if (mounted) setState(() {});
           } else if (v == 'file') {
@@ -1396,9 +1412,6 @@ class _ChatPageState extends State<ChatPage> {
           const PopupMenuItem(value: 'galleria', child: Text('Foto dalla galleria')),
           if (_modo != 'allusive') const PopupMenuItem(value: 'file', child: Text('File (PDF, Word, Excel, CSV, testo)')),
           if (_modo != 'allusive') const PopupMenuDivider(),
-          if (_modo != 'allusive')
-            for (final formato in FormatoDocumento.values)
-              PopupMenuItem(value: 'crea-${formato.name}', child: Text('Crea ${formato.etichetta}')),
           if (_modo != 'allusive') CheckedPopupMenuItem(value: 'web', checked: _ricercaWeb, child: const Text('Ricerca web')),
         ],
       );

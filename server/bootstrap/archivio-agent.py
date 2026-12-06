@@ -21,7 +21,10 @@ STATO = ROOT / ".surrexi-volume.json"
 # File che si riscaricano da soli o che cambiano di continuo: non vanno nel backup.
 # (huggingface_hub usa fnmatch: «*» attraversa anche le sottocartelle.)
 ESCLUSI = [STATO.name, "cache-huggingface/*", "*.part", "*.tmp", "*.lock", "*__pycache__/*",
-           "surrexi2-qwen4/*.gguf", "surrexi2-qwen4/runtime-*", "*.git/*"]
+           "surrexi2-qwen4/*.gguf", "surrexi2-qwen4/runtime-*", "*.git/*",
+           # Hugging Face rifiuta le cartelle .cache/ e .huggingface/ (es. /workspace/.cache/pip):
+           # con una sola di queste il backup falliva per intero.
+           ".cache/*", "*/.cache/*", ".huggingface/*", "*/.huggingface/*"]
 
 
 def piano(azione, **dati):
