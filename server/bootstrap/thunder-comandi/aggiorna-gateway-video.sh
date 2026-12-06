@@ -4,7 +4,7 @@
 set -uo pipefail
 exec >>/workspace/video/log/aggiorna-gateway.log 2>&1
 echo "inizio $(date -u)"
-rev=5e24dfa1c0b5b67243131e593fa412fc279ac09d
+rev=f09f38f812116e8a947d8c1d968a8382ab5643d9
 curl -fsSL "https://raw.githubusercontent.com/Cindrime/surrexi/$rev/server/pubblico/pod/surrexi2_proxy_vision.py" -o /tmp/gw_proxy.py || exit 1
 python3 -m py_compile /tmp/gw_proxy.py || exit 1
 g=$(ss -ltnp | sed -n 's/.*:8000 .*pid=\([0-9]*\).*/\1/p' | head -1)
