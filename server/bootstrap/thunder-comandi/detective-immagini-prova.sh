@@ -27,12 +27,22 @@ if not casi:
             d = json.load(open(f))
         except Exception:
             continue
-        lista = d if isinstance(d, list) else d.get('casi', [d]) if isinstance(d, dict) else []
-        lista = [x for x in lista if isinstance(x, dict) and x.get('titolo') and x.get('intro')]
+        def trova(x, out):
+            if isinstance(x, dict):
+                if (x.get('titolo') or x.get('title')) and (x.get('intro') or x.get('introduzione') or x.get('capitoli')):
+                    out.append(x)
+                else:
+                    for v in x.values(): trova(v, out)
+            elif isinstance(x, list):
+                for v in x: trova(v, out)
+            return out
+        lista = trova(d, [])
+        if not lista and isinstance(d, dict): print('chiavi', f, list(d)[:15])
         print('file', f, len(lista))
         if lista: casi = lista; break
 c = casi[-1]
-c.setdefault('id', 'locale')
+c.setdefault('id', 'locale'); c['titolo'] = c.get('titolo') or c.get('title')
+c['intro'] = c.get('intro') or c.get('introduzione') or ' '.join(str(x.get('testo', ''))[:200] for x in c.get('capitoli', [])[:2] if isinstance(x, dict))
 print('CASO', c['id'], '|', c.get('tema'), '|', c['titolo'])
 print('INTRO', c['intro'][:400].replace('\n', ' '))
 def inglese(cosa):
