@@ -265,7 +265,7 @@ Future<void> apriMenuChat(
             voce(Icons.ios_share, 'Esporta questa chat', 'esporta'),
             sezione('Impostazioni'),
             if (surrexi.personalita == 'surrexi2') voce(Icons.person_outline, 'Memoria personale', 'personale'),
-            voce(Icons.tune, 'Risposte', 'risposte', sotto: 'Lunghezza, tono, tipo, lingua, voce'),
+            voce(Icons.tune, 'Risposte', 'risposte', sotto: 'Lunghezza, tono, tipo, lingua, pensiero, voce'),
             voce(Icons.palette_outlined, 'Aspetto', 'aspetto', sotto: 'Tema, dimensione del testo, vibrazioni'),
             voce(Icons.shield_outlined, 'Dati e privacy', 'dati', sotto: 'Cosa resta salvato sul telefono'),
             // la voce resta solo finché le novità di questa versione non sono state viste
@@ -379,6 +379,7 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
         _scelta('Tono', Stile.toni, _s.tono, _s.impostaTono),
         _scelta('Tipo di risposta', Stile.tipi, _s.tipo, _s.impostaTipo),
         _scelta('Lingua delle risposte', Stile.lingue, _s.lingua, _s.impostaLingua),
+        _scelta('Intensità di pensiero (Mira)', Stile.pensieri, _s.pensiero, _s.impostaPensiero),
         const SizedBox(height: 10),
         SwitchListTile(
           title: const Text('Leggi le risposte ad alta voce'),

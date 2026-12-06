@@ -425,6 +425,26 @@ class _ChatPageState extends State<ChatPage> {
     if (parla) _lettore?.aggiungi(finora);
   }
 
+  /// Mira sta ragionando (intensità di pensiero): la bolla «sta pensando» mostra
+  /// da quanti secondi, aggiornata al massimo una volta al secondo.
+  Stopwatch? _orologioPensiero;
+  int _secondiMostrati = -1;
+  void Function(int) _onPensiero(int sessione) {
+    _orologioPensiero = Stopwatch()..start();
+    _secondiMostrati = -1;
+    return (caratteri) {
+      final orologio = _orologioPensiero;
+      if (!mounted || sessione != _sessione || orologio == null) return;
+      final secondi = orologio.elapsed.inSeconds;
+      if (secondi == _secondiMostrati) return;
+      _secondiMostrati = secondi;
+      setState(() {
+        final i = _msgs.lastIndexWhere((x) => x.pensa);
+        if (i >= 0) _msgs[i] = Msg(false, '$_nomeModo sta ragionando… $secondi s', pensa: true);
+      });
+    };
+  }
+
   // Foto scelte col tasto +, in attesa di partire con il prossimo messaggio (al massimo 3).
   final _fotoInAttesa = <Uint8List>[];
 
@@ -543,6 +563,7 @@ class _ChatPageState extends State<ChatPage> {
         conversazione: _conv,
         foto: [for (final f in foto) 'data:image/jpeg;base64,${base64Encode(f)}'],
         lunghezza: lunghezza,
+        onPensiero: _onPensiero(sessione),
         onPezzo: (finora) { if (sessione == _sessione) _onPezzo(finora, parla); });
     if (sessione != _sessione) return;
     await _dopoRisposta(r, domandaVisibile, parla, personali: usate);
@@ -800,7 +821,7 @@ class _ChatPageState extends State<ChatPage> {
     });
     _giu();
     final sessione = _sessione;
-    final r = await a.rigenera(x.domanda!, conversazione: _conv, onPezzo: (f) { if (sessione == _sessione) _onPezzo(f, false); });
+    final r = await a.rigenera(x.domanda!, conversazione: _conv, onPensiero: _onPensiero(sessione), onPezzo: (f) { if (sessione == _sessione) _onPezzo(f, false); });
     if (sessione != _sessione) return;
     await _dopoRisposta(r, x.domanda!, false);
   }
@@ -1562,6 +1583,16 @@ class _ChatPageState extends State<ChatPage> {
   static const _limiteCaratteri = 4000;
   static const _nomiLunghezza = {'normale': 'Normale', 'breve': 'Breve', 'dettagliata': 'Dettagliata', 'una_frase': '1 frase'};
 
+  /// Tasto accanto alla casella (solo Mira): cambia l'intensità di pensiero con un tocco.
+  Future<void> _cambiaPensiero() async {
+    final s = _surrexi?.stile;
+    if (s == null) return;
+    const giro = ['basso', 'medio', 'alto', 'max'];
+    await s.impostaPensiero(giro[(giro.indexOf(s.pensiero) + 1) % giro.length]);
+    _vibra('click');
+    if (mounted) setState(() {});
+  }
+
   /// Tasto accanto alla casella: cambia la lunghezza delle risposte con un tocco.
   Future<void> _cambiaLunghezza() async {
     final s = _surrexi?.stile;
@@ -1572,6 +1603,23 @@ class _ChatPageState extends State<ChatPage> {
     _vibra('click');
     if (mounted) setState(() {});
   }
+
+  /// Tasto piccolo a pillola sopra la casella di scrittura.
+  Widget _chip(Tinte t, IconData icona, String testo, VoidCallback onTap) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(border: Border.all(color: t.bordo), borderRadius: BorderRadius.circular(20)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icona, size: 15, color: t.testo3),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(testo, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: t.testo2)),
+            ),
+          ]),
+        ),
+      );
 
   Widget _barraScrittura() {
     final t = _t;
@@ -1585,20 +1633,23 @@ class _ChatPageState extends State<ChatPage> {
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
-              // Lunghezza delle risposte: breve / dettagliata / una frase.
-              GestureDetector(
-                onTap: _cambiaLunghezza,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                  decoration: BoxDecoration(border: Border.all(color: t.bordo), borderRadius: BorderRadius.circular(20)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.short_text_rounded, size: 15, color: t.testo3),
-                    const SizedBox(width: 4),
-                    Text('Risposta: ${_nomiLunghezza[lunghezza]}', style: TextStyle(fontSize: 11.5, color: t.testo2)),
-                  ]),
-                ),
+              Expanded(
+                child: Row(children: [
+                  // Lunghezza delle risposte: breve / dettagliata / una frase.
+                  Flexible(
+                    child: _chip(t, Icons.short_text_rounded, 'Risposta: ${_nomiLunghezza[lunghezza]}', _cambiaLunghezza),
+                  ),
+                  // Intensità di pensiero di Mira: basso / medio / alto / max.
+                  if (_modo == 'surrexi2') ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: _chip(t, Icons.psychology_outlined,
+                          'Pensiero: ${Stile.pensieri[_surrexi?.stile.pensiero ?? 'basso']}', _cambiaPensiero),
+                    ),
+                  ],
+                ]),
               ),
-              const Spacer(),
+              const SizedBox(width: 6),
               // Contatore dei caratteri (diventa arancione vicino al limite).
               if (n > 0)
                 Text('$n / $_limiteCaratteri',
