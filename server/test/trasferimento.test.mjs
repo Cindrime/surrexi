@@ -15,7 +15,8 @@ function archivio() {
     list:({prefix})=>new Map([...values].filter(([k])=>k.startsWith(prefix))), delete:k=>[].concat(k).forEach(x=>values.delete(x)),
     transaction:async function(f){return f(this)},getAlarm(){return this.at},setAlarm(t){this.at=t}};
 }
-const uuid='42365671-47fe-481c-a069-c62e893dd031';
+// Formato reale di Thunder (6/12/2026): codice corto; porte e cancellazione usano l'indice.
+const uuid='ijvg2vqh';
 test('Thunder: prezzo confermato, un addebito, riapertura, attivazione con due modelli, eliminazione per UUID',async t=>{
   const st=archivio();
   const commit=new Map();
@@ -41,7 +42,7 @@ test('Thunder: prezzo confermato, un addebito, riapertura, attivazione con due m
     if(p==='/v2/status')return Response.json({specs:{a6000_x1:'available'}});
     if(p==='/v1/instances/create'){creati++;pub=Buffer.from(JSON.parse(o.body).public_key.split(' ')[1],'base64').subarray(-32);return Response.json({identifier:0,uuid});}
     if(p==='/v1/instances/list')return Response.json({0:{uuid,httpPorts:[]}});
-    if(p.endsWith('/ports')){if(JSON.parse(o.body).add_ports)porta++;return Response.json({});}
+    if(p.endsWith('/ports')){assert.equal(p,'/v1/instances/0/ports');if(JSON.parse(o.body).add_ports)porta++;return Response.json({});}
     if(p==='/configura'){
       const key=await crypto.subtle.importKey('raw',pub,'Ed25519',false,['verify']);
       assert.ok(await crypto.subtle.verify('Ed25519',key,Buffer.from(o.headers['x-firma'],'base64'),new TextEncoder().encode(o.body)));
@@ -49,7 +50,7 @@ test('Thunder: prezzo confermato, un addebito, riapertura, attivazione con due m
     }
     if(p.endsWith('/pronto'))return pronti?Response.json({surrexi:true,qwen4:true}):new Response(null,{status:503});
     if(p.endsWith('/salute'))return Response.json({pronto:true});
-    if(p.endsWith('/delete')){assert.equal(p,'/v1/instances/'+uuid+'/delete');eliminati++;return Response.json({});}
+    if(p.endsWith('/delete')){assert.equal(p,'/v1/instances/0/delete');eliminati++;return Response.json({});}
     if(p.endsWith('/completions')){assert.equal(new URL(u).hostname,uuid+'-8000.thundercompute.net');tokenChat=o.headers['x-surrexi2-token'];return Response.json({},{headers:{'x-surrexi-personalita':'surrexi2'}});}
     assert.fail(u);
   });
