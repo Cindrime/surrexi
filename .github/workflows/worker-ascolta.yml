@@ -19,9 +19,15 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: |
-          timeout 600 npx --yes wrangler@4 tail surrexi --format json > coda.jsonl 2> errori.txt || true
-          tail -5 errori.txt
-          jq -c 'select((.event.request.url // "") | test("video|immagine")) |
-            {t: (.eventTimestamp/1000|todate), url: (.event.request.url|split("?")[0]), metodo: .event.request.method,
-             stato: .event.response.status, esito: .outcome, eccezioni: .exceptions, log: [.logs[]?.message]}' coda.jsonl | tail -60
-          echo "richieste totali: $(wc -l < coda.jsonl)"
+          (timeout 600 npx --yes wrangler@4 tail surrexi --format json > surrexi.jsonl 2> err1.txt || true) &
+          (timeout 600 npx --yes wrangler@4 tail aehtra --format json > aehtra.jsonl 2> err2.txt || true) &
+          wait
+          tail -3 err1.txt err2.txt
+          for f in surrexi aehtra; do
+            echo "=== $f: richieste per percorso"
+            jq -r '(.event.request.url // "-") | sub("\\?.*";"") | sub("https://[^/]+";"")' $f.jsonl | sort | uniq -c | sort -rn | head -25
+            echo "=== $f: video, immagini, errori"
+            jq -c 'select(((.event.request.url // "") | test("video|immagine")) or (.outcome != "ok") or ((.exceptions // []) | length > 0)) |
+              {t: (.eventTimestamp/1000|todate), url: ((.event.request.url // "")|sub("\\?.*";"")), stato: .event.response.status,
+               esito: .outcome, eccezioni: .exceptions, log: [.logs[]?.message]}' $f.jsonl | tail -40
+          done
