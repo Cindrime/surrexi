@@ -34,7 +34,7 @@ jobs:
           scp $o -P "$porta" server/bootstrap/prepara-template.sh server/bootstrap/thunder-init.py server/bootstrap/surrexi-thunder.service ubuntu@"$ip":/tmp/
           ssh $o -p "$porta" ubuntu@"$ip" 'set -x
             ls -la /etc/ssl/certs/ca-certificates.crt; which python3 curl apt-get
-            sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall ca-certificates >/dev/null; sudo update-ca-certificates >/dev/null
+            sudo update-ca-certificates >/dev/null; sudo rm -rf /var/lib/apt/lists/*; sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall ca-certificates >/dev/null; sudo update-ca-certificates >/dev/null
             ls -la /etc/ssl/certs/ca-certificates.crt
             if systemctl is-active -q surrexi-thunder; then echo "Servizio già attivo"; exit 0; fi
             cd /tmp && sudo bash prepara-template.sh && sudo systemctl start surrexi-thunder && sleep 5 && systemctl is-active surrexi-thunder && sudo ss -ltn | grep 8111'
