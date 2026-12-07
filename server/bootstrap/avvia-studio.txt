@@ -1,1 +1,1 @@
-5qbvdn14 studio-verifica.sh 1796638248
+5qbvdn14 studio-ciclo.sh 1796638496
