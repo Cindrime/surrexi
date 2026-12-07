@@ -66,15 +66,18 @@ def salva(p):
                                    delete_patterns=["*"],  # i file cancellati sulla macchina spariscono anche dalla copia
                                    commit_message="surrexi job %s host %s" % (p["lavoro"]["id"], p["id"]))
     except Exception as errore:
-        # Un file grande cambiato a metà caricamento fa rifiutare l'intero commit, a ogni giro: lo si salta
-        # dai giri successivi invece di restare fermi per sempre.
+        # Un registro grande cambiato a metà caricamento fa rifiutare l'intero commit, a ogni giro: si salta
+        # dai giri successivi SOLO se è un registro (.log). Un file di dati non viene mai saltato: il backup
+        # resta fallito e lo dice, invece di risultare «riuscito» senza quel file.
         prefisso = "Offending file: - " + hf["cartella"].rstrip("/") + "/"
         for riga in str(errore).splitlines():
             if prefisso in riga:
                 colpevole = riga.split(prefisso, 1)[1].strip()
-                if colpevole and colpevole not in INSTABILI:
+                if colpevole.endswith(".log") and colpevole not in INSTABILI:
                     INSTABILI.append(colpevole)
-                    print("Escluso dal backup perché cambia durante il caricamento:", colpevole, flush=True)
+                    print("Registro escluso dal backup perché cambia durante il caricamento:", colpevole, flush=True)
+                elif colpevole:
+                    print("BACKUP FALLITO: file di dati cambiato durante il caricamento:", colpevole, flush=True)
         raise
     return commit.oid
 

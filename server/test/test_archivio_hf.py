@@ -168,7 +168,7 @@ class PianoSenzaLavoro(unittest.TestCase):
 
 
 class BackupRifiutato(unittest.TestCase):
-    def test_commit_rifiutato_non_rilancia_inferenza_e_salta_il_file_instabile(self):
+    def test_commit_rifiutato_non_rilancia_inferenza_e_salta_solo_i_registri(self):
         # 7/12/2026: un registro grande che cresceva faceva rifiutare ogni commit; a ogni giro fallito
         # l'agente perdeva il processo e rilanciava inferenza.sh («address already in use»).
         volume = Path(tempfile.mkdtemp())
@@ -198,10 +198,20 @@ class BackupRifiutato(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         a.giro(stato)
             self.assertEqual(len(avvii), 1)
-            self.assertNotIn("allusive/grande.bin", ignorati[0])
-            self.assertIn("allusive/grande.bin", ignorati[1])
-            self.assertEqual(ignorati[2].count("allusive/grande.bin"), 1)
+            # Un file di dati non viene mai saltato: il backup resta fallito, non «riuscito» senza il file.
+            self.assertTrue(all("allusive/grande.bin" not in i for i in ignorati))
             self.assertIn("aehtra/*.log", ignorati[0])
+            a.INSTABILI.clear()
+            ignorati.clear()
+            Api.upload_folder = lambda self, **k: (ignorati.append(list(k["ignore_patterns"])), (_ for _ in ()).throw(
+                RuntimeError("Offending file: - macchine/thunder-m/allusive/registro.log")))[1]
+            with mock.patch.object(a, "piano", lambda azione, **d: p), mock.patch.object(a.subprocess, "Popen", popen), \
+                    mock.patch.object(a, "_api", lambda p: Api()):
+                for _ in range(3):
+                    with self.assertRaises(RuntimeError):
+                        a.giro(stato)
+            self.assertNotIn("allusive/registro.log", ignorati[0])
+            self.assertEqual(ignorati[2].count("allusive/registro.log"), 1)
         finally:
             shutil.rmtree(volume)
 
