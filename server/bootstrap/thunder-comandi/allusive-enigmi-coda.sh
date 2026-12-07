@@ -22,7 +22,7 @@ per = collections.defaultdict(list)
 for x in tutti: per[str(x.get("parola", "")).lower().strip()].append(x)
 gia = []
 for i, v in enumerate(nuove):
-    w = v["parole"]["it"].lower()
+    w = (v["parole"].get("it") or next(iter(v["parole"].values()))).lower()
     if w in per: gia.append(f"{i}:{w}[{','.join(str(x.get('stato')) + ('/v2' if x.get('lingue') or x.get('portata') else '') for x in per[w])}]")
 print("parole nuove già in coda:", len(gia), "su", len(nuove))
 print(" ".join(gia))
