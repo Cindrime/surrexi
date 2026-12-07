@@ -22,7 +22,7 @@ jobs:
           lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
           echo "$lista" | jq -c 'to_entries[] | {indice:.key, uuid:.value.uuid, stato:.value.status, gpu:.value.gpuType, n:.value.numGpus, cpu:.value.cpuCores, mem:.value.memory}' || true
           ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/e
-          o="-i $HOME/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20"
+          o="-n -i $HOME/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20"
           while read -r UUID NOME MODO _; do
             [[ -z "${UUID:-}" || "$UUID" == \#* ]] && continue
             UUID=$(echo "$UUID" | tr -dc 'a-zA-Z0-9-'); NOME=$(basename "$NOME")
@@ -33,7 +33,7 @@ jobs:
               -d "$(jq -n --arg k "$(cat ~/.ssh/e.pub)" '{public_key:$k}')" "$API/v1/instances/$indice/add_key" >/dev/null
             sleep 5
             tar czf /tmp/add.tgz -C server addestramento
-            scp $o -P "$porta" /tmp/add.tgz ubuntu@"$ip":/tmp/add.tgz
+            scp ${o#-n } -P "$porta" /tmp/add.tgz ubuntu@"$ip":/tmp/add.tgz
             ssh $o -p "$porta" ubuntu@"$ip" "sudo mkdir -p /workspace/mira-addestramento/codice && sudo tar xzf /tmp/add.tgz -C /workspace/mira-addestramento/codice --strip-components=1"
             echo "===== $UUID $NOME ====="
             if [[ "${MODO:-}" == sfondo ]]; then
