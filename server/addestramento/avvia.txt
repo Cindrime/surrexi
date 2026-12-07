@@ -1,2 +1,3 @@
-# 17:54:26
-xzhedmzm copia 5qbvdn14
+# 18:41:38
+5qbvdn14 diagnosi.sh
+xzhedmzm diagnosi.sh
