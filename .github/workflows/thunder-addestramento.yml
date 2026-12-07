@@ -26,7 +26,7 @@ jobs:
           while read -r UUID NOME MODO _; do
             [[ -z "${UUID:-}" || "$UUID" == \#* ]] && continue
             UUID=$(echo "$UUID" | tr -dc 'a-zA-Z0-9-'); NOME=$(basename "$NOME")
-            [[ "$NOME" == backup ]] || test -f "server/addestramento/remoto/$NOME" || { echo "manca $NOME"; continue; }
+            [[ "$NOME" == backup || "$NOME" == copia ]] || test -f "server/addestramento/remoto/$NOME" || { echo "manca $NOME"; continue; }
             indice=$(echo "$lista" | jq -r --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | .key')
             ip=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].ip'); porta=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].port')
             curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
@@ -42,6 +42,23 @@ jobs:
               ssh $o -p "$porta" ubuntu@"$ip" "sudo tar cf - -C /workspace/mira-addestramento --exclude='*.jsonl' --exclude='optimizer*' giri attivo fuso 2>/dev/null" > /tmp/backup/$UUID-$(date -u +%Y%m%d-%H%M).tar || true
               ls -la /tmp/backup; tar tvf /tmp/backup/$UUID-*.tar | tail -30
               ( cd /tmp/backup && sha256sum *.tar )
+              continue
+            fi
+            if [[ "$NOME" == copia ]]; then
+              # «sorgente copia destinazione»: giri della sorgente (adattatori, valutazioni, dati) copiati in
+              # /workspace/mira-addestramento/da-<sorgente>/ della destinazione (che ha il backup Hugging Face) + artefatto
+              mkdir -p /tmp/backup; T=/tmp/backup/$UUID-giri-$(date -u +%Y%m%d-%H%M).tar
+              ssh $o -p "$porta" ubuntu@"$ip" "sudo tar cf - -C /workspace/mira-addestramento --exclude='optimizer*' giri 2>/dev/null" > $T || true
+              ls -la $T; ( cd /tmp/backup && sha256sum $(basename $T) )
+              DEST=$(echo "$MODO" | tr -dc 'a-zA-Z0-9-')
+              di=$(echo "$lista" | jq -r --arg u "$DEST" 'to_entries[] | select(.value.uuid==$u) | .key')
+              dip=$(echo "$lista" | jq -r --arg i "$di" '.[$i].ip'); dporta=$(echo "$lista" | jq -r --arg i "$di" '.[$i].port')
+              curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+                -d "$(jq -n --arg k "$(cat ~/.ssh/e.pub)" '{public_key:$k}')" "$API/v1/instances/$di/add_key" >/dev/null
+              sleep 5
+              scp ${o#-n } -P "$dporta" $T ubuntu@"$dip":/tmp/copia.tar
+              ssh $o -p "$dporta" ubuntu@"$dip" "sudo mkdir -p /workspace/mira-addestramento/da-$UUID && sudo tar xf /tmp/copia.tar -C /workspace/mira-addestramento/da-$UUID && rm -f /tmp/copia.tar && sudo find /workspace/mira-addestramento/da-$UUID -name adapter_model.safetensors -exec sha256sum {} +"
+              ssh $o -p "$porta" ubuntu@"$ip" "sudo find /workspace/mira-addestramento/giri -name adapter_model.safetensors -exec sha256sum {} +"
               continue
             fi
             if [[ "${MODO:-}" == sfondo ]]; then
