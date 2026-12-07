@@ -57,6 +57,7 @@ try:
     CHIUDI_PENSIERO = tok.convert_tokens_to_ids("</think>")
 except Exception:
     CHIUDI_PENSIERO = None
+FINE_TURNO = tok.convert_tokens_to_ids("<|im_end|>")
 
 
 def esempi_liste():
@@ -70,7 +71,9 @@ def esempi_liste():
         msg = r.get("messages")
         if not msg or msg[-1]["role"] != "assistant":
             continue
-        tutto = tok.apply_chat_template(msg, tokenize=True, return_dict=False)
+        tutto = tok.apply_chat_template(msg, tokenize=True, return_dict=False, add_generation_prompt=False)
+        if FINE_TURNO in tutto:   # il codificatore Qwen4 aggiunge comunque «<|im_start|>assistant\n<think>» in coda: via
+            tutto = tutto[:len(tutto) - tutto[::-1].index(FINE_TURNO)]
         domanda = tok.apply_chat_template(msg[:-1], tokenize=True, add_generation_prompt=True, return_dict=False)
         if len(tutto) > MAX_TOKEN:
             continue   # mai tagliare: un caso a metà insegna a lasciare le storie senza fine
