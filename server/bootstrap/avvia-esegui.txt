@@ -1,1 +1,1 @@
-xzhedmzm a6000-compila.sh 1796643302
+xzhedmzm a6000-ferma-enigmi.sh 1796643525
