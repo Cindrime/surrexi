@@ -63,6 +63,10 @@ def main():
         if not os.path.exists(f):
             continue
         im = Image.open(f).convert("RGB")
+        # già nel formato della schermata di Svela (1,35:1): le finte firme negli angoli in basso spariscono
+        w, h = im.size
+        nh = round(w / 1.35)
+        im = im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
         im.thumbnail((LATO, LATO))
         b = io.BytesIO()
         im.save(b, "WEBP", quality=80, method=6)
