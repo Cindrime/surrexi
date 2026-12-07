@@ -27,8 +27,9 @@ while IFS=$'\t' read -r sha size nome; do
   [[ $nome == mmproj* ]] && continue
   printf '%s  %s\n' "$sha" "$nome" | sha256sum -c - || echo "ATTENZIONE: $nome non torna"
 done < /opt/mira/qwen4-files.tsv
-bin=$(ls -d /opt/mira/llama-*-cuda-sm80 | head -1)
-export LD_LIBRARY_PATH=$bin:/opt/mira/cudalib
+# motore compilato qui (a6000-compila.sh): quello della A100 usa istruzioni della sua CPU («Illegal instruction»)
+bin=/opt/mira/llama-sm86
+export LD_LIBRARY_PATH=$bin:/usr/local/cuda/lib64:/opt/mira/cudalib
 for g in 0 1; do
   ( while true; do
       CUDA_VISIBLE_DEVICES=$g "$bin/llama-server" -m /workspace/modello/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf \
