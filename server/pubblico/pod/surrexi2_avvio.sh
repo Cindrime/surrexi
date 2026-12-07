@@ -187,6 +187,10 @@ case ${SURREXI_PROFILO:-normale} in
 esac
 args=(-m Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf --mmproj mmproj-Qwen4-35B-A3B-Q8_0.gguf
       --host 127.0.0.1 --port 8086 --alias Qwen4-35B-A3B -c "$contesto" -t 6 --parallel "$posti")
+# Adattatore di Mira (addestramento dal 7/12/2026): se c'è, llama-server lo applica sopra il Q4_K_M
+# senza toccare il modello base. Si toglie cancellando (o rinominando) il file e riavviando llama-server.
+lora=/workspace/mira-addestramento/attivo/mira-lora.gguf
+if [[ -s $lora ]]; then args+=(--lora "$lora"); echo "Adattatore di Mira attivo: $lora"; fi
 # Una sola istanza per testo e visione, per lasciare memoria a Surrexi.
 while true; do
   if (( layers > 0 )); then
