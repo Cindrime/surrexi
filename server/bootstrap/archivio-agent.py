@@ -24,12 +24,18 @@ ESCLUSI = [STATO.name, "cache-huggingface/*", "*.part", "*.tmp", "*.lock", "*__p
            "surrexi2-qwen4/*.gguf", "surrexi2-qwen4/runtime-*", "*.git/*",
            # Hugging Face rifiuta le cartelle .cache/ e .huggingface/ (es. /workspace/.cache/pip):
            # con una sola di queste il backup falliva per intero.
-           ".cache/*", "*/.cache/*", ".huggingface/*", "*/.huggingface/*"]
+           ".cache/*", "*/.cache/*", ".huggingface/*", "*/.huggingface/*",
+           # Registri che crescono di continuo (7/12/2026): aehtra/surrexi2.log superava i 10 MB, andava su LFS e
+           # cambiava tra impronta e caricamento → HF rifiutava ogni commit («LFS pointer ... does not exist»)
+           # e il backup è rimasto fermo 8 ore. Non sono dati: restano sulla macchina.
+           "aehtra/*.log", "*/log/*.log", "mira-significato/*.log", "flux/*.log", "video/*.log"]
 # Su Thunder la macchina si spegne da sola dopo un po' senza lavoro (salva, poi viene cancellata):
 # il backup deve essere rapido, quindi restano fuori modelli e ambienti che gli script riscaricano
 # da soli all'avvio. Su RunPod la copia resta completa come prima.
 ESCLUSI_THUNDER = ["flux/modelli/*", "flux/venv/*", "video/modelli/*", "video/venv/*",
-                   "mira-significato/hf/*", "mira-significato/venv*", "aehtra/venv-*"]
+                   "mira-significato/hf/*", "mira-significato/venv*", "aehtra/venv-*",
+                   # ambiente Python dell'addestramento (7/12): si ricrea; gli adattatori invece restano nel backup
+                   "mira-addestramento/venv/*"]
 THUNDER = bool(os.environ.get("SURREXI_THUNDER_PATH")) and not os.environ.get("RUNPOD_POD_ID")
 
 
@@ -47,14 +53,34 @@ def _api(p):
     return HfApi(token=p["hf"]["token"])
 
 
+# File grandi che cambiavano durante il caricamento: esclusi dai giri successivi (vedi salva).
+INSTABILI = []
+
+
 def salva(p):
     hf = p["hf"]
     api = _api(p)
     api.create_repo(hf["repo"], repo_type="dataset", private=True, exist_ok=True)
-    commit = api.upload_folder(repo_id=hf["repo"], repo_type="dataset", folder_path=str(ROOT),
-                               path_in_repo=hf["cartella"], ignore_patterns=ESCLUSI + (ESCLUSI_THUNDER if THUNDER else []),
-                               delete_patterns=["*"],  # i file cancellati sulla macchina spariscono anche dalla copia
-                               commit_message="surrexi job %s host %s" % (p["lavoro"]["id"], p["id"]))
+    try:
+        commit = api.upload_folder(repo_id=hf["repo"], repo_type="dataset", folder_path=str(ROOT),
+                                   path_in_repo=hf["cartella"],
+                                   ignore_patterns=ESCLUSI + INSTABILI + (ESCLUSI_THUNDER if THUNDER else []),
+                                   delete_patterns=["*"],  # i file cancellati sulla macchina spariscono anche dalla copia
+                                   commit_message="surrexi job %s host %s" % (p["lavoro"]["id"], p["id"]))
+    except Exception as errore:
+        # Un registro grande cambiato a metà caricamento fa rifiutare l'intero commit, a ogni giro: si salta
+        # dai giri successivi SOLO se è un registro (.log). Un file di dati non viene mai saltato: il backup
+        # resta fallito e lo dice, invece di risultare «riuscito» senza quel file.
+        prefisso = "Offending file: - " + hf["cartella"].rstrip("/") + "/"
+        for riga in str(errore).splitlines():
+            if prefisso in riga:
+                colpevole = riga.split(prefisso, 1)[1].strip()
+                if colpevole.endswith(".log") and colpevole not in INSTABILI:
+                    INSTABILI.append(colpevole)
+                    print("Registro escluso dal backup perché cambia durante il caricamento:", colpevole, flush=True)
+                elif colpevole:
+                    print("BACKUP FALLITO: file di dati cambiato durante il caricamento:", colpevole, flush=True)
+        raise
     return commit.oid
 
 
@@ -151,7 +177,11 @@ def occupata():
     return False
 
 
-def giro(processo):
+def giro(stato):
+    """Un giro del supervisore. Il processo di inferenza sta in «stato» e non nel valore di ritorno: se il
+    backup fallisce non si perde, e non si rilancia inferenza.sh a ogni giro (visto il 7/12: un tentativo
+    di avvio ogni 40 s con «address already in use»)."""
+    processo = stato.get("processo")
     p = piano("leggi", occupata=occupata()) if THUNDER else piano("leggi")
     if p.get("attendi"):
         return processo
@@ -165,6 +195,7 @@ def giro(processo):
         processo = None
     elif processo is None or processo.poll() is not None:
         processo = avvia(p)
+    stato["processo"] = processo
     if p.get("lavoro"):
         snapshot = salva(p)
         piano("conferma", job=p["lavoro"]["id"], snapshot=snapshot)
@@ -172,10 +203,10 @@ def giro(processo):
 
 
 def esegui():
-    processo = None
+    stato = {}
     while True:
         try:
-            processo = giro(processo)
+            giro(stato)
         except Exception as errore:
             print("Archivio in attesa:", type(errore).__name__, errore, flush=True)
             try:

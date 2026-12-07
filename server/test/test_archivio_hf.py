@@ -135,7 +135,7 @@ class ArchivioHF(unittest.TestCase):
             avvii.append(env["SURREXI_MODELLI"])
             return Processo()
         with mock.patch.object(a, "piano", piano), mock.patch.object(a.subprocess, "Popen", popen):
-            a.giro(None)
+            a.giro({})
         self.assertEqual(avvii, ["mira"])
         conferma = [d for az, d in chiamate if az == "conferma"]
         self.assertEqual(len(conferma), 1)
@@ -158,10 +158,60 @@ class PianoSenzaLavoro(unittest.TestCase):
                 return Processo()
             p = {"id": "m", "attendi": False, "snapshot": None, "pronto": True, "fermo": False, "modelli": "mira", "hf": {}}
             with mock.patch.object(a, "piano", lambda azione, **d: p), mock.patch.object(a.subprocess, "Popen", popen):
-                processo = a.giro(None)
-                processo = a.giro(processo)
-                a.giro(processo)
+                stato = {}
+                a.giro(stato)
+                a.giro(stato)
+                a.giro(stato)
             self.assertEqual(len(avvii), 1)
+        finally:
+            shutil.rmtree(volume)
+
+
+class BackupRifiutato(unittest.TestCase):
+    def test_commit_rifiutato_non_rilancia_inferenza_e_salta_solo_i_registri(self):
+        # 7/12/2026: un registro grande che cresceva faceva rifiutare ogni commit; a ogni giro fallito
+        # l'agente perdeva il processo e rilanciava inferenza.sh («address already in use»).
+        volume = Path(tempfile.mkdtemp())
+        try:
+            (volume / ".surrexi-volume.json").write_text(json.dumps({"id": "m", "snapshot": None}))
+            a = carica_agente(volume)
+            avvii, ignorati = [], []
+            class Processo:
+                def poll(self):
+                    return None
+            def popen(cmd, start_new_session, env):
+                avvii.append(1)
+                return Processo()
+            class Api:
+                def create_repo(self, *x, **k):
+                    pass
+                def upload_folder(self, **k):
+                    ignorati.append(list(k["ignore_patterns"]))
+                    raise RuntimeError("Bad request for commit endpoint:\nYour push was rejected because an LFS pointer "
+                                       "pointed to a file that does not exist. Offending file: - macchine/thunder-m/allusive/grande.bin")
+            p = {"id": "m", "attendi": False, "snapshot": None, "pronto": True, "fermo": False, "modelli": "mira",
+                 "hf": {"repo": "u/r", "cartella": "macchine/thunder-m", "token": "x"}, "lavoro": {"id": "j"}}
+            with mock.patch.object(a, "piano", lambda azione, **d: p), mock.patch.object(a.subprocess, "Popen", popen), \
+                    mock.patch.object(a, "_api", lambda p: Api()):
+                stato = {}
+                for _ in range(3):
+                    with self.assertRaises(RuntimeError):
+                        a.giro(stato)
+            self.assertEqual(len(avvii), 1)
+            # Un file di dati non viene mai saltato: il backup resta fallito, non «riuscito» senza il file.
+            self.assertTrue(all("allusive/grande.bin" not in i for i in ignorati))
+            self.assertIn("aehtra/*.log", ignorati[0])
+            a.INSTABILI.clear()
+            ignorati.clear()
+            Api.upload_folder = lambda self, **k: (ignorati.append(list(k["ignore_patterns"])), (_ for _ in ()).throw(
+                RuntimeError("Offending file: - macchine/thunder-m/allusive/registro.log")))[1]
+            with mock.patch.object(a, "piano", lambda azione, **d: p), mock.patch.object(a.subprocess, "Popen", popen), \
+                    mock.patch.object(a, "_api", lambda p: Api()):
+                for _ in range(3):
+                    with self.assertRaises(RuntimeError):
+                        a.giro(stato)
+            self.assertNotIn("allusive/registro.log", ignorati[0])
+            self.assertEqual(ignorati[2].count("allusive/registro.log"), 1)
         finally:
             shutil.rmtree(volume)
 
