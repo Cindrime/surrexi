@@ -3,7 +3,7 @@
 # dalla più lunga in giù; poi ciclo continuo. Il ciclo rifà i giri falliti con gli stessi dati.
 set -u
 D=/workspace/mira-addestramento; C=$D/codice; PY=$D/venv/bin/python
-pkill -f "riparti.sh|riparti2.sh|riparti3.sh|remoto/ciclo.sh|prova_misurata.sh"; pkill -f "addestra_mira.py|valuta_mira.py|prepara_dataset.py"; sleep 8
+pkill -f "riparti[1-4]?\.sh|remoto/ciclo.sh|prova_misurata.sh"; pkill -f "addestra_mira.py|valuta_mira.py|prepara_dataset.py"; sleep 8
 export MODELLO=/workspace/cache-huggingface/qwen4-35b-a3b-fp8 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 if nvidia-smi --query-gpu=name --format=csv,noheader | grep -q A100; then
   M=a100; L="8192 4096 2048"; DS="musr oasst2 aya simplestories"
@@ -26,7 +26,7 @@ for _ in range(6):
     while msg and msg[-1]["role"] != "assistant": msg.pop()
     fuori.write(json.dumps({"messages": msg}, ensure_ascii=False) + "\n")
 PY
-  DATI=$D/prova/lungo-$x.jsonl MAX_TOKEN=$((x + x / 2)) PROVA=4 ACCUMULO=1 timeout 1500 $PY $C/addestra_mira.py REGISTRO_PASSI=$D/prova/passi-$M-$x.jsonl > $D/prova/grezzo-$M-$x.log 2>&1
+  REGISTRO_PASSI=$D/prova/passi-$M-$x.jsonl DATI=$D/prova/lungo-$x.jsonl MAX_TOKEN=$((x + x / 2)) PROVA=4 ACCUMULO=1 timeout 1500 $PY $C/addestra_mira.py > $D/prova/grezzo-$M-$x.log 2>&1
   grep -E "caricato|Error|out of memory" $D/prova/grezzo-$M-$x.log | tail -3; cat $D/prova/passi-$M-$x.jsonl 2>/dev/null
   if grep -q "\"passo\": 4" $D/prova/passi-$M-$x.jsonl 2>/dev/null; then MT=$x; break; fi
 done
