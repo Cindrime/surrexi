@@ -14,7 +14,7 @@ for ln in it en es pt fr de; do
   [[ -s $A/vettori_fasttext/$ln.vec ]] || { echo "$ln: manca $ln.vec"; continue; }
   echo "=== $ln $(date -u)"
   nice -n 19 "$VENV/bin/python" /tmp/prepara_motore_lingua.py $A/vettori_fasttext/$ln.vec $A/motore_lingue/$ln 80000 || echo "$ln: ERRORE"
-  ls -la $A/motore_lingue/$ln 2>/dev/null; "$VENV/bin/python" -c "import os,sys; d=sys.argv[1]; n=sum(1 for _ in open(d+\"/vocabolario.txt\")); b=os.path.getsize(d+\"/vettori.bin\"); print(\"parole\", n, \"byte\", b, \"byte per parola\", b\/\/max(n,1))" $A/motore_lingue/$ln
+  ls -la $A/motore_lingue/$ln 2>/dev/null; "$VENV/bin/python" -c "import os,sys; d=sys.argv[1]; n=sum(1 for _ in open(d+\"/vocabolario.txt\")); b=os.path.getsize(d+\"/vettori.bin\"); print(\"parole\", n, \"byte\", b, \"byte per parola\", b//max(n,1))" $A/motore_lingue/$ln
 done
 for ln in it en es pt fr de; do echo "===== controllo $ln"; cat $A/motore_lingue/$ln/controllo.txt 2>/dev/null; done
 du -sh $A/motore_lingue
