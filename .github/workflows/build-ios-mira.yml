@@ -3,6 +3,12 @@ name: build-ios-mira
 # così le due build restano uguali. L'.ipa finisce in una bozza privata di release e negli artifact.
 on:
   workflow_dispatch:
+    inputs:
+      macchina:
+        # 7/12/2026: i Mac arm64 di GitHub erano esauriti (lavoro annullato due volte): si può scegliere quelli Intel.
+        description: Runner macOS (macos-15 o macos-15-intel)
+        type: string
+        default: macos-15
   push:
     branches: [claude/project-thread-bp77ks]
 permissions:
@@ -10,7 +16,7 @@ permissions:
 concurrency: { group: build-ios-mira, cancel-in-progress: true }
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: ${{ inputs.macchina || 'macos-15' }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
