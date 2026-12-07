@@ -1,7 +1,7 @@
 #!/bin/bash
 # Sola lettura: perché il backup di Mira su Hugging Face non si aggiorna.
-echo "--- archivio.log (ultime righe)"; tail -40 /workspace/archivio.log 2>/dev/null | cut -c1-300
-echo "--- processo"; ps -eo pid,etime,stat,args | grep -E "[a]rchivio-agent" | cut -c1-200
-echo "--- stato locale"; python3 -c "import json;d=json.load(open('/workspace/.surrexi-volume.json'));print({k:v for k,v in d.items() if 'token' not in k.lower()})" 2>&1 | cut -c1-400
-ls -la --time-style=+%F_%T /workspace/esempi-enigmi.jsonl /workspace/allusive/lavoro/caso_v7_en.json 2>/dev/null
-ls -t /workspace/allusive/lavoro | head -5
+P=$(pgrep -f archivio-agent.py | head -1)
+echo "--- archivio.log modificato: $(date -u -r /workspace/archivio.log +%F_%T) UTC, ora $(date -u +%F_%T)"
+grep -aE "attesa|Errore|Error|Traceback|errore" /workspace/archivio.log | tail -8 | cut -c1-300
+echo "--- processo $P"; ps -o pid,etime,stat,pcpu,args -p $P | cut -c1-150; cat /proc/$P/wchan; echo
+ls /proc/$P/task | wc -l; ss -tnp 2>/dev/null | grep "pid=$P" | head -5
