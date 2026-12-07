@@ -1,2 +1,2 @@
-# 16:01:49
-5qbvdn14 diagnosi.sh
+# 16:06:02
+5qbvdn14 ferma-rilanci.sh
