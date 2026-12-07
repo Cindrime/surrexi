@@ -8,19 +8,10 @@ import base64, io, json, os, sys, time, urllib.request
 CARTELLA = "/workspace/flux/prove/svela"
 STILE = ("dreamy painterly fantasy illustration, deep indigo and violet night palette with warm golden highlights, "
          "soft cinematic glow, a single clear subject in the center, simple uncluttered background, "
-         "storybook concept art, highly detailed, no text, no letters, no watermark")
-SOGGETTI = {
-    "faro": "a tall striped lighthouse on dark rocks by the sea at night, its beam sweeping across the waves",
-    "mongolfiera": "a colorful hot air balloon with a wicker basket floating above soft clouds at dusk",
-    "clessidra": "an ornate golden hourglass with glowing sand trickling down, standing on an old wooden table",
-    "vulcano": "a volcano erupting glowing orange lava under a starry violet sky, smoke rising",
-    "pinguino": "a cute emperor penguin standing on blue ice under the aurora, looking at the viewer",
-    "ombrello": "an open red umbrella standing alone in the rain on a cobblestone street at night, lamplight reflections",
-    "conchiglia": "a large pearly spiral seashell resting on wet sand at the shoreline, gentle waves, moonlight",
-    "bussola": "an antique brass compass with its needle pointing north, lying on an old parchment map",
-    "aquilone": "a bright diamond-shaped kite with a long ribbon tail flying high in a windy sky above a beach",
-    "girasole": "a single tall sunflower in full bloom facing a golden sunrise in a field",
-}
+         "storybook concept art, highly detailed, no text, no letters, no watermark, no signature, no logo")
+SOGGETTI = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "soggetti.json")))
+SEME = int(os.environ.get("SEME", "1000"))
+RIFAI = os.environ.get("RIFAI", "") == "1"
 
 def mira_libera():
     try:
@@ -53,11 +44,11 @@ def main():
     parole = sys.argv[1:] or list(SOGGETTI)
     for i, p in enumerate(parole):
         f = f"{CARTELLA}/{p}.jpg"
-        if not os.path.exists(f):
+        if RIFAI or not os.path.exists(f):
             aspetta_mira()
             t = time.time()
             try:
-                dati = genera(p, 1000 + i)
+                dati = genera(p, SEME + i)
             except Exception as e:
                 print("ERRORE", p, e, flush=True)
                 continue
@@ -71,7 +62,7 @@ def main():
         im = Image.open(f).convert("RGB")
         im.thumbnail((512, 512))
         b = io.BytesIO()
-        im.save(b, "JPEG", quality=82)
+        im.save(b, "WEBP", quality=80)
         print(f"IMMAGINE {p} {base64.b64encode(b.getvalue()).decode()}", flush=True)
 
 if __name__ == "__main__":
