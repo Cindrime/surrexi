@@ -182,10 +182,45 @@ def misura(larghezza, altezza):
     return max(256, larghezza // 32 * 32), max(256, altezza // 32 * 32)
 
 
+# 7/12/2026: un video chiesto non deve mai perdersi. Ogni richiesta si scrive su disco finché non è
+# finita (CODA/<id>.json) e, se il servizio riparte, rientra in coda con lo stesso id: l'app che sta
+# aspettando la ritrova. Un errore resta scritto (CODA/<id>.errore) e si rilegge anche dopo un riavvio.
+CODA = os.environ.get("VIDEO_CODA", "/workspace/video/coda")
+
+
+def _scrivi_richiesta(lav):
+    try:
+        os.makedirs(CODA, exist_ok=True)
+        tmp = os.path.join(CODA, lav.id + ".json.tmp")
+        with open(tmp, "w") as f:
+            json.dump({"id": lav.id, "creato": lav.creato, "r": (lav.r.model_dump() if hasattr(lav.r, "model_dump") else lav.r.dict())}, f)
+        os.replace(tmp, os.path.join(CODA, lav.id + ".json"))
+    except OSError as e:
+        print("richiesta video non scritta su disco:", e, flush=True)
+
+
+def _chiudi_richiesta(lav):
+    try:
+        if lav.stato == "errore":
+            with open(os.path.join(CODA, lav.id + ".errore"), "w") as f:
+                f.write(lav.errore or "")
+        os.remove(os.path.join(CODA, lav.id + ".json"))
+    except OSError:
+        pass
+
+
+def _errore_dal_disco(id):
+    try:
+        with open(os.path.join(CODA, id + ".errore")) as f:
+            return f.read() or "Non sono riuscita a creare il video."
+    except OSError:
+        return None
+
+
 class _Lavoro:
-    def __init__(self, r):
-        self.id = os.urandom(6).hex()
-        self.r, self.stato, self.creato = r, "in_coda", time.time()
+    def __init__(self, r, id=None, creato=None):
+        self.id = id or os.urandom(6).hex()
+        self.r, self.stato, self.creato = r, "in_coda", creato or time.time()
         self.mp4 = self.errore = None
         self.passo, self.ms, self.seme = 0, None, None
         self.fatto = threading.Event()
@@ -266,6 +301,7 @@ def _esecutore():
                     lav.mp4, lav.ms, lav.seme = _produci(lav)
                     _salva(lav.id, lav.mp4)
                     lav.stato = "pronto"
+                    _chiudi_richiesta(lav)
                     _stato["errore"] = None
                     break
                 except _Occupata:
@@ -275,6 +311,7 @@ def _esecutore():
                     traceback.print_exc()
                     lav.stato, lav.errore = "errore", "Non sono riuscita a creare il video: riprova con una richiesta diversa."
                     _stato["errore"] = repr(e)[:500]
+                    _chiudi_richiesta(lav)
                     break
             time.sleep(10)
         _stato["in_attesa_gpu"] = False
@@ -283,12 +320,37 @@ def _esecutore():
 
 def _accoda(r):
     lav = _Lavoro(r)
+    _scrivi_richiesta(lav)
     _lavori[lav.id] = lav
     for vecchio in list(_lavori)[:-TIENI_LAVORI]:
         if _lavori[vecchio].fatto.is_set():
             del _lavori[vecchio]
     _coda.put(lav)
     return lav
+
+
+def _riprendi_coda():
+    """Rimette in coda, in ordine, le richieste rimaste a metà prima di un riavvio."""
+    try:
+        nomi = [n for n in os.listdir(CODA) if n.endswith(".json")]
+    except OSError:
+        return
+    voci = []
+    for n in nomi:
+        try:
+            with open(os.path.join(CODA, n)) as f:
+                d = json.load(f)
+            voci.append(_Lavoro(Richiesta(**d["r"]), id=d["id"], creato=d["creato"]))
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print("richiesta video illeggibile:", n, e, flush=True)
+    for lav in sorted(voci, key=lambda x: x.creato):
+        if _dal_disco(lav.id):
+            lav.stato = "pronto"
+            _chiudi_richiesta(lav)
+            continue
+        _lavori[lav.id] = lav
+        _coda.put(lav)
+        print("video ripreso dopo il riavvio:", lav.id, flush=True)
 
 
 def _davanti(lav):
@@ -326,6 +388,9 @@ def lavoro(id: str):
         mp4 = _dal_disco(id) if len(id) == 12 and all(c in "0123456789abcdef" for c in id) else None
         if mp4:
             return Response(mp4, media_type="video/mp4", headers={"x-mira-lavoro": id})
+        errore = _errore_dal_disco(id) if mp4 is None and len(id) == 12 else None
+        if errore:
+            return Response(errore, status_code=503)
         return Response(status_code=404)
     return _risposta(lav)
 
@@ -334,4 +399,5 @@ if os.environ.get("VIDEO_SENZA_CONTROLLO") != "1":
     if not scheda_abbastanza_grande():
         raise SystemExit("Scheda troppo piccola per il video: il servizio non parte.")
     threading.Thread(target=_sorvegliante, daemon=True).start()
+    _riprendi_coda()
     threading.Thread(target=_esecutore, daemon=True).start()

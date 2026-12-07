@@ -155,6 +155,12 @@ def _testo_in_embedding(prompt):
 def _sorvegliante():
     while True:
         time.sleep(15)
+        # Anche a riposo: se un video aspetta la nostra memoria, FLUX esce subito (senza aspettare 5 minuti).
+        if _stato["transformer_gpu"] and _blocco.acquire(blocking=False):
+            try:
+                _cedi_al_video()
+            finally:
+                _blocco.release()
         if _stato["transformer_gpu"] and time.time() - _stato["ultimo_uso"] > SCARICA_DOPO:
             with _blocco:
                 if time.time() - _stato["ultimo_uso"] > SCARICA_DOPO:
@@ -245,11 +251,44 @@ def _pipeline_img2img():
     return _m["img2img"]
 
 
+# 7/12/2026: un video chiesto in chat restava fermo ore perché le immagini in serie (Svela, premi, temi)
+# tenevano la memoria della scheda. Se il servizio video aspetta memoria e liberandola gliela si darebbe,
+# FLUX esce un momento dalla VRAM e l'immagine aspetta: il video entra e le immagini ripartono subito dopo.
+VIDEO_STATO = os.environ.get("MIRA_VIDEO_STATO", "http://127.0.0.1:8021/stato")
+VIDEO_SERVE_GB = float(os.environ.get("VIDEO_SERVE_GB", "40"))
+
+
+def _video_in_attesa():
+    try:
+        import json
+        import urllib.request
+        with urllib.request.urlopen(VIDEO_STATO, timeout=2) as r:
+            v = json.load(r)
+        return bool(v.get("in_attesa_gpu")) and not v.get("caricato")
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def _cedi_al_video():
+    """True se un video aspetta la memoria e cedendo la nostra la avrebbe: allora FLUX esce dalla VRAM."""
+    if not _video_in_attesa():
+        return False
+    nostra = _gb(_m["immagine"].transformer) + _gb(_m["immagine"].vae) if _stato["transformer_gpu"] else 0.0
+    if _libera_gb() + nostra < VIDEO_SERVE_GB:
+        return False
+    if _stato["transformer_gpu"]:
+        _scarica_gpu()
+        print("FLUX esce dalla VRAM: c'è un video in attesa", flush=True)
+    return True
+
+
 def _produci(r):
     """Una immagine. Solleva _Occupata se ora la VRAM non basta: chi chiama aspetta e riprova."""
     t0 = time.time()
     _carica_ram()
     _stato["ultimo_uso"] = time.time()
+    if _cedi_al_video():
+        raise _Occupata()
     emb = _testo_in_embedding(r.prompt)
     if emb is None or not _transformer_su_gpu():
         raise _Occupata()
