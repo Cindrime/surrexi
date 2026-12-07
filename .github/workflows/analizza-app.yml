@@ -1,0 +1,27 @@
+name: analizza-app
+# Controllo dell'app (dart analyze del cervello, flutter analyze e test dell'app Lab) su questo ramo,
+# senza fare build. Avvio: push di server/bootstrap/avvia-analizza.txt.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-analizza.txt']
+permissions:
+  contents: read
+jobs:
+  analizza:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: Cervello (surrexi_core)
+        working-directory: packages/surrexi_core
+        run: dart pub get && dart analyze
+      - name: App Lab
+        working-directory: apps/lab
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tail -n 60
+          flutter analyze --no-fatal-infos --no-fatal-warnings > /dev/null
+          flutter test test/lavori_attesa_test.dart test/documenti_chat_test.dart

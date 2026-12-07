@@ -29,7 +29,7 @@ jobs:
           echo "--- riassunto"; tail -n 80 /workspace/allusive-enigmi.log
           echo "--- processi"; pgrep -af 'enigmi_v2.py' | cut -c1-160
           echo "--- slot llama"; curl -s -m 5 127.0.0.1:8086/slots | head -c 600; echo
-          for f in $(ls -t enigmi_v2_prod_*.log 2>/dev/null | head -1); do echo "--- $f"; tail -n 40 "$f"; done
+          for f in $(ls -t enigmi_v2_prod_*.log 2>/dev/null | head -3); do echo "--- $f"; tail -n 40 "$f"; done
           echo "--- file"; ls -la enigmi_v2_* v2_pilota.json 2>/dev/null
-          echo INIZIOFILE; tar czf - enigmi_v2_prod_*.json enigmi_v2_prod_*.md enigmi_v2_pilota_inviato.json 2>/dev/null | base64 -w0; echo; echo FINEFILE
+          echo INIZIOFILE; tar czf - enigmi_v2_prod_*.json enigmi_v2_prod_*.md enigmi_v2_pilota_inviato.json enigmi_v2_avanzamento_[0-9]*.json 2>/dev/null | base64 -w0; echo; echo FINEFILE
           LEGGI

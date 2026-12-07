@@ -189,10 +189,65 @@ def stato():
     return {**_stato, "vram_libera_gb": round(libera, 1) if libera else None, "scarica_dopo_s": SCARICA_DOPO}
 
 
+# 7/12/2026: un'immagine chiesta non deve perdersi. La richiesta si scrive su disco finché non è finita
+# (CODA/<id>.json) e rientra in coda se il servizio riparte; il risultato resta in USCITE/<id>.jpg|png
+# (gli ultimi TIENI_FILE) e si ritrova anche dopo un riavvio o quando è uscito dalla memoria.
+CODA = os.environ.get("FLUX_CODA", "/workspace/flux/coda")
+USCITE = os.environ.get("FLUX_USCITE", "/workspace/flux/uscite")
+TIENI_FILE = int(os.environ.get("FLUX_TIENI_FILE", "300"))
+
+
+def _id_valido(id):
+    return len(id) == 12 and all(c in "0123456789abcdef" for c in id)
+
+
+def _scrivi_richiesta(lav):
+    try:
+        import json
+        os.makedirs(CODA, exist_ok=True)
+        tmp = os.path.join(CODA, lav.id + ".json.tmp")
+        with open(tmp, "w") as f:
+            json.dump({"id": lav.id, "creato": lav.creato, "r": lav.r.model_dump()}, f)
+        os.replace(tmp, os.path.join(CODA, lav.id + ".json"))
+    except (OSError, TypeError, ValueError) as e:
+        print("richiesta immagine non scritta su disco:", e, flush=True)
+
+
+def _chiudi_richiesta(lav):
+    try:
+        if lav.stato == "pronto" and lav.jpeg:
+            os.makedirs(USCITE, exist_ok=True)
+            est = ".png" if lav.jpeg[:4] == b"\x89PNG" else ".jpg"
+            with open(os.path.join(USCITE, lav.id + est), "wb") as f:
+                f.write(lav.jpeg)
+            vecchi = sorted((os.path.join(USCITE, n) for n in os.listdir(USCITE)), key=os.path.getmtime)
+            for v in vecchi[:-TIENI_FILE]:
+                os.remove(v)
+        elif lav.stato == "errore":
+            with open(os.path.join(CODA, lav.id + ".errore"), "w") as f:
+                f.write(lav.errore or "")
+    except OSError as e:
+        print("immagine non salvata su disco:", e, flush=True)
+    try:
+        os.remove(os.path.join(CODA, lav.id + ".json"))
+    except OSError:
+        pass
+
+
+def _dal_disco(id):
+    for est, tipo in ((".jpg", "image/jpeg"), (".png", "image/png")):
+        try:
+            with open(os.path.join(USCITE, id + est), "rb") as f:
+                return f.read(), tipo
+        except OSError:
+            continue
+    return None
+
+
 class _Lavoro:
-    def __init__(self, r):
-        self.id = os.urandom(6).hex()
-        self.r, self.stato, self.creato = r, "in_coda", time.time()
+    def __init__(self, r, id=None, creato=None):
+        self.id = id or os.urandom(6).hex()
+        self.r, self.stato, self.creato = r, "in_coda", creato or time.time()
         self.jpeg = self.errore = None
         self.ms = self.seme = None
         self.fatto = threading.Event()
@@ -342,12 +397,14 @@ def _esecutore():
                 try:
                     lav.jpeg, lav.ms, lav.seme = _produci(lav.r)
                     lav.stato = "pronto"
+                    _chiudi_richiesta(lav)
                     _stato["errore"] = None
                     break
                 except _Occupata:
                     _stato["in_attesa_gpu"] = True
                 except Exception as e:  # pesi mancanti o libreria diversa: lo si vede in /stato
                     lav.stato, lav.errore = "errore", "Il modello per le immagini non è pronto."
+                    _chiudi_richiesta(lav)
                     _stato["errore"] = repr(e)[:500]
                     break
             if not avvisato:
@@ -370,12 +427,37 @@ def _precarica():
                 _stato["errore"] = repr(e)[:500]
 
 
+def _riprendi_coda():
+    """Rimette in coda, in ordine, le immagini rimaste a metà prima di un riavvio."""
+    import json
+    try:
+        nomi = [n for n in os.listdir(CODA) if n.endswith(".json")]
+    except OSError:
+        return
+    voci = []
+    for n in nomi:
+        try:
+            with open(os.path.join(CODA, n)) as f:
+                d = json.load(f)
+            voci.append(_Lavoro(Richiesta(**d["r"]), id=d["id"], creato=d["creato"]))
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print("richiesta immagine illeggibile:", n, e, flush=True)
+    for lav in sorted(voci, key=lambda x: x.creato):
+        _lavori[lav.id] = lav
+        _coda.put(lav)
+    if voci:
+        print(f"immagini riprese dopo il riavvio: {len(voci)}", flush=True)
+
+
 threading.Thread(target=_precarica, daemon=True).start()
+if os.environ.get("FLUX_SENZA_CONTROLLO") != "1":
+    _riprendi_coda()
 threading.Thread(target=_esecutore, daemon=True).start()
 
 
 def _accoda(r):
     lav = _Lavoro(r)
+    _scrivi_richiesta(lav)
     _lavori[lav.id] = lav
     for vecchio in list(_lavori)[:-TIENI_LAVORI]:
         if _lavori[vecchio].fatto.is_set():
@@ -419,5 +501,15 @@ def nuovo_lavoro(r: Richiesta):
 def lavoro(id: str):
     lav = _lavori.get(id)
     if not lav:
+        # Dopo un riavvio, o uscita dalla memoria: il risultato è ancora su disco.
+        trovato = _dal_disco(id) if _id_valido(id) else None
+        if trovato:
+            return Response(trovato[0], media_type=trovato[1], headers={"x-mira-lavoro": id})
+        if _id_valido(id):
+            try:
+                with open(os.path.join(CODA, id + ".errore")) as f:
+                    return Response(f.read() or "Non sono riuscita a creare l'immagine.", status_code=503)
+            except (OSError, ValueError):
+                pass
         return Response(status_code=404)
     return _risposta(lav)
