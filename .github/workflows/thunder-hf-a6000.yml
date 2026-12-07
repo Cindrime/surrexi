@@ -1,0 +1,41 @@
+name: thunder-hf-a6000
+# Una volta: copia il token Hugging Face dalla A100 (piano dell'archivio) nella A6000 (/etc/allusive-enigmi.env, root 600),
+# prepara un python con huggingface_hub e avvia il ciclo orario degli esempi enigmi verso il dataset PRIVATO.
+on:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-hf-a6000.txt']
+permissions:
+  contents: read
+jobs:
+  hf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/e
+          o="-i $HOME/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20"
+          collega() {
+            i=$(echo "$lista" | jq -r --arg u "$1" 'to_entries[] | select(.value.uuid==$u) | .key')
+            curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+              -d "$(jq -n --arg k "$(cat ~/.ssh/e.pub)" '{public_key:$k}')" "$API/v1/instances/$i/add_key" >/dev/null
+            echo "$(echo "$lista" | jq -r --arg i "$i" '.[$i].ip') $(echo "$lista" | jq -r --arg i "$i" '.[$i].port')"
+          }
+          read -r IP1 P1 <<< "$(collega 5qbvdn14)"; read -r IP6 P6 <<< "$(collega xzhedmzm)"
+          sleep 5
+          d=server/bootstrap/thunder-comandi
+          scp $o -P "$P1" $d/hf-token-stampa.sh ubuntu@"$IP1":/tmp/
+          HF=$(ssh $o -p "$P1" ubuntu@"$IP1" "sudo bash /tmp/hf-token-stampa.sh; rm -f /tmp/hf-token-stampa.sh")
+          echo "::add-mask::$HF"
+          test -n "$HF"
+          scp $o -P "$P6" $d/esempi-hf-ciclo.sh $d/a6000-esempi-hf.sh ubuntu@"$IP6":/tmp/
+          printf '%s' "$HF" | ssh $o -p "$P6" ubuntu@"$IP6" "sudo bash /tmp/a6000-esempi-hf.sh"
+          # A100: ciclo con log nel registro enigmi
+          scp $o -P "$P1" $d/esempi-hf-ciclo.sh $d/allusive-esempi-hf.sh ubuntu@"$IP1":/tmp/
+          ssh $o -p "$P1" ubuntu@"$IP1" "sudo bash /tmp/allusive-esempi-hf.sh; sleep 90; grep 'esempi HF' /workspace/allusive-enigmi.log | tail -3"
