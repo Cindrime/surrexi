@@ -15,8 +15,8 @@ A=$(grep -l '"promosso": true' $D/giri/a100-*/valutazione.json 2>/dev/null | tai
 [ -n "${1:-}" ] && ingressi+=("$1")
 [ ${#ingressi[@]} -gt 0 ] || { echo "nessun adattatore promosso"; exit 1; }
 F=$D/fuso/$(date -u +%Y%m%d-%H%M); mkdir -p $F
-$PY $C/fondi_adattatori.py $F "${ingressi[@]}"
-PYTHONPATH=$L/gguf-py $PY $L/convert_lora_to_gguf.py $F --base $BASE --outfile $F/separato.gguf --outtype f16
+nice -n 15 $PY $C/fondi_adattatori.py $F "${ingressi[@]}"
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=$L/gguf-py nice -n 15 $PY $L/convert_lora_to_gguf.py $F --base $BASE --outfile $F/separato.gguf --outtype f16
 PYTHONPATH=$L/gguf-py $PY $C/unisci_qkv_gate_lora.py $F/separato.gguf $F/mira-lora.gguf && rm -f $F/separato.gguf
 sha256sum $F/mira-lora.gguf | tee $F/mira-lora.sha256
 ls -la $F
