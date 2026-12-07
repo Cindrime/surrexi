@@ -1,2 +1,2 @@
-# 14:56:57
-5qbvdn14 avvio-a100.sh sfondo
+# 14:58:39
+5qbvdn14 ferma-guardiano.sh
