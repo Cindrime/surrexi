@@ -169,6 +169,10 @@ class Richiesta(BaseModel):
     secondi: float = Field(5, ge=1, le=5)
     passi: int = Field(len(PASSI), ge=1, le=50)  # ignorato: il modello distillato ha passi fissi
     seme: int | None = None
+    # Sfondi animati di Allusive (Studio): il video va avanti e torna indietro, così finisce dove
+    # comincia (gira in cerchio senza scatti) e si allontana meno dall'immagine di partenza.
+    ciclo: bool = False
+    qualita: int = Field(6, ge=3, le=8)
 
 
 def fotogrammi(secondi):
@@ -280,9 +284,11 @@ def _produci(lav):
         lav.ridotto = True
         raise _Occupata()
     from diffusers.utils import export_to_video
+    if getattr(r, "ciclo", False):
+        frames = list(frames) + list(frames)[-2:0:-1]
     with tempfile.NamedTemporaryFile(suffix=".mp4") as f:
         # Qualità 6 su 10: file più piccolo (~1-2 MB per 5 secondi), viaggia meglio fino al telefono.
-        export_to_video(frames, f.name, fps=FPS, quality=6)
+        export_to_video(frames, f.name, fps=FPS, quality=getattr(r, "qualita", 6))
         mp4 = open(f.name, "rb").read()
     torch.cuda.empty_cache()
     _stato["ultimo_uso"] = time.time()

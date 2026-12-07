@@ -654,6 +654,10 @@ async def video_surrexi2(req: Request, token: str):
                  "secondi": float(d.get("secondi") or 5)}
         if d.get("seme") is not None:
             corpo["seme"] = int(d["seme"])
+        if d.get("ciclo") is True:
+            corpo["ciclo"] = True
+        if d.get("qualita") is not None:
+            corpo["qualita"] = max(3, min(8, int(d["qualita"])))
         if d.get("immagine"):
             base64.b64decode(str(d["immagine"]), validate=True)
             corpo["immagine"] = str(d["immagine"])
