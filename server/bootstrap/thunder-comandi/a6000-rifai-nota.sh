@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Rifai col metodo nuovo (la nota dell'admin guida il singolo indizio, parola giusta per gli enigmi in 6 lingue).
+# Aspetta che le 8 parti di Rifai in corso finiscano, poi fa un altro giro su tutti i rimandati rimasti.
+set -uo pipefail
+cd /workspace/lavoro || exit 0
+curl -sfL -o rifai_enigmi.py.nuovo "https://raw.githubusercontent.com/Cindrime/Affinity/91b7fa6b2b663d2069940390204a3d532aa5da4d/strumenti/mira/rifai_enigmi.py" || exit 0
+pkill -f "a6000-rifai-attesa" 2>/dev/null
+nohup setsid bash -c '
+  exec -a a6000-rifai-attesa bash -c "
+    while pgrep -f \"python3 rifai_enigmi.py\" >/dev/null; do sleep 30; done
+    mv rifai_enigmi.py.nuovo rifai_enigmi.py
+    set -a; . /etc/allusive-enigmi.env; set +a
+    echo \"=== rifai metodo nuovo $(date -u)\" >> /workspace/a6000.log
+    MIRA_URL=http://127.0.0.1:8087/v1/chat/completions ENIGMI_V2_VELOCE=1 RIFAI_PARTE=0/1       ENIGMI_V2_AVANZAMENTO=rifai_avanzamento_nota.json python3 rifai_enigmi.py > rifai_nota.log 2>&1
+  "' >/dev/null 2>&1 &
+echo "=== rifai nota in attesa $(date -u)" >> /workspace/a6000.log

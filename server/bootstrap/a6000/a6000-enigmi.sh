@@ -7,7 +7,7 @@ set -uo pipefail
 exec >>/workspace/a6000.log 2>&1
 echo "=== avvio $(date -u)"
 G0=${1:-}; G1=${2:-}
-COMMIT=fe18bf434839edf9757bb2dde1293b5469dad853
+COMMIT=91b7fa6b2b663d2069940390204a3d532aa5da4d
 REV=06c1bf24df22f0045948928730f4ac8169a81f30
 SALTA="orbita,falegname,pescatore,costellazione,nebulosa,supernova,tramonto,origami,ritratto,affresco,bradipo,metronomo,unicorno"
 nvidia-smi | head -4
