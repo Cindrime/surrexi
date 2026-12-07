@@ -12,6 +12,9 @@ STILE = ("dreamy painterly fantasy illustration, deep indigo and violet night pa
 SOGGETTI = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "soggetti.json")))
 SEME = int(os.environ.get("SEME", "1000"))
 RIFAI = os.environ.get("RIFAI", "") == "1"
+# ESPORTA=1: non genera niente, stampa solo le immagini già fatte (LATO = lato in pixel)
+ESPORTA = os.environ.get("ESPORTA", "") == "1"
+LATO = int(os.environ.get("LATO", "512"))
 
 def mira_libera():
     try:
@@ -44,7 +47,7 @@ def main():
     parole = sys.argv[1:] or list(SOGGETTI)
     for i, p in enumerate(parole):
         f = f"{CARTELLA}/{p}.jpg"
-        if RIFAI or not os.path.exists(f):
+        if not ESPORTA and (RIFAI or not os.path.exists(f)):
             aspetta_mira()
             t = time.time()
             try:
@@ -60,9 +63,9 @@ def main():
         if not os.path.exists(f):
             continue
         im = Image.open(f).convert("RGB")
-        im.thumbnail((512, 512))
+        im.thumbnail((LATO, LATO))
         b = io.BytesIO()
-        im.save(b, "WEBP", quality=80)
+        im.save(b, "WEBP", quality=80, method=6)
         print(f"IMMAGINE {p} {base64.b64encode(b.getvalue()).decode()}", flush=True)
 
 if __name__ == "__main__":

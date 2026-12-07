@@ -1,1 +1,2 @@
-5qbvdn14
+5qbvdn14 faro mongolfiera clessidra vulcano pinguino ombrello conchiglia bussola aquilone girasole
+ESPORTA=1 LATO=640
