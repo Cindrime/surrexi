@@ -16,6 +16,7 @@ jobs:
     env:
       TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
       GH_TOKEN: ${{ github.token }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
       API: https://api.thundercompute.com:8443
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +29,7 @@ jobs:
           while read -r UUID NOME MODO _; do
             [[ -z "${UUID:-}" || "$UUID" == \#* ]] && continue
             UUID=$(echo "$UUID" | tr -dc 'a-zA-Z0-9-'); NOME=$(basename "$NOME")
-            [[ "$NOME" == backup || "$NOME" == copia || "$NOME" == artefatti ]] || test -f "server/addestramento/remoto/$NOME" || { echo "manca $NOME"; continue; }
+            [[ "$NOME" == verificahf ]] && { true; } || [[ "$NOME" == backup || "$NOME" == copia || "$NOME" == artefatti ]] || test -f "server/addestramento/remoto/$NOME" || { echo "manca $NOME"; continue; }
             indice=$(echo "$lista" | jq -r --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | .key')
             ip=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].ip'); porta=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].port')
             curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
@@ -44,6 +45,42 @@ jobs:
               ssh $o -p "$porta" ubuntu@"$ip" "sudo tar cf - -C /workspace/mira-addestramento --exclude='*.jsonl' --exclude='optimizer*' giri attivo fuso 2>/dev/null" > /tmp/backup/$UUID-$(date -u +%Y%m%d-%H%M).tar || true
               ls -la /tmp/backup; tar tvf /tmp/backup/$UUID-*.tar | tail -30
               ( cd /tmp/backup && sha256sum *.tar )
+              continue
+            fi
+            if [[ "$NOME" == verificahf ]]; then
+              # «uuid verificahf ID1,ID2»: per ogni artefatto, ogni file confrontato con la sua copia su Hugging Face
+              # (artefatti-github/<ID>/...) per impronta: LFS sha256 oppure blob git sha1. Solo lettura.
+              [ -n "${HF_TOKEN:-}" ] || { echo "manca il segreto HF_TOKEN"; continue; }
+              pip install -q huggingface_hub
+              for AID in $(echo "$MODO" | tr ',' ' ' | tr -dc '0-9 '); do
+                rm -rf /tmp/art && mkdir -p /tmp/art/x
+                gh api repos/${{ github.repository }}/actions/artifacts/$AID/zip > /tmp/art/a.zip && unzip -q /tmp/art/a.zip -d /tmp/art/z
+                for t in /tmp/art/z/*.tar; do d=/tmp/art/x/$(basename $t .tar); mkdir -p $d; tar xf $t -C $d; done
+                AID=$AID python3 - <<'PY'
+          import hashlib, os
+          from huggingface_hub import HfApi
+          aid = os.environ["AID"]; api = HfApi(token=os.environ["HF_TOKEN"])
+          pref = f"macchine/thunder-5qbvdn14/mira-addestramento/artefatti-github/{aid}"
+          remoti = {f.path[len(pref) + 1:]: f for f in api.list_repo_tree("Kokkob/surrexi-macchine", repo_type="dataset", path_in_repo=pref, recursive=True, expand=True) if hasattr(f, "size")}
+          def sha(q, git):
+              h = hashlib.sha1() if git else hashlib.sha256()
+              if git: h.update(b"blob %d\0" % os.path.getsize(q))
+              with open(q, "rb") as fh:
+                  for b in iter(lambda: fh.read(1 << 20), b""): h.update(b)
+              return h.hexdigest()
+          n = u = 0; manc = []; div = []
+          for d, _, files in os.walk("/tmp/art/x"):
+              for x in files:
+                  q = os.path.join(d, x); r = os.path.relpath(q, "/tmp/art/x"); n += 1
+                  f = remoti.get(r)
+                  if f is None: manc.append(r); continue
+                  ok = (f.size == os.path.getsize(q) and sha(q, False) == f.lfs.sha256) if f.lfs else sha(q, True) == f.blob_id
+                  if ok: u += 1
+                  else: div.append(r)
+          print(f"VERIFICA artefatto {aid}: file {n} | uguali su HF {u} | mancanti {len(manc)} | diversi {len(div)}")
+          for r in (manc + div)[:10]: print("   ", r)
+          PY
+              done
               continue
             fi
             if [[ "$NOME" == artefatti ]]; then
