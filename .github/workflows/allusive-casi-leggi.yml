@@ -1,0 +1,21 @@
+name: allusive-casi-leggi
+# Sola lettura: casi pubblici di Allusive e se hanno copertina/sfondo. Avvio: push di server/bootstrap/avvia-casi-leggi.txt
+on:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-casi-leggi.txt']
+permissions:
+  contents: read
+jobs:
+  leggi:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          S=https://affinity.sascau1607.workers.dev
+          curl -sS -A allusive-controllo/1.0 "$S/api/casi" > casi.json
+          jq -c '(.casi // .) | if type=="array" then .[] | {id, titolo: (.titolo // .title), lingua} else . end' casi.json | head -40
+          for id in $(jq -r '(.casi // .) | if type=="array" then .[].id else empty end' casi.json); do
+            for t in copertina sfondo; do
+              echo "$id $t $(curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}' -A allusive-controllo/1.0 "$S/api/casi/img/$id/$t")"
+            done
+          done
