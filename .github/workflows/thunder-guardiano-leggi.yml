@@ -14,10 +14,12 @@ jobs:
       TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
       API: https://api.thundercompute.com:8443
     steps:
+      - uses: actions/checkout@v4
       - run: |
           set -euo pipefail
+          UUID=$(sed -n 2p server/bootstrap/avvia-guardiano-leggi.txt | tr -d ' '); UUID=${UUID:-5qbvdn14}
           lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
-          indice=$(echo "$lista" | jq -r 'to_entries[] | select(.value.uuid=="5qbvdn14") | .key')
+          indice=$(echo "$lista" | jq -r --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | .key')
           ip=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].ip'); porta=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].port')
           ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/l
           curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
