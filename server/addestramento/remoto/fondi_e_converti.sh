@@ -12,7 +12,9 @@ fi
 ingressi=()
 A=$(grep -l '"promosso": true' $D/giri/a100-*/valutazione.json 2>/dev/null | tail -1 | xargs -r dirname)
 [ -n "$A" ] && ingressi+=("$A/adattatore")
-[ -n "${1:-}" ] && ingressi+=("$1")
+B=${1:-$(grep -l '"promosso": true' $D/da-xzhedmzm/giri/a6000-*/valutazione.json 2>/dev/null | tail -1 | xargs -r dirname)}
+[ -n "$B" ] && { [ -d "$B/adattatore" ] && B=$B/adattatore; ingressi+=("$B"); }
+echo "fondo: ${ingressi[*]}"
 [ ${#ingressi[@]} -gt 0 ] || { echo "nessun adattatore promosso"; exit 1; }
 F=$D/fuso/$(date -u +%Y%m%d-%H%M); mkdir -p $F
 nice -n 15 $PY $C/fondi_adattatori.py $F "${ingressi[@]}"
