@@ -6,7 +6,7 @@
 # Gira fuori da /workspace/allusive, così da solo non tiene accesa la macchina. Log: /workspace/guardiano-produzione.log
 set -uo pipefail
 exec >>/workspace/guardiano-produzione.log 2>&1
-COMMIT=6ea67dfe42091dc1774b5a3bea9360a0682374a3
+COMMIT=18d7d729d5aae40883b57acca7436e750b068399
 echo "=== guardiano avvio $(date -u)"
 mkdir -p /workspace/guardiano && cd /workspace/guardiano || exit 0
 for f in guardiano_produzione.py rivedi_casi.py; do
