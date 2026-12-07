@@ -18,7 +18,8 @@ env:
   LLAMA_CPP_COMMIT: bca9165ac0b4f0d2fba6f3dc5cf487e1c276cbec
 jobs:
   ios:
-    runs-on: macos-15
+    # 7/12: i Mac arm64 di GitHub erano esauriti (job mai assegnato due volte): Mac Intel
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
