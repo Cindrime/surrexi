@@ -1,0 +1,53 @@
+name: thunder-a6000
+# Prepara una macchina Thunder con RTX A6000 SOLO per gli enigmi v2 (7/12/2026): copia dalla A100 (5qbvdn14)
+# il motore llama già compilato e le librerie CUDA, passa il token del gioco senza stamparlo e avvia
+# server/bootstrap/a6000/a6000-enigmi.sh (scarica il modello da Hugging Face e lancia i lavori).
+# Avvio: push di server/bootstrap/avvia-a6000.txt con una riga «uuid|gruppi gpu0|gruppi gpu1».
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-a6000.txt']
+permissions:
+  contents: read
+jobs:
+  prepara:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          IFS='|' read -r UUID G0 G1 < server/bootstrap/avvia-a6000.txt
+          UUID=$(echo "$UUID" | tr -dc 'a-z0-9')
+          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          trova() { echo "$lista" | jq -r --arg u "$1" 'to_entries[] | select(.value.uuid==$u) | "\(.key) \(.value.ip) \(.value.port)"'; }
+          read -r ia ipa pa <<< "$(trova 5qbvdn14)"; read -r it ipt pt <<< "$(trova "$UUID")"
+          [ -n "$it" ] || { echo "macchina $UUID non trovata"; exit 1; }
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/k
+          for i in $ia $it; do curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            -d "$(jq -n --arg k "$(cat ~/.ssh/k.pub)" '{public_key:$k}')" "$API/v1/instances/$i/add_key" | jq -c .success; done
+          sleep 5
+          o="-i $HOME/.ssh/k -o StrictHostKeyChecking=no -o BatchMode=yes -o ServerAliveInterval=30"
+          A() { ssh $o -p "$pa" ubuntu@"$ipa" "$@"; }; T() { ssh $o -p "$pt" ubuntu@"$ipt" "$@"; }
+          T 'nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv; nvidia-smi | sed -n 3p; df -h / | tail -1; free -g | sed -n 2p'
+          echo "--- copio motore e librerie CUDA dalla A100 $(date -u)"
+          A 'sudo bash -s' <<'COPIA' | T 'sudo mkdir -p /opt/mira && sudo tar xzf - -C /opt/mira'
+          set -e
+          d=$(ls -d /workspace/surrexi2-qwen4/llama-*-cuda-sm80 | head -1)
+          mkdir -p /tmp/cudalib
+          LD_LIBRARY_PATH=$d ldd $d/llama-server $d/*.so* 2>/dev/null | awk '/=> \// {print $3}' | grep -E 'libcudart|libcublas|libnvrtc|libnvJit' | sort -u | xargs -r -I{} cp -L {} /tmp/cudalib/
+          tar czf - -C "$(dirname $d)" "$(basename $d)" -C /tmp cudalib
+          COPIA
+          scp $o -P "$pt" server/bootstrap/a6000/a6000-enigmi.sh server/bootstrap/a6000/qwen4-files.tsv ubuntu@"$ipt":/tmp/
+          T 'sudo mv /tmp/a6000-enigmi.sh /tmp/qwen4-files.tsv /opt/mira/ && ls /opt/mira /opt/mira/cudalib'
+          echo "--- token del gioco"
+          A 'sudo cat /proc/$(pgrep -f "uvicorn aehtra_server" | head -1)/environ' | tr '\0' '\n' | grep '^AFFINITY_TOKEN=' \
+            | T 'sudo tee /etc/allusive-enigmi.env >/dev/null && sudo chmod 600 /etc/allusive-enigmi.env && sudo wc -c /etc/allusive-enigmi.env'
+          echo "--- prova motore"
+          T 'd=$(ls -d /opt/mira/llama-*-cuda-sm80); LD_LIBRARY_PATH=$d:/opt/mira/cudalib ldd $d/llama-server | grep -i "not found" || echo "librerie ok"; LD_LIBRARY_PATH=$d:/opt/mira/cudalib timeout 30 $d/llama-server --version 2>&1 | tail -3'
+          echo "--- avvio $(date -u)"
+          T "sudo mkdir -p /workspace && sudo nohup setsid bash /opt/mira/a6000-enigmi.sh '$G0' '$G1' >/dev/null 2>&1 < /dev/null & sleep 3; pgrep -af a6000-enigmi"
