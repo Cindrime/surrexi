@@ -1,3 +1,4 @@
-# 19:56:49
-5qbvdn14 diagnosi.sh
-xzhedmzm diagnosi.sh
+# 19:58:05
+xzhedmzm copia 5qbvdn14
+5qbvdn14 backup
+5qbvdn14 fondi_e_converti.sh sfondo
