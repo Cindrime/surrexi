@@ -31,25 +31,14 @@ def lavora(via, corpo, chiave, pausa):
 t0 = time.time()
 im = Image.open("sfondo.jpg").convert("RGB").resize((576, 1024)); buf = io.BytesIO(); im.save(buf, "JPEG", quality=92)
 try:
-    video = lavora("video", {"prompt": "Gentle seamless ambient loop: snow falls slowly, the glowing star softly pulses, golden constellations twinkle, "
-        "light ripples on the frozen lake, static camera, no camera movement, no new objects", "riscrivi": False,
+    video = lavora("video", {"prompt": "Subtle ambient loop of the same picture: light snow falls slowly, tiny stars twinkle, faint shimmer on the frozen lake. "
+        "Every object keeps exactly the same size, shape and position, nothing grows or zooms, static camera, no camera movement, no new objects", "riscrivi": False,
         "immagine": base64.b64encode(buf.getvalue()).decode(), "larghezza": 576, "altezza": 1024, "secondi": 4}, "video", 15)
-    open("animato.mp4", "wb").write(video)
+    open("animato2.mp4", "wb").write(video)
     print("video pronto in", round(time.time() - t0), "s,", len(video) // 1024, "KB", flush=True)
     print("VIDEO animato", base64.b64encode(video).decode(), flush=True)
 except Exception as e:
     print("video ERRORE", e, flush=True)
-o = Image.open("../studio/nyx_base.png").convert("RGBA")
-f = Image.new("RGB", o.size, (11, 10, 28)); f.paste(o, mask=o.split()[-1])
-b = io.BytesIO(); f.save(b, "PNG")
-try:
-    s = lavora("immagini", {"prompt": "Nyx, mysterious young woman with long wavy silver-lavender hair, violet eyes, gold circlet with a violet gem on the forehead, ornate gold necklace, golden halo disc behind her head, painterly fantasy portrait, same face and pose, now wearing a red Christmas hood trimmed with white fur, falling snowflakes",
-        "riscrivi": False, "larghezza": 1024, "altezza": 1024, "trasparente": True, "base": base64.b64encode(b.getvalue()).decode(), "forza": 0.8}, "immagine", 8)
-    open("skin_0.8.png", "wb").write(s)
-    t = Image.open(io.BytesIO(s)); t.thumbnail((320, 320)); bb = io.BytesIO(); t.save(bb, "PNG")
-    print("IMG skin_0.8", base64.b64encode(bb.getvalue()).decode(), flush=True)
-except Exception as e:
-    print("skin ERRORE", e, flush=True)
 PY
 echo "--- log video"; ls -t /workspace/video/*.log /workspace/video/log/*.log 2>/dev/null | head -2 | while read -r f; do echo "$f"; grep -a -v 'GET /stato' "$f" | tail -n 15 | cut -c1-220; done
 echo "fine $(date -u)"
