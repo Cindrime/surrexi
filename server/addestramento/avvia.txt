@@ -1,6 +1,2 @@
-# 21:01:39
-5qbvdn14 diagnosi.sh
-xzhedmzm diagnosi.sh
-xzhedmzm copia 5qbvdn14
-5qbvdn14 backup
-5qbvdn14 fondi_e_converti.sh sfondo
+# 21:09:57
+5qbvdn14 artefatti 16088564488,16094076436,16097163340,16105240230

@@ -8,12 +8,14 @@ on:
     paths: ['server/addestramento/avvia.txt']
 permissions:
   contents: read
+  actions: read
 jobs:
   esegui:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
       TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
       API: https://api.thundercompute.com:8443
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +28,7 @@ jobs:
           while read -r UUID NOME MODO _; do
             [[ -z "${UUID:-}" || "$UUID" == \#* ]] && continue
             UUID=$(echo "$UUID" | tr -dc 'a-zA-Z0-9-'); NOME=$(basename "$NOME")
-            [[ "$NOME" == backup || "$NOME" == copia ]] || test -f "server/addestramento/remoto/$NOME" || { echo "manca $NOME"; continue; }
+            [[ "$NOME" == backup || "$NOME" == copia || "$NOME" == artefatti ]] || test -f "server/addestramento/remoto/$NOME" || { echo "manca $NOME"; continue; }
             indice=$(echo "$lista" | jq -r --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | .key')
             ip=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].ip'); porta=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].port')
             curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
@@ -42,6 +44,21 @@ jobs:
               ssh $o -p "$porta" ubuntu@"$ip" "sudo tar cf - -C /workspace/mira-addestramento --exclude='*.jsonl' --exclude='optimizer*' giri attivo fuso 2>/dev/null" > /tmp/backup/$UUID-$(date -u +%Y%m%d-%H%M).tar || true
               ls -la /tmp/backup; tar tvf /tmp/backup/$UUID-*.tar | tail -30
               ( cd /tmp/backup && sha256sum *.tar )
+              continue
+            fi
+            if [[ "$NOME" == artefatti ]]; then
+              # «uuid artefatti ID1,ID2»: scarica gli artefatti indicati e ne mette il CONTENUTO (tar estratti) in
+              # /workspace/mira-addestramento/artefatti-github/<ID>/ della macchina (che va nel backup Hugging Face),
+              # con l'elenco delle impronte sha256 calcolate qui (manifesto.sha256) per la verifica.
+              for AID in $(echo "$MODO" | tr ',' ' ' | tr -dc '0-9 '); do
+                rm -rf /tmp/art && mkdir -p /tmp/art/x
+                gh api repos/${{ github.repository }}/actions/artifacts/$AID/zip > /tmp/art/a.zip && unzip -q /tmp/art/a.zip -d /tmp/art/z
+                for t in /tmp/art/z/*.tar; do d=/tmp/art/x/$(basename $t .tar); mkdir -p $d; tar xf $t -C $d; done
+                ( cd /tmp/art/x && find . -type f -print0 | sort -z | xargs -0 sha256sum > ../manifesto.sha256 )
+                echo "artefatto $AID: $(wc -l < /tmp/art/manifesto.sha256) file, $(du -sh /tmp/art/x | cut -f1)"
+                cp /tmp/art/manifesto.sha256 /tmp/art/x/
+                tar cf - -C /tmp/art/x . | ssh ${o#-n } -p "$porta" ubuntu@"$ip" "sudo mkdir -p /workspace/mira-addestramento/artefatti-github/$AID && sudo tar xf - -C /workspace/mira-addestramento/artefatti-github/$AID && cd /workspace/mira-addestramento/artefatti-github/$AID && sudo sha256sum -c --quiet manifesto.sha256 && echo 'copia sulla macchina: tutte le impronte uguali'"
+              done
               continue
             fi
             if [[ "$NOME" == copia ]]; then
