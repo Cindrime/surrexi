@@ -39,7 +39,7 @@ jobs:
             if [[ "$NOME" == backup ]]; then
               # copia fuori dalla macchina di tutti gli adattatori (ogni giro) + valutazioni: artefatto GitHub 90 giorni
               mkdir -p /tmp/backup
-              ssh $o -p "$porta" ubuntu@"$ip" "cd /workspace/mira-addestramento && sudo tar cf - --exclude='*.jsonl' --exclude='optimizer*' giri attivo fuso 2>/dev/null" > /tmp/backup/$UUID-$(date -u +%Y%m%d-%H%M).tar || true
+              ssh $o -p "$porta" ubuntu@"$ip" "sudo tar cf - -C /workspace/mira-addestramento --exclude='*.jsonl' --exclude='optimizer*' giri attivo fuso 2>/dev/null" > /tmp/backup/$UUID-$(date -u +%Y%m%d-%H%M).tar || true
               ls -la /tmp/backup; tar tvf /tmp/backup/$UUID-*.tar | tail -30
               ( cd /tmp/backup && sha256sum *.tar )
               continue
