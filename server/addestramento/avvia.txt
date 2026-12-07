@@ -1,2 +1,1 @@
-xzhedmzm controllo.sh
-5qbvdn14 controllo.sh
+xzhedmzm prepara.sh sfondo

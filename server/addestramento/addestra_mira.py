@@ -68,14 +68,22 @@ def esempi():
         yield torch.tensor([tutto]), torch.tensor([etichette])
 
 
-def carica():
+def mappa_dispositivi():
+    """A100 (1 scheda da 80 GB): tutto sulla scheda. A6000 doppia (2×48 GB): «auto» divide gli strati fra le due.
+    NGRAM_CPU=1: la tabella n-gram (~20 GB FP8, solo ricerca per riga) resta in RAM."""
+    n = torch.cuda.device_count()
+    if n > 1:   # margine per attivazioni e LoRA su ogni scheda
+        libero = E("MEM_SCHEDA", "36GiB")
+        return {"device_map": "auto", "max_memory": {**{i: libero for i in range(n)}, "cpu": E("MEM_CPU", "24GiB")}}
     mappa = {"": 0}
     if NGRAM_CPU:
-        # la tabella n-gram (~20 GB FP8) è solo una ricerca per riga: in RAM non rallenta i conti sulla scheda.
-        # La chiave più lunga vince (transformers expand_device_map), accelerate sposta ingressi/uscite.
         mappa["model.language_model.layers.2.ple.ple_embedding"] = "cpu"
+    return {"device_map": mappa}
+
+
+def carica():
     m = Qwen4MoeForConditionalGeneration.from_pretrained(
-        MODELLO, dtype=torch.bfloat16, device_map=mappa, experts_implementation="eager")
+        MODELLO, dtype=torch.bfloat16, experts_implementation="eager", **mappa_dispositivi())
     m.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     m.enable_input_require_grads()
     if PARTENZA:
