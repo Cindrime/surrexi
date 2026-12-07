@@ -15,6 +15,10 @@ def get(u):
     except Exception: return {}
 i, v, ora = get("http://127.0.0.1:8020/stato"), get("http://127.0.0.1:8021/stato"), time.time()
 motivi = []
+if not v and urllib.request.urlopen: 
+    import socket
+    try: socket.create_connection(("127.0.0.1", 8021), 2).close(); motivi.append("video-non-risponde")
+    except OSError: pass
 if i.get("in_attesa_gpu") or ora - i.get("ultimo_uso", 0) < 90: motivi.append("immagine")
 if v.get("in_coda") or v.get("in_attesa_gpu") or (v.get("sulla_gpu") and ora - v.get("ultimo_uso", 0) < 150): motivi.append("video")
 print(" ".join(motivi))
@@ -26,6 +30,7 @@ for i in $(seq 60); do
 done
 m=$(occupato); [[ -n $m ]] && { echo "ancora occupato ($m): non riavvio"; exit 0; }
 echo "--- 8021 video"; curl -s -m 5 127.0.0.1:8021/stato; echo
+if cmp -s /tmp/studio_mira_immagini.py /workspace/flux/app/mira_immagini.py && ss -ltn | grep -q ":8020 "; then echo "8020 già aggiornato: non lo riavvio"; else
 echo "--- aggiorno 8020"
 cp -f /tmp/studio_mira_immagini.py /workspace/flux/app/mira_immagini.py
 cp -f /tmp/studio_mira_immagini.py /workspace/aehtra/script/mira_immagini.py
@@ -35,6 +40,7 @@ cd /workspace/flux/app
 U2NET_HOME=/workspace/flux/modelli/rembg FLUX_CORE=2 HF_HUB_OFFLINE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 nohup setsid nice -n 19 ../venv/bin/python3 -m uvicorn mira_immagini:app --host 127.0.0.1 --port 8020 \
   >> /workspace/flux/log/servizio.log 2>&1 < /dev/null &
 for i in $(seq 30); do curl -sf -m 3 127.0.0.1:8020/stato >/dev/null && break; sleep 2; done
+fi
 curl -s -m 5 127.0.0.1:8020/stato; echo
 ( for i in $(seq 120); do echo "RAM $(date -u +%T) $(free -g | awk '/Mem/{print $3"G usati, "$7"G disponibili"}') 8020=$(ps -o rss= -p $(ss -ltnp | sed -n 's/.*:8020 .*pid=\([0-9]*\).*/\1/p' | head -1) 2>/dev/null | awk '{print int($1/1048576)"G"}')"; sleep 10; done ) > /tmp/studio_ram.log 2>&1 &
 mon=$!
@@ -69,8 +75,8 @@ f = Image.new("RGB", o.size, (11, 10, 28)); f.paste(o, mask=o.split()[-1])
 buf = io.BytesIO(); f.save(buf, "PNG"); base = base64.b64encode(buf.getvalue()).decode()
 o.thumbnail((320, 320)); b2 = io.BytesIO(); o.save(b2, "PNG", optimize=True)
 print("IMG originale", base64.b64encode(b2.getvalue()).decode(), flush=True)
-for forza in (0.75, 0.85):
-    chiedi({"prompt": "Nyx, the same character with the same face, hair and pose, now: wearing a red Christmas hood trimmed with white fur, snowflakes",
+for forza in (0.8, 0.82):
+    chiedi({"prompt": "Nyx, mysterious young woman with long wavy silver-lavender hair, violet eyes, gold circlet with a violet gem on the forehead, ornate gold necklace, golden halo disc behind her head, painterly fantasy portrait, same face and pose, now wearing a red Christmas hood trimmed with white fur, falling snowflakes",
             "riscrivi": False, "larghezza": 1024, "altezza": 1024, "trasparente": True, "base": base, "forza": forza}, f"skin_{forza}")
 PY
 kill $mon 2>/dev/null
