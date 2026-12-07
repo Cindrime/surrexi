@@ -54,7 +54,11 @@ SCARICA_DOPO = int(os.environ.get("VIDEO_SCARICA_DOPO", "120"))  # poi la VRAM t
 SERVE_GB = float(os.environ.get("VIDEO_SERVE_GB", "40"))
 VRAM_MIN_GB = float(os.environ.get("VIDEO_VRAM_MIN_GB", "70"))
 MIRA_SLOTS = os.environ.get("VIDEO_MIRA_SLOTS", "http://127.0.0.1:8086/slots")
-PAUSA_SLOT = max(1, int(os.environ.get("VIDEO_PAUSA_SLOT", "2")))
+PAUSA_SLOT = max(1, int(os.environ.get("VIDEO_PAUSA_SLOT", "3")))
+# 7/12/2026: i lavori di Allusive (enigmi e Detective) tengono 2 posti di llama per decine di minuti e il
+# video di Andrei è rimasto in pausa all'infinito. Ora la pausa scatta solo con 3 posti occupati e dura al
+# massimo PAUSA_MAX secondi per video: poi il video va avanti comunque (gli otto passi durano pochi secondi).
+PAUSA_MAX = float(os.environ.get("VIDEO_PAUSA_MAX", "30"))
 ATTESA_PASSO = float(os.environ.get("VIDEO_ATTESA_PASSO", "3"))
 FPS = 24
 GB = 1024 ** 3
@@ -208,12 +212,15 @@ def _produci(lav):
     if getattr(lav, "ridotto", False):
         w, h = (832, 480) if w >= h else (480, 832)
 
+    pausa = {"s": 0.0}
+
     def passo(pipe, i, t, kw):
         lav.passo = i + 1
-        # Mira ha la precedenza: il video aspetta mentre lei scrive.
-        while mira_occupata():
+        # Mira ha la precedenza: il video aspetta mentre lei scrive, ma non più di PAUSA_MAX secondi in tutto.
+        while pausa["s"] < PAUSA_MAX and mira_occupata():
             _stato["in_pausa_per_mira"] = True
             time.sleep(ATTESA_PASSO)
+            pausa["s"] += ATTESA_PASSO
         _stato["in_pausa_per_mira"] = False
         _stato["ultimo_uso"] = time.time()
         return kw
