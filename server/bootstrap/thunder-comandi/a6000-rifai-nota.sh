@@ -7,12 +7,15 @@ curl -sfL -o rifai_enigmi.py.nuovo "https://raw.githubusercontent.com/Cindrime/A
 cat > /workspace/rifai_attesa.sh <<'IN'
 #!/usr/bin/env bash
 cd /workspace/lavoro || exit 0
-while pgrep -f "python3 [r]ifai_enigmi.py" >/dev/null; do sleep 30; done
+# Andrei 7/12: i rimandati vengono prima: si parte subito su 4 posti (2 per scheda)
 mv rifai_enigmi.py.nuovo rifai_enigmi.py
 set -a; . /etc/allusive-enigmi.env; set +a
 echo "=== rifai metodo nuovo $(date -u)" >> /workspace/a6000.log
-MIRA_URL=http://127.0.0.1:8087/v1/chat/completions ENIGMI_V2_VELOCE=1 RIFAI_PARTE=0/1 \
-  ENIGMI_V2_AVANZAMENTO=rifai_avanzamento_nota.json python3 rifai_enigmi.py > rifai_nota.log 2>&1
+for k in 0 1 2 3; do
+  MIRA_URL=http://127.0.0.1:$((8086 + k % 2))/v1/chat/completions ENIGMI_V2_VELOCE=1 RIFAI_PARTE=$k/4 \
+    ENIGMI_V2_AVANZAMENTO=rifai_avanzamento_nota_$k.json python3 rifai_enigmi.py > rifai_nota_$k.log 2>&1 &
+done
+wait
 echo "=== rifai metodo nuovo finito $(date -u)" >> /workspace/a6000.log
 IN
 pkill -f "rifai_attesa.sh" 2>/dev/null
