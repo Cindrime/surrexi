@@ -1,1 +1,1 @@
-xzhedmzm a6000-errore.sh 1796644065
+xzhedmzm a6000-compila.sh 1796644308

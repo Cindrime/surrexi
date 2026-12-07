@@ -7,6 +7,7 @@ echo "=== compila $(date -u)"
 for p in $(ps -eo pid,args | awk '$2=="bash" && $3=="/opt/mira/a6000-enigmi.sh" {print $1}'); do kill "$p"; done
 sleep 2
 for p in $(ps -eo pid,args | awk '$2 ~ /llama-server$/ {print $1}'); do kill "$p"; done
+for p in $(ps -eo pid,args | awk '$2=="python3" && ($3=="enigmi_v2.py" || $3=="rifai_enigmi.py") {print $1}'); do kill "$p"; done
 export DEBIAN_FRONTEND=noninteractive
 t0=$(date +%s)
 if ! command -v nvcc >/dev/null && [ ! -x /usr/local/cuda/bin/nvcc ]; then
@@ -15,6 +16,7 @@ if ! command -v nvcc >/dev/null && [ ! -x /usr/local/cuda/bin/nvcc ]; then
   apt-get install -y -qq cuda-nvcc-12-8 cuda-cudart-dev-12-8 libcublas-dev-12-8 cmake git build-essential >/dev/null || echo "installazione CUDA fallita"
   ln -sfn /usr/local/cuda-12.8 /usr/local/cuda
 fi
+apt-get install -y -qq cuda-nvml-dev-12-8 >/dev/null || echo "nvml non installata"  # ggml-cuda.cu vuole nvml.h
 echo "CUDA pronta in $(( $(date +%s) - t0 )) s"; /usr/local/cuda/bin/nvcc --version | tail -2
 RT=1579b02545274244eb159d204218d8dfab37baf0
 src=/opt/mira/llama-src
