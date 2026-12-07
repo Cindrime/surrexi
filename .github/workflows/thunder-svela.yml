@@ -34,4 +34,6 @@ jobs:
           o="-i $HOME/.ssh/s -o StrictHostKeyChecking=no -o BatchMode=yes -o ServerAliveInterval=30"
           ssh $o -p "$porta" ubuntu@"$ip" "mkdir -p /tmp/svela"
           scp $o -P "$porta" strumenti/svela/prova_svela.py strumenti/svela/soggetti.json ubuntu@"$ip":/tmp/svela/
+          ssh $o -p "$porta" ubuntu@"$ip" "curl -s 127.0.0.1:8086/slots | python3 -c 'import json,sys; [print(\"posto\", x.get(\"id\"), \"occupato\" if x.get(\"is_processing\") else \"libero\") for x in json.load(sys.stdin)]'; ps -eo pid,etime,args | grep -E 'python|uvicorn' | grep -v grep | cut -c1-160; nvidia-smi --query-gpu=memory.used,memory.total --format=csv" || true
+          if [ "${PAROLE:-}" = "" ]; then exit 0; fi
           ssh $o -p "$porta" ubuntu@"$ip" "curl -s 127.0.0.1:8020/stato; echo; sudo env $OPZ /workspace/flux/venv/bin/python /tmp/svela/prova_svela.py $PAROLE"
