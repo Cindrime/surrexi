@@ -5,8 +5,8 @@
 # Non cancella file e non riavvia servizi. Log: /workspace/allusive-enigmi.log
 set -uo pipefail
 exec >>/workspace/allusive-enigmi.log 2>&1
-COMMIT=7212596818fcc6b940b760794c8333caa12ed663
-GRUPPI="42-106 110-179"
+COMMIT=b81f7d77121e3e8eb3f41a06534ad5a450f4e260
+GRUPPI="56-106 127-179"
 echo "=== gruppi $(date -u): $GRUPPI"
 cd /workspace/allusive/lavoro || exit 0
 R=https://raw.githubusercontent.com/Cindrime/Affinity/$COMMIT

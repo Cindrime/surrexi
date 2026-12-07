@@ -7,6 +7,7 @@ cd /workspace/allusive/lavoro || exit 0
 pid=$(pgrep -f 'uvicorn aehtra_server' | head -1)
 export AFFINITY_TOKEN=$(tr '\0' '\n' < /proc/$pid/environ | sed -n 's/^AFFINITY_TOKEN=//p')
 echo "=== reinvio $(date -u)"
+curl -sfL -o v2_completati_a_mano.json "https://raw.githubusercontent.com/Cindrime/Affinity/b81f7d77121e3e8eb3f41a06534ad5a450f4e260/strumenti/mira/lotti/v2_completati_a_mano.json" || echo "download fallito: v2_completati_a_mano.json"
 python3 - <<'PY'
 import json, os, glob, urllib.request
 tok = os.environ["AFFINITY_TOKEN"]; tutti = []; da = 0
@@ -18,7 +19,7 @@ while True:
     da = d["n"]
 v2 = {str(x.get("parola", "")).lower() for x in tutti if str(x.get("origine", "")).startswith("mira-v2")}
 da_mandare = []
-for f in ["v2_pilota.json"] + sorted(glob.glob("enigmi_v2_prod_*_lotto.json")):
+for f in ["v2_pilota.json", "v2_completati_a_mano.json"] + sorted(glob.glob("enigmi_v2_prod_*_lotto.json")):
     for e in json.load(open(f)):
         if e.get("portata") == "internazionale" and e["parola"].lower() not in v2 and e["parola"].lower() not in {x["parola"].lower() for x in da_mandare}:
             e["origine"] = "mira-v2"  # così il server lo tratta da v2 anche se la parola c'era già
