@@ -1,0 +1,53 @@
+name: thunder-motori-lingue
+# Allusive (7/12/2026): prepara sulla A100 il motore caldo/freddo di en, es, pt, fr, de con le risposte
+# degli enigmi tradotti, e lo salva in questo ramo (dati-motori/<xx>) perché finisca nel gioco.
+# Non tocca llama-server né Mira: gira con nice 19 e scrive solo in /workspace/allusive/motore_lingue_gioco.
+# Avvio: push di server/bootstrap/avvia-motori.txt («uuid revisione-Affinity»).
+on:
+  push:
+    branches: [claude/project-thread-g6j03v]
+    paths: ['server/bootstrap/avvia-motori.txt']
+permissions:
+  contents: write
+jobs:
+  motori:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          read -r UUID REV _ < server/bootstrap/avvia-motori.txt
+          UUID=$(echo "$UUID" | tr -dc 'a-zA-Z0-9-'); REV=$(echo "$REV" | tr -dc 'a-f0-9')
+          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          indice=$(echo "$lista" | jq -r --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | .key')
+          ip=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].ip'); porta=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].port')
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/m
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            -d "$(jq -n --arg k "$(cat ~/.ssh/m.pub)" '{public_key:$k}')" "$API/v1/instances/$indice/add_key" >/dev/null
+          sleep 5
+          o="-i $HOME/.ssh/m -o StrictHostKeyChecking=no -o BatchMode=yes -o ServerAliveInterval=30"
+          cat > /tmp/motori.sh <<SCRIPT
+          set -uo pipefail
+          A=/workspace/allusive; V=\$A/vettori_fasttext; VENV=/root/allusive_ft_venv; S=/tmp/prepara_motore_gioco.py
+          curl -fsSL https://raw.githubusercontent.com/Cindrime/Affinity/$REV/strumenti/lingue/prepara_motore_lingua.py -o \$S
+          curl -fsSL https://raw.githubusercontent.com/Cindrime/Affinity/$REV/apps/gioco/assets/dati/enigmi_lingue.json -o /tmp/enigmi_lingue.json
+          rm -rf \$A/motore_lingue_gioco; mkdir -p \$A/motore_lingue_gioco
+          for ln in en es pt fr de; do
+            echo "=== \$ln \$(date -u)"
+            PESO_PEZZI=0.25 nice -n 19 "\$VENV/bin/python" \$S \$V/\$ln.bin \$A/motore_lingue_gioco/\$ln 80000 /tmp/enigmi_lingue.json | head -3 || echo "\$ln: ERRORE"
+          done
+          for ln in en es pt fr de; do echo "===== \$ln"; cat \$A/motore_lingue_gioco/\$ln/controllo.txt; done
+          tar czf /tmp/motori.tgz -C \$A motore_lingue_gioco && chmod 644 /tmp/motori.tgz
+          free -g | head -2
+          SCRIPT
+          scp $o -P "$porta" /tmp/motori.sh ubuntu@"$ip":/tmp/motori.sh
+          ssh $o -p "$porta" ubuntu@"$ip" "sudo bash /tmp/motori.sh"
+          scp $o -P "$porta" ubuntu@"$ip":/tmp/motori.tgz /tmp/motori.tgz
+          rm -rf dati-motori && mkdir dati-motori && tar xzf /tmp/motori.tgz -C dati-motori --strip-components=1
+          ls -la dati-motori/*
+          git config user.name "github-actions" && git config user.email "github-actions@users.noreply.github.com"
+          git add dati-motori && git commit -qm "Motori caldo/freddo en es pt fr de (Affinity $REV) [skip ci]" && git push -q origin HEAD:claude/project-thread-g6j03v
