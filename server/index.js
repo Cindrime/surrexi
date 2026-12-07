@@ -10,7 +10,8 @@ export { Dati };
 import { destinazioneChat2 } from "./destinazione-chat2.js";
 
 export class ChatPod extends WorkerEntrypoint {
-  async attuale() { return destinazioneChat2(this.env); }
+  // opzioni.sfondo: lavoro di fondo (es. copertine Detective di Allusive) che non deve tenere accesa la macchina.
+  async attuale(opzioni) { return destinazioneChat2(this.env, opzioni); }
 }
 
 // Chiamate a RunPod (1/12/2026): la chiave RUNPOD_API_KEY sta SOLO qui. Il Worker del gioco

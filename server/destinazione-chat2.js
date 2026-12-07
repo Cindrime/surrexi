@@ -4,9 +4,9 @@ import { gql } from "./runpod.js";
 
 // Chiamato esclusivamente tramite il service binding. Prima di affidare la chat
 // al pod registrato verifichiamo che appartenga all'account RunPod configurato.
-export async function destinazioneChat2(env) {
+export async function destinazioneChat2(env, opzioni) {
   const archivio = archivioSurrexi(env);
-  const attiva = await archivio.chatAttiva();
+  const attiva = await archivio.chatAttiva({ sfondo: opzioni?.sfondo === true });
   if (attiva) return attiva;
   const stato = await archivio.rottaPod("/api/aehtra/podurl-attuale", "GET", "", null);
   const id = idPodDaUrl((await stato.json()).url);
