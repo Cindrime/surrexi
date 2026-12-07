@@ -1,0 +1,13 @@
+peso pezzi di parola: 0.25
+de: 80173 parole, 12.0 MB di vettori; mancanti dagli enigmi: ['amazonas-regenwald', 'das mittelmeer', 'der himalaya', 'der nil', 'der rhein', 'der tiber', 'die alpen', 'die dolomiten', 'die donau', 'die sahara', 'die seine', 'die themse', 'mount everest', 'schwarze löcher', 'schwarzes loch', 'u-bahn', 'u-bahnen', 'u-boot', 'u-boote']
+hund: vierbeiner, hundebox, hundedame, hundefutter, hundewelpen, haustier, hundehalter, hundebesitzer, katze, hunden, hundebesitzerin, hunde
+leuchtturm: leuchttürme, leuchtturmprojekt, leucht, leuchtet, leuchter, leuchten, leuchtmann, leuchte, leuchtend, leuchtkraft, kirchturm, leuchtdichte
+meer: schwarzmeer, meere, meerwasser, vermeer, nebelmeer, schwarzmeerküste, meeren, meerenge, getreideernte, asowschen, meereis, meerane
+brot: weißbrot, brote, gebacken, brötchen, apfelkuchen, fleisch, butter, grillfleisch, fruchtfleisch, gebäck, käsekuchen, hackfleisch
+regenschirm: regenschirme, sonnenschirm, lampenschirm, schirm, sonnenschirmen, sonnenschirme, fallschirm, regenschauer, regenschauern, lokalaugenschein, schirme, regens
+vulkan: vulkans, vulkane, vulkanen, vulkanausbruch, vulkanologe, vulkanausbrüche, vulkanische, vulkaneifel, vulkanischen, karibikinsel, ätna, pazifikküste
+zwiebel: zwiebeln, knoblauch, kartoffelsalat, blumenzwiebeln, pfanne, zimt, zucchini, müsli, sauce, paprika, knusprig, hefeteig
+känguru: kängurus, huhn, mischlingshündin, pudel, momo, tierchen, tilda, schäferhund, hündin, schäferhunde, metier, hunziker
+thermometer: fieberthermometer, mikrometer, gasometer, thermomix, tageshöchsttemperaturen, tiefsttemperatur, wassertemperatur, maximaltemperatur, oberflächentemperatur, zimmertemperatur, nanometer, lufttemperatur
+buch: sachbuch, jahrbuch, roman, geschichtsbuch, autobiografie, verlag, buchreihe, wörterbuch, biografie, lehrbuch, erschienenes, bilderbuch
+vicine con le stesse lettere: 57/120

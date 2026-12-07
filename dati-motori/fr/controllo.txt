@@ -1,0 +1,13 @@
+peso pezzi di parola: 0.25
+fr: 80071 parole, 12.0 MB di vettori; mancanti dagli enigmi: ['appareil photo', 'appareil photographique', 'appareils photo', 'arc-en-ciel', 'arcs-en-ciel', 'brosse à dents', 'brosses à dents', 'cerf-volant', 'cerfs-volants', 'chauve-souris', 'chauves-souris', 'chou fleur', 'chou-fleur', 'choux-fleurs', "chute d'eau", 'crème glacée', 'céleri-branche', 'escalade sportive', 'fermeture éclair', 'feu tricolore', 'gâteau sec', 'haut-parleur', 'haut-parleurs', 'la seine', 'la tamise', 'lave-linge', 'le colisée', 'le danube', 'le nil', 'le pô', 'le rhin', 'le tibre', 'les alpes', 'les apennins', 'les dolomites', 'machine à laver', 'machines à laver', 'mer méditerranée', 'mot de passe', 'mots de passe', 'océan atlantique', 'poids lourd', 'poids lourds', 'pomme de terre', 'pommes de terre', 'porte-monnaie', 'réveille-matin', 'sac à dos', 'sac à main', 'sac-à-dos']
+chien: chiens, chienlit, animal, chat, chaton, animaux, chats, chattes, chienne, félin, renifleur, chier
+phare: quinzième, emblématique, xxième, onzième, incontournable, antépénultième, dérivée, nième, seizième, triptyque, quatorzième, célèbre
+mer: baltique, littoral, bateaux, navires, méridionale, littorale, littoraux, océan, atlantique, arctiques, golfe, maritime
+pain: pains, chocolat, beurre, pâté, biscuits, fromage, farine, pâtes, poulet, poivrons, friture, sandwichs
+parapluie: parapluies, paraplégique, carapuce, carapace, parapet, paraphant, parasol, manteau, chemise, orangée, marron, pourpre
+volcan: volcano, volcans, volcanique, volcanisme, molcan, volcaniques, volcanologie, éruption, cratère, etna, altitude, fagradalsfjall
+oignon: moignon, oignons, poulet, piment, beurre, vinaigrette, ail, olive, citron, mignon, vinaigre, poivron
+kangourou: kangourous, abengourou, gourou, mbourou, pambou, gohourou, kouroussa, kourou, kumba, pumba, bangoura, gourous
+thermomètre: thermomètres, celsius, températures, degrés, mercure, humidex, thermostat, thermo, thermos, température, thermales, thermostats
+livre: intitulé, tome, ouvrage, roman, écrivain, intitule, autobiographie, livresque, autobiographique, biographie, littéraire, éditions
+vicine con le stesse lettere: 26/120

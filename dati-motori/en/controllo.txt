@@ -1,0 +1,13 @@
+peso pezzi di parola: 0.25
+en: 80058 parole, 12.0 MB di vettori; mancanti dagli enigmi: ['aerial tramway', 'alarm clock', 'alarm clocks', 'bar of soap', 'bell pepper', 'bell peppers', 'bike riding', 'black hole', 'black holes', 'cable car', 'cable cars', 'frying pan', 'frying pans', 'ice cream', 'ice creams', 'jigsaw puzzle', 'lightning bolt', 'mediterranean sea', 'motor car', 'mount etna', 'mount vesuvius', 'physical therapist', 'remote control', 'rock climbing', 'rock lobster', 'spider web', 'spiny lobster', 'sport climbing', 'the alps', 'the apennines', 'the danube', 'the dolomites', 'the himalayas', 'the mediterranean', 'the nile', 'the po', 'the rhine', 'the seine', 'the thames', 'the tiber', 'track and field', 'traffic light', 'traffic lights', 'vacuum cleaner', 'washing machine', 'washing machines']
+dog: dogs, pets, pup, kennel, kennels, puppies, dogweed, pet, puppy, leash, animals, stray
+lighthouse: lighthouses, brighthouse, boathouse, brighouse, arthouse, malthouse, hothouse, waterfront, greencastle, stonehaven, treehouse, dockside
+sea: waters, ships, baltic, shipwrecks, vessel, seas, urchin, vessels, deepwater, urchins, backwaters, oceans
+bread: cornbread, flatbread, breads, bready, breadfruit, baked, breaded, pizzas, cheesecakes, sandwiches, lettuce, meats
+umbrella: mumbrella, umbrellas, umbro, shapella, acronyms, proscribed, watchword, outermost, headscarf, multichoice, apella, synchronisation
+volcano: volcanos, volcanoes, volcanic, volcanology, volcanism, eruption, reykjanes, lauea, mauna, fagradalsfjall, erupt, usgs
+onion: onions, butter, potatoes, garlic, saucepan, tomato, peanuts, tablespoon, roasted, mustard, cucumber, tofu
+kangaroo: kangaroos, barangaroo, bangar, tongan, kangaskhan, kangana, langar, fishwick, iyengar, langara, stashwick, angara
+thermometer: thermometers, odometer, nanometer, thermostat, oximeter, thermostats, magnetometer, spectrometer, thermal, millimeter, altimeter, thermals
+book: novels, novel, books, memoirs, comic, memoir, scripture, scriptural, scriptures, novelists, scriptwriting, novelist
+vicine con le stesse lettere: 28/120

@@ -1,0 +1,13 @@
+peso pezzi di parola: 0.25
+es: 80093 parole, 12.0 MB di vettori; mancanti dagli enigmi: ['agujero negro', 'agujeros negros', 'arco iris', 'cepillo de dientes', 'cepillos de dientes', 'control remoto', 'cámara de fotos', 'el coliseo', 'el danubio', 'el himalaya', 'el nilo', 'el po', 'el rin', 'el sena', 'el támesis', 'el tíber', 'escalada deportiva', 'goma de borrar', 'los alpes', 'los apeninos', 'los dolomitas', 'mando a distancia', 'mar mediterráneo', 'monte everest', 'pastilla de jabón', 'pavo real', 'pavos reales', 'vaquita de san antonio']
+perro: perrito, gato, perra, animalito, animal, mascota, perros, perr, canino, perrita, gatos, cachorro
+faro: farol, medieval, metrópolis, peregrinación, idílico, majestuosidad, faroles, paisajístico, pintoresco, medievo, metrópoli, paisajística
+mar: océano, costero, aguas, mediterráneo, marítimo, lago, acantilado, meridional, acantilados, atlántico, olas, montañas
+pan: prd, pri, panismo, alito, ingrediente, morena, panista, priista, frito, tortilla, postre, harina
+paraguas: paragua, guaguas, sombrillas, paño, pañuelo, chamarras, suéter, cremalleras, fucsia, cremallera, forro, anaranjado
+volcán: volcánico, volcánica, popocatépetl, volcánicos, volcánicas, volcanes, volcándose, ceniza, nevado, erupción, glaciares, sísmica
+cebolla: cebollas, cebollita, cebollero, tomate, queso, lechugas, pechuga, cebo, patata, mayonesa, pepino, ají
+canguro: canguros, mechón, clavo, forro, suéter, peludo, agarrón, palillo, calzoncillos, mechero, jarrón, bufanda
+termómetro: termómetros, grados, centígrados, temperaturas, cinemómetro, fahrenheit, temperatura, aemet, barómetros, tempe, celsius, pronostican
+libro: autobiografía, autobiográfico, poemario, editorial, audiolibro, autobiográfica, escritora, biografía, novela, autora, poema, literario
+vicine con le stesse lettere: 24/120

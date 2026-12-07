@@ -1,0 +1,13 @@
+peso pezzi di parola: 0.25
+pt: 80122 parole, 12.0 MB di vettori; mancanti dagli enigmi: ['abalo sísmico', 'alto-falante', 'alto-falantes', 'arco-íris', 'aspirador de pó', 'buraco negro', 'buracos negros', 'caixa de som', 'chave de fenda', 'chave de fendas', 'chaves de fenda', 'controle remoto', 'couve flor', 'couve-flor', 'couves-flores', 'escalada esportiva', 'escova de dente', 'escova de dentes', 'escovas de dentes', 'fecho ecler', 'guarda-chuva', 'guarda-chuvas', 'limão-siciliano', 'mar mediterrâneo', 'monte everest', 'máquina de lavar', 'máquina fotográfica', 'máquinas de lavar', 'o coliseu', 'o danúbio', 'o himalaia', 'o nilo', 'o reno', 'o sena', 'o tibre', 'o tâmisa', 'os alpes', 'os apeninos', 'ouriço-cacheiro', 'porco-espinho', 'pára-quedas', 'quadro branco', 'quadro-negro', 'quebra-cabeça', 'quebra-cabeças', 'rio pó', 'teia de aranha', 'água-viva', 'águas-vivas']
+cachorro: cachorra, cachorrinho, cachorrão, cachorrinha, cachorrinhos, filhote, cachorros, cacho, animalzinho, gato, bichinho, cadela
+farol: eirol, boqueirão, farolândia, consolação, sossego, penedo, tirol, pedestal, icaraí, circunda, semáforo, navegantes
+mar: barcaças, oceano, mediterrâneo, embarcações, azov, negro, submersa, afundo, submersas, antártico, navios, antártica
+pão: hambúrgueres, legume, pastel, pães, hambúrguer, legumes, crepioca, pastéis, biscoito, biscoitos, tapioca, assado
+guarda: gcm, costeira, costeiro, guardas, gmvr, demutran, grupamento, costeiros, guardia, proeis, anepc, guard
+vulcão: vulcões, vulcânico, vulcânica, bulcão, erupção, vulcan, vulcânicas, alqueva, vulcânicos, montanhosa, lahaina, sismovulcânica
+cebola: cebolas, cenoura, manteiga, brócolis, alho, couve, tomate, quinoa, espinafre, refogue, parmesão, polvilhe
+canguru: cangurus, canguçu, canga, seringal, carnívora, bixiga, cananéia, seringas, canis, pompéia, canina, mamanguape
+termômetro: termômetros, termómetro, barômetro, gasômetro, drogômetro, cronômetro, barômetros, temperatura, inmet, climatempo, máximas, termómetros
+livro: poema, prefácio, autobiográfico, literato, escritor, escritora, biográfico, editora, literário, escrevi, livros, audiolivro
+vicine con le stesse lettere: 26/120
