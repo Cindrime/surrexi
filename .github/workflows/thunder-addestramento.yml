@@ -47,9 +47,9 @@ jobs:
             if [[ "$NOME" == copia ]]; then
               # «sorgente copia destinazione»: giri della sorgente (adattatori, valutazioni, dati) copiati in
               # /workspace/mira-addestramento/da-<sorgente>/ della destinazione (che ha il backup Hugging Face) + artefatto
-              mkdir -p /tmp/backup; T=/tmp/backup/$UUID-giri-$(date -u +%Y%m%d-%H%M).tar
+              mkdir -p /tmp/copia; T=/tmp/copia/$UUID-giri-$(date -u +%Y%m%d-%H%M).tar   # NON negli artefatti: repo pubblico e qui ci sono i dati
               ssh $o -p "$porta" ubuntu@"$ip" "sudo tar cf - -C /workspace/mira-addestramento --exclude='optimizer*' giri 2>/dev/null" > $T || true
-              ls -la $T; ( cd /tmp/backup && sha256sum $(basename $T) )
+              ls -la $T; ( cd /tmp/copia && sha256sum $(basename $T) )
               DEST=$(echo "$MODO" | tr -dc 'a-zA-Z0-9-')
               di=$(echo "$lista" | jq -r --arg u "$DEST" 'to_entries[] | select(.value.uuid==$u) | .key')
               dip=$(echo "$lista" | jq -r --arg i "$di" '.[$i].ip'); dporta=$(echo "$lista" | jq -r --arg i "$di" '.[$i].port')
