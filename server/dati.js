@@ -108,18 +108,22 @@ export class Dati extends DurableObject {
     await terminaMacchina(this.env,provider,id);
     await this.ctx.storage.transaction(tx=>liberaMacchina(tx,provider,id,null));
   }
-  async chatAttiva() {
+  async chatAttiva({sfondo=false}={}) {
     // Mira può stare su una macchina diversa da Surrexi (scelta all'acquisto).
-    const mira = await this.ctx.storage.get("istanzaMira");
+    const st = this.ctx.storage, mira = await st.get("istanzaMira");
+    // ultimoUso: ultima domanda vera a Mira o in chat. Serve ai lavori di fondo per partire solo
+    // quando la macchina è già sveglia per qualcuno.
+    const ultimoUso = async () => Math.max((await st.get("ultimoUsoMira")) || 0, (await st.get("ultimoUsoChat")) || 0);
     if (mira && !mira.spenta) {
       // Ogni richiesta a Mira passa da qui: è il contatore del suo spegnimento automatico.
-      await this.ctx.storage.put("ultimoUsoMira", Date.now());
+      // Un lavoro di fondo (sfondo) non conta: non deve tenere accesa la macchina.
+      if (!sfondo) await st.put("ultimoUsoMira", Date.now());
       // accesso: percorso segreto della macchina Thunder per le rotte classiche (voce): lo usa Allusive.
-      return {provider:mira.provider,id:mira.id,token:mira.token,...(mira.accesso?{accesso:mira.accesso}:{})};
+      return {provider:mira.provider,id:mira.id,token:mira.token,...(mira.accesso?{accesso:mira.accesso}:{}),ultimoUso:await ultimoUso()};
     }
     if (mira) return null;
-    const p = await this.ctx.storage.get("istanzaAttiva");
-    return p ? {provider:p.provider,id:p.id,token:p.token,...(p.accesso?{accesso:p.accesso}:{})} : null;
+    const p = await st.get("istanzaAttiva");
+    return p ? {provider:p.provider,id:p.id,token:p.token,...(p.accesso?{accesso:p.accesso}:{}),ultimoUso:await ultimoUso()} : null;
   }
   async pianoFile(key,msg) { return pianoDisco(this.ctx.storage,this.env,key,msg); }
   async permessoFile(key) {

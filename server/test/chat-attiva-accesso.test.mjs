@@ -10,7 +10,18 @@ const memoria=(iniziali)=>{const m=new Map(Object.entries(iniziali));return {get
 
 test('chatAttiva: Mira su Thunder porta anche il percorso d’ingresso; su RunPod niente campo in più', async () => {
   const thunder=new Dati({storage:memoria({istanzaMira:{provider:'thunder',id:'0b8f3a2c-1d2e-4f50-9a6b-7c8d9e0f1a2b',token:'t',accesso:'segreto'}})},{});
-  assert.deepEqual(await thunder.chatAttiva(),{provider:'thunder',id:'0b8f3a2c-1d2e-4f50-9a6b-7c8d9e0f1a2b',token:'t',accesso:'segreto'});
+  assert.deepEqual(await thunder.chatAttiva(),{provider:'thunder',id:'0b8f3a2c-1d2e-4f50-9a6b-7c8d9e0f1a2b',token:'t',accesso:'segreto',ultimoUso:(await thunder.ctx.storage.get('ultimoUsoMira'))});
   const runpod=new Dati({storage:memoria({istanzaAttiva:{provider:'runpod',id:'abc',token:'r'}})},{});
-  assert.deepEqual(await runpod.chatAttiva(),{provider:'runpod',id:'abc',token:'r'});
+  assert.deepEqual(await runpod.chatAttiva(),{provider:'runpod',id:'abc',token:'r',ultimoUso:0});
+});
+
+test('chatAttiva: un lavoro di fondo non conta come uso e non tiene accesa la macchina', async () => {
+  const d=new Dati({storage:memoria({istanzaMira:{provider:'thunder',id:'0b8f3a2c-1d2e-4f50-9a6b-7c8d9e0f1a2b',token:'t'},ultimoUsoMira:1000,ultimoUsoChat:2000})},{});
+  const r=await d.chatAttiva({sfondo:true});
+  assert.equal(r.ultimoUso,2000);
+  assert.equal(await d.ctx.storage.get('ultimoUsoMira'),1000);
+  await d.chatAttiva();
+  assert.ok(await d.ctx.storage.get('ultimoUsoMira')>2000);
+  const spenta=new Dati({storage:memoria({istanzaMira:{provider:'thunder',id:'x',token:'t',spenta:true}})},{});
+  assert.equal(await spenta.chatAttiva({sfondo:true}),null);
 });
