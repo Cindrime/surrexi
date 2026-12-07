@@ -13,6 +13,17 @@ mkdir -p $D/giri $D/dati $D/controllo
 cd /workspace/allusive 2>/dev/null || cd $D     # cwd in /workspace/allusive = la macchina risulta «al lavoro»
 k=$(ls -d $D/giri/$M-* 2>/dev/null | wc -l)
 while [ ! -f $D/STOP ]; do
+  # un giro fallito (niente adattatore) si RIFÀ con gli stessi dati: nessun materiale perso né saltato (max 3 tentativi)
+  G=""
+  for g in $(ls -d $D/giri/$M-* 2>/dev/null); do
+    [ -f $g/adattatore/adapter_config.json ] || [ -f $g/abbandonato ] || [ -f $g/poco ] || [ ! -s $g/addestra.jsonl ] && continue
+    G=$g; break
+  done
+  if [ -n "$G" ]; then
+    t=$(( $(cat $G/tentativi 2>/dev/null || echo 0) + 1 )); echo $t > $G/tentativi
+    if (( t > 3 )); then touch $G/abbandonato; echo "giro $G fallito 3 volte: messo da parte (dati restano lì)"; continue; fi
+    echo "== $(date -u +%F' '%T) RIFACCIO $G (tentativo $t)"
+  else
   k=$((k+1)); G=$D/giri/$M-$(printf %03d $k); mkdir -p $G
   echo "== $(date -u +%F' '%T) giro $k su $M"
   # 1) materiale nuovo (licenze ammesse, filtri di qualità, niente doppioni fra i giri)
@@ -25,10 +36,11 @@ while [ ! -f $D/STOP ]; do
   cat $D/dati/*.jsonl > $G/lotto.jsonl 2>/dev/null
   $PY $C/dividi_prova.py $G/lotto.jsonl $G/addestra.jsonl $G/prova.jsonl >> $G/dati.log
   [ -s $D/controllo/chat.jsonl ] || head -n 80 $G/prova.jsonl > $D/controllo/chat.jsonl   # set fisso del primo giro
-  if [ $(wc -l < $G/addestra.jsonl) -lt 50 ]; then echo "materiale finito o troppo poco: attendo 30 min"; sleep 1800; continue; fi
+  if [ $(wc -l < $G/addestra.jsonl) -lt 50 ]; then touch $G/poco; echo "materiale finito o troppo poco: attendo 30 min"; sleep 1800; continue; fi
+  fi
   # 2) addestramento, ripartendo dall'ultimo adattatore promosso
   P=$(grep -l '"promosso": true' $D/giri/$M-*/valutazione.json 2>/dev/null | tail -1 | xargs -r dirname)
-  DATI=$G/addestra.jsonl USCITA=$G/adattatore PARTENZA=${P:+$P/adattatore} $PY $C/addestra_mira.py > $G/addestra.log 2>&1 || { echo "addestramento fallito, vedi $G/addestra.log"; sleep 300; continue; }
+  DATI=$G/addestra.jsonl USCITA=$G/adattatore PARTENZA=${P:+$P/adattatore} $PY $C/addestra_mira.py > $G/addestra.log 2>&1 || { echo "addestramento fallito, vedi $G/addestra.log"; sleep 60; continue; }
   # 3) valutazione prima/dopo
   ADATTATORE=$G/adattatore COMPITO=$G/prova.jsonl CONTROLLO=$D/controllo/chat.jsonl $PY $C/valuta_mira.py > $G/valuta.log 2>&1
   cp $G/adattatore/valutazione.json $G/ 2>/dev/null

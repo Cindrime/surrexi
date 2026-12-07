@@ -46,7 +46,11 @@ random.seed(int(E("SEME", "7")))
 try:
     tok = AutoTokenizer.from_pretrained(MODELLO, trust_remote_code=True)
 except Exception:
-    tok = AutoProcessor.from_pretrained(MODELLO, trust_remote_code=True).tokenizer
+    try:
+        tok = AutoProcessor.from_pretrained(MODELLO, trust_remote_code=True).tokenizer
+    except Exception as e:   # codice remoto del tokenizer non caricabile: tokenizer nativo di transformers
+        print("tokenizer remoto non disponibile:", e, flush=True)
+        tok = AutoTokenizer.from_pretrained(MODELLO)
 
 
 def esempi():
