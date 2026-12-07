@@ -5,26 +5,20 @@
 # Non cancella file e non riavvia servizi. Log: /workspace/allusive-enigmi.log
 set -uo pipefail
 exec >>/workspace/allusive-enigmi.log 2>&1
-COMMIT=72fb6da690f16cdfe4c81f98beeb368e69128570
-GRUPPI="32-106 106-179"
+COMMIT=7212596818fcc6b940b760794c8333caa12ed663
+GRUPPI="42-106 110-179"
 echo "=== gruppi $(date -u): $GRUPPI"
 cd /workspace/allusive/lavoro || exit 0
 R=https://raw.githubusercontent.com/Cindrime/Affinity/$COMMIT
 for f in strumenti/mira/enigmi_v2.py strumenti/mira/enigmi_v2_resoconto.py; do
   b=$(basename "$f"); curl -sfL -o "$b.nuovo" "$R/$f" && mv "$b.nuovo" "$b" || echo "download fallito: $f"
 done
-vecchio=$(ps -eo pid,args | awk '$2=="python3" && $3=="enigmi_v2.py" && $7=="0" && $8=="10" {print $1}' | head -1)
-if [[ -n "$vecchio" ]]; then
-  prima=$(python3 -c 'import json;print(json.load(open("enigmi_v2_avanzamento_000-010.json")).get("in_corso"))')
-  echo "vecchio gruppo $vecchio su: $prima, aspetto la fine della parola"
-  for i in $(seq 1 120); do
-    ora=$(python3 -c 'import json;print(json.load(open("enigmi_v2_avanzamento_000-010.json")).get("in_corso"))' 2>/dev/null)
-    [[ "$ora" != "$prima" ]] && break
-    kill -0 "$vecchio" 2>/dev/null || break
-    sleep 30
-  done
-  kill "$vecchio" 2>/dev/null && echo "fermato il vecchio gruppo (era passato a: $ora) $(date -u)"
-fi
+# 7/12: ferma i gruppi partiti col codice vecchio (la parola in corso si rifà da capo nei gruppi nuovi)
+for v in $(ps -eo pid,args | awk '$2=="python3" && $3=="enigmi_v2.py" && $4=="parole_nuove.json" {print $1}'); do
+  a=$(ps -o args= -p "$v")
+  kill "$v" && echo "fermato $v: $a"
+done
+sleep 5
 pid=$(pgrep -f 'uvicorn aehtra_server' | head -1)
 export AFFINITY_TOKEN=$(tr '\0' '\n' < /proc/$pid/environ | sed -n 's/^AFFINITY_TOKEN=//p')
 echo "token del gioco: ${#AFFINITY_TOKEN} caratteri"
