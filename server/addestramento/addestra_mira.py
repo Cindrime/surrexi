@@ -53,7 +53,7 @@ except Exception:
         tok = AutoTokenizer.from_pretrained(MODELLO)
 
 
-def esempi():
+def esempi_liste():
     righe = []
     for p in DATI:
         for r in open(p, encoding="utf-8"):
@@ -68,8 +68,39 @@ def esempi():
         domanda = tok.apply_chat_template(msg[:-1], tokenize=True, add_generation_prompt=True, return_dict=False)
         if len(tutto) > MAX_TOKEN:
             continue   # mai tagliare: un caso a metà insegna a lasciare le storie senza fine
-        etichette = [-100] * len(domanda) + tutto[len(domanda):]
+        yield tutto, [-100] * len(domanda) + tutto[len(domanda):]
+
+
+def esempi():
+    for tutto, etichette in esempi_liste():
         yield torch.tensor([tutto]), torch.tensor([etichette])
+
+
+def lotti():
+    """Più esempi nella stessa passata (riempiti a destra, etichette -100 sul riempitivo: il modello è causale, il
+    riempitivo in coda non tocca i token veri). Ogni passata costa soprattutto la de-quantizzazione degli esperti,
+    quindi metterne tanti insieme fino a LOTTO_TOKEN token (lunghezza × righe) è molto più veloce.
+    Ordine casuale; dentro blocchi di 256 esempi si raggruppano lunghezze simili per sprecare poco riempitivo."""
+    budget = int(E("LOTTO_TOKEN", str(MAX_TOKEN)))
+    pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    tutti = list(esempi_liste())
+    gruppi = []
+    for b in range(0, len(tutti), 256):
+        blocco = sorted(tutti[b:b + 256], key=lambda x: len(x[0]))
+        cur = []
+        for ex in blocco:
+            lun = max([len(e[0]) for e in cur] + [len(ex[0])])
+            if cur and lun * (len(cur) + 1) > budget:
+                gruppi.append(cur); cur = []
+            cur.append(ex)
+        if cur:
+            gruppi.append(cur)
+    random.shuffle(gruppi)
+    for g in gruppi:
+        L = max(len(e[0]) for e in g)
+        ids = torch.tensor([e[0] + [pad] * (L - len(e[0])) for e in g])
+        lab = torch.tensor([e[1] + [-100] * (L - len(e[1])) for e in g])
+        yield ids, lab
 
 
 def mappa_dispositivi():
@@ -102,12 +133,12 @@ def main():
     p.print_trainable_parameters()
     opt = torch.optim.AdamW([x for x in p.parameters() if x.requires_grad], lr=LR, weight_decay=0.0)
     p.train()
-    passo, token, perdite, t1 = 0, 0, [], time.time()
-    for i, (ids, lab) in enumerate(esempi()):
+    passo, token, visti, perdite, t1 = 0, 0, 0, [], time.time()
+    for i, (ids, lab) in enumerate(lotti()):
         ids, lab = ids.to("cuda:0"), lab.to("cuda:0")
         perdita = p(input_ids=ids, labels=lab).loss / ACCUMULO
         perdita.backward()
-        token += ids.shape[1]
+        token += ids.numel(); visti += ids.shape[0]
         perdite.append(perdita.item() * ACCUMULO)
         if (i + 1) % ACCUMULO:
             continue
@@ -115,7 +146,7 @@ def main():
         opt.step(); opt.zero_grad(set_to_none=True); passo += 1
         dt = time.time() - t1
         riga = json.dumps({"passo": passo, "perdita": round(sum(perdite[-ACCUMULO:]) / ACCUMULO, 4),
-                           "tok_al_s": round(token / dt), "s_al_passo": round(dt / passo, 1),
+                           "tok_al_s": round(token / dt), "s_al_passo": round(dt / passo, 1), "esempi": visti,
                            "picco_gb": round(torch.cuda.max_memory_allocated() / 2**30, 1),
                            "ora": time.strftime("%H:%M:%S")})
         sys.__stdout__.write(riga + "\n"); sys.__stdout__.flush()
@@ -127,7 +158,7 @@ def main():
             break
     if USCITA:
         p.save_pretrained(USCITA)
-        json.dump({"passi": passo, "token": token, "secondi": round(time.time() - t0), "dati": DATI,
+        json.dump({"passi": passo, "token": token, "esempi": visti, "secondi": round(time.time() - t0), "dati": DATI,
                    "partenza": PARTENZA, "rango": RANGO, "lr": LR},
                   open(os.path.join(USCITA, "giro.json"), "w"), indent=1)
         print("salvato", USCITA)
