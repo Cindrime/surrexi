@@ -1,5 +1,5 @@
 #!/bin/bash
 D=/workspace/mira-addestramento
-grep -E "giro|RIFACCIO|fallito" $D/riparti7.sh.log | sed 's/token/tk/g' | tail -5 | cut -c1-400
-for g in $D/giri/*; do echo "== $g righe=$(wc -l < $g/addestra.jsonl) $(ls $g | tr '\n' ' ')"; sed 's/token/tk/g' $g/passi.jsonl 2>/dev/null | tail -1; done
-nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader
+tail -8 $D/fondi_e_converti.sh.log 2>/dev/null | sed 's/token/tk/g' | cut -c1-250
+grep -E "giro [0-9]+:|RIFACCIO|giro [0-9]+ su" $D/riparti7.sh.log | sed 's/token/tk/g' | tail -4 | cut -c1-330
+for g in $(ls -d $D/giri/* | tail -2); do echo "== $g"; sed 's/token/tk/g' $g/passi.jsonl 2>/dev/null | tail -1; done
