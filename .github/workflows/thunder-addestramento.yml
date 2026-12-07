@@ -37,7 +37,7 @@ jobs:
             ssh $o -p "$porta" ubuntu@"$ip" "sudo mkdir -p /workspace/mira-addestramento/codice && sudo tar xzf /tmp/add.tgz -C /workspace/mira-addestramento/codice --strip-components=1"
             echo "===== $UUID $NOME ====="
             if [[ "${MODO:-}" == sfondo ]]; then
-              ssh $o -p "$porta" ubuntu@"$ip" "sudo nohup setsid bash /workspace/mira-addestramento/codice/remoto/$NOME >>/workspace/mira-addestramento/$NOME.log 2>&1 < /dev/null & echo avviato"
+              ssh $o -p "$porta" ubuntu@"$ip" "sudo nohup setsid bash -c 'bash /workspace/mira-addestramento/codice/remoto/$NOME >>/workspace/mira-addestramento/$NOME.log 2>&1' < /dev/null >/dev/null 2>&1 & echo avviato"
             else
               timeout 2400 ssh $o -p "$porta" ubuntu@"$ip" "sudo bash /workspace/mira-addestramento/codice/remoto/$NOME 2>&1" | grep -viE 'token|secret|password' | tail -300
             fi
