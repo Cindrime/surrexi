@@ -53,6 +53,12 @@ except Exception:
         tok = AutoTokenizer.from_pretrained(MODELLO)
 
 
+try:
+    CHIUDI_PENSIERO = tok.convert_tokens_to_ids("</think>")
+except Exception:
+    CHIUDI_PENSIERO = None
+
+
 def esempi_liste():
     righe = []
     for p in DATI:
@@ -68,7 +74,15 @@ def esempi_liste():
         domanda = tok.apply_chat_template(msg[:-1], tokenize=True, add_generation_prompt=True, return_dict=False)
         if len(tutto) > MAX_TOKEN:
             continue   # mai tagliare: un caso a metà insegna a lasciare le storie senza fine
-        yield tutto, [-100] * len(domanda) + tutto[len(domanda):]
+        etichette = [-100] * len(domanda) + tutto[len(domanda):]
+        if not msg[-1].get("reasoning_content") and CHIUDI_PENSIERO is not None:
+            # La domanda finisce con <think>: senza ragionamento nell'esempio la risposta comincia con </think>.
+            # Non insegnarlo (Mira smetterebbe di ragionare): etichette spente fino al primo </think> compreso.
+            coda = tutto[len(domanda):len(domanda) + 16]
+            if CHIUDI_PENSIERO in coda:
+                fine = len(domanda) + coda.index(CHIUDI_PENSIERO) + 1
+                etichette[:fine] = [-100] * fine
+        yield tutto, etichette
 
 
 def esempi():
