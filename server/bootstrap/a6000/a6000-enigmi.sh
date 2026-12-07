@@ -7,7 +7,7 @@ set -uo pipefail
 exec >>/workspace/a6000.log 2>&1
 echo "=== avvio $(date -u)"
 G0=${1:-}; G1=${2:-}
-COMMIT=458d48f010f5a5f05f6ff19ef628caa63551c89a
+COMMIT=fe18bf434839edf9757bb2dde1293b5469dad853
 REV=06c1bf24df22f0045948928730f4ac8169a81f30
 SALTA="orbita,falegname,pescatore,costellazione,nebulosa,supernova,tramonto,origami,ritratto,affresco,bradipo,metronomo,unicorno"
 nvidia-smi | head -4
@@ -48,21 +48,25 @@ cd /workspace/lavoro
 R=https://raw.githubusercontent.com/Cindrime/Affinity/$COMMIT
 curl -sfL -o enigmi_v2.py "$R/strumenti/mira/enigmi_v2.py"
 curl -sfL -o enigmi_v2_resoconto.py "$R/strumenti/mira/enigmi_v2_resoconto.py"
+curl -sfL -o rifai_enigmi.py "$R/strumenti/mira/rifai_enigmi.py"
 curl -sfL -o parole_nuove.json "https://raw.githubusercontent.com/Cindrime/Affinity/main/strumenti/enigmi_nuovi/parole_nuove.json"
 set -a; . /etc/allusive-enigmi.env; set +a
 echo "token del gioco: ${#AFFINITY_TOKEN} caratteri"
 lavori=()
+k=0  # prima i rimandati dall'admin («Rifai», Andrei 7/12), divisi tra gli 8 posti; poi le parole nuove
 for g in 0 1; do
   [[ $g == 0 ]] && GR=$G0 || GR=$G1
   for r in $GR; do
     DA=${r%-*}; A=${r#*-}; N=$(printf '%03d-%03d' "$DA" "$A")
     echo "--- gpu$g gruppo $N $(date -u)"
-    ( MIRA_URL=http://127.0.0.1:$((8086 + g))/v1/chat/completions ENIGMI_V2_VELOCE=1 ENIGMI_V2_SALTA="$SALTA" \
+    ( MIRA_URL=http://127.0.0.1:$((8086 + g))/v1/chat/completions ENIGMI_V2_VELOCE=1 RIFAI_PARTE=$k/8 \
+        ENIGMI_V2_AVANZAMENTO=rifai_avanzamento_$k.json python3 rifai_enigmi.py >> rifai_$k.log 2>&1
+      MIRA_URL=http://127.0.0.1:$((8086 + g))/v1/chat/completions ENIGMI_V2_VELOCE=1 ENIGMI_V2_SALTA="$SALTA" \
         ENIGMI_V2_AVANZAMENTO=enigmi_v2_avanzamento_$N.json INVIA=1 \
         python3 enigmi_v2.py parole_nuove.json - enigmi_v2_prod_$N.json "$DA" "$A" > enigmi_v2_prod_$N.log 2>&1
       python3 enigmi_v2_resoconto.py enigmi_v2_prod_$N.json enigmi_v2_prod_$N.md
       echo "gruppo $N finito $(date -u)" ) &
-    lavori+=($!); sleep 5
+    lavori+=($!); k=$((k + 1)); sleep 5
   done
 done
 wait "${lavori[@]}"
