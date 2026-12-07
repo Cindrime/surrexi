@@ -1,0 +1,30 @@
+name: thunder-guardiano-leggi
+# Sola lettura: registro del guardiano Pausa/Riprendi e del Segnala dei casi sulla A100.
+# Avvio: push di server/bootstrap/avvia-guardiano-leggi.txt
+on:
+  push:
+    branches: [claude/project-thread-49oyw6]
+    paths: ['server/bootstrap/avvia-guardiano-leggi.txt']
+permissions:
+  contents: read
+jobs:
+  leggi:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
+      API: https://api.thundercompute.com:8443
+    steps:
+      - run: |
+          set -euo pipefail
+          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          indice=$(echo "$lista" | jq -r 'to_entries[] | select(.value.uuid=="5qbvdn14") | .key')
+          ip=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].ip'); porta=$(echo "$lista" | jq -r --arg i "$indice" '.[$i].port')
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/l
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            -d "$(jq -n --arg k "$(cat ~/.ssh/l.pub)" '{public_key:$k}')" "$API/v1/instances/$indice/add_key" >/dev/null
+          sleep 5
+          ssh -i ~/.ssh/l -p "$porta" -o StrictHostKeyChecking=no -o BatchMode=yes ubuntu@"$ip" 'sudo bash -s' <<'LEGGI'
+          echo "--- guardiano"; tail -n 40 /workspace/guardiano-produzione.log
+          echo "--- processi"; pgrep -af 'guardiano_produzione|enigmi_v2.py|detective_v4.py|detective_en.py|allusive-detective' | cut -c1-160
+          echo "--- stati"; ps -eo pid,stat,args | grep -E 'allusive-detective|enigmi_v2' | grep -v grep | cut -c1-120
+          LEGGI
