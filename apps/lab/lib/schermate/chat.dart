@@ -20,6 +20,7 @@ import '../servizi/immagini_mira.dart';
 import '../servizi/video_mira.dart';
 import '../servizi/impostazioni.dart';
 import '../servizi/lettore_file.dart';
+import '../servizi/lavori_attesa.dart';
 import '../servizi/promemoria.dart';
 import '../servizi/scansione.dart';
 import '../servizi/verbale.dart';
@@ -66,6 +67,8 @@ class _ChatPageState extends State<ChatPage> {
   String? _statoModello;
   // Conversazione in corso, salvata sul telefono dopo ogni risposta.
   Conversazione? _conv;
+  /// Lavori (video, immagini) che questa apertura dell'app sta già seguendo: non si riprendono due volte.
+  final Set<String> _lavoriSeguiti = {};
   int _sessione = 0;
   int _operazioneDocumento = 0;
   bool _documentoInCorso = false;
@@ -243,6 +246,7 @@ class _ChatPageState extends State<ChatPage> {
       }
     });
     _caricaCoda();
+    _riprendiLavori();
     _aggiornaTema();
     _giu(anima: false);
     _controllaModello();
@@ -789,6 +793,72 @@ class _ChatPageState extends State<ChatPage> {
 
   /// Crea il file chiesto in chat (Excel, Word, PDF, PowerPoint, calendario,
   /// codice…): Mira prepara il contenuto, il telefono costruisce il file.
+  /// Mette un risultato (video, immagine o il suo errore) in una chat salvata che ora non è aperta.
+  Future<void> _consegnaAltrove(String convId, String esito, {String? documento, int foto = 0}) async {
+    final a = _surrexi;
+    if (a == null || convId.isEmpty) return;
+    if (mounted && _conv?.id == convId) {
+      setState(() => _msgs.add(Msg(false, esito, documento: documento, fotoSalvate: foto)));
+      await _salvaConversazione();
+      _giu();
+      return;
+    }
+    final c = a.conversazioni.leggi(convId);
+    if (c == null) return;
+    c.messaggi.add(MessaggioSalvato(false, esito, documento: documento, foto: foto));
+    c.aggiornata = DateTime.now().millisecondsSinceEpoch;
+    await a.conversazioni.salva(c);
+    if (mounted && documento != null) _avviso('È pronto ${esito.contains('video') ? 'il video' : 'l’immagine'} che avevi chiesto: lo trovi nella sua chat.');
+  }
+
+  /// 7/12/2026: video e immagini chiesti prima che l'app si chiudesse. Il server li tiene in coda:
+  /// si riprendono con lo stesso numero e il risultato arriva nella chat dove erano stati chiesti.
+  void _riprendiLavori() {
+    final a = _surrexi;
+    if (a == null || a.prova) return;
+    final lavori = LavoriInAttesa.elenco(a.archivio).where((l) => !_lavoriSeguiti.contains(l.lavoro)).toList();
+    if (lavori.isEmpty) return;
+    final video = lavori.where((l) => l.tipo == 'video').length;
+    _avviso(video > 0
+        ? 'Sto ancora preparando ${video == 1 ? 'il video' : '$video video'} che avevi chiesto: arriverà nella sua chat.'
+        : 'Sto ancora preparando l’immagine che avevi chiesto: arriverà nella sua chat.');
+    for (final l in lavori) {
+      _lavoriSeguiti.add(l.lavoro);
+      _riprendiLavoro(a, l);
+    }
+  }
+
+  Future<void> _riprendiLavoro(Surrexi a, LavoroInAttesa l) async {
+    final ora = DateTime.now();
+    String due(int v) => v.toString().padLeft(2, '0');
+    final data = '${ora.year}-${due(ora.month)}-${due(ora.day)} ${due(ora.hour)}.${due(ora.minute)}';
+    String esito;
+    String? allegato;
+    var foto = 0;
+    var inCorso = false;
+    try {
+      if (l.tipo == 'video') {
+        final mp4 = await a.modello.videoMira(l.domanda, lavoro: l.lavoro);
+        allegato = await DocumentiChat.salva(DocumentoGenerato('Video Mira $data.mp4', mp4));
+        esito = 'Ecco il video. Tocca per farlo partire.';
+      } else {
+        final r = await a.modello.immagineMira(l.domanda, lavoro: l.lavoro);
+        allegato = await DocumentiChat.salva(DocumentoGenerato('Immagine Mira $data.jpg', r.jpeg));
+        foto = 1;
+        esito = 'Ecco l’immagine. Tocca per ingrandirla.';
+      }
+    } catch (e) {
+      esito = e is String ? e : 'Non sono riuscita a finire ${l.tipo == 'video' ? 'il video' : 'l’immagine'}. Riprova tra poco.';
+      inCorso = esito.startsWith('Il video è ancora') || esito.startsWith('L’immagine è ancora');
+    }
+    if (inCorso) {
+      _lavoriSeguiti.remove(l.lavoro); // si riprova alla prossima apertura
+      return;
+    }
+    await LavoriInAttesa.togli(a.archivio, l.lavoro);
+    await _consegnaAltrove(l.conversazione, esito, documento: allegato, foto: foto);
+  }
+
   Future<void> _creaImmagine(Surrexi a, String domanda, bool svuota, {String? richiesta}) async {
     final sessione = _sessione;
     await _lettore?.ferma();
@@ -805,12 +875,21 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(Msg(false, '$_nomeModo sta disegnando…', pensa: true));
     });
     _giu();
+    // La chat si salva subito: se l'app si chiude, l'immagine in coda torna in questa chat.
+    await _salvaConversazione();
+    final convId = _conv?.id ?? '';
+    String? lavoro;
     String esito;
     Uint8List? jpeg;
     String? allegato;
     String? descrizione;
     try {
-      final r = await a.modello.immagineMira(richiesta ?? domanda, inCoda: (davanti) {
+      final r = await a.modello.immagineMira(richiesta ?? domanda, onLavoro: (id) {
+        lavoro = id;
+        _lavoriSeguiti.add(id);
+        LavoriInAttesa.aggiungi(a.archivio,
+            LavoroInAttesa('immagine', id, domanda, convId, DateTime.now().millisecondsSinceEpoch));
+      }, inCoda: (davanti) {
         if (!mounted || sessione != _sessione) return;
         setState(() {
           final i = _msgs.lastIndexWhere((m) => m.pensa);
@@ -828,7 +907,13 @@ class _ChatPageState extends State<ChatPage> {
     } catch (e) {
       esito = e is String ? e : 'Non sono riuscita a creare l’immagine. Riprova tra poco.';
     }
-    if (!mounted || sessione != _sessione) return;
+    final inCorso = jpeg == null && esito.startsWith('L’immagine è ancora in coda');
+    if (lavoro != null && !inCorso) await LavoriInAttesa.togli(a.archivio, lavoro!);
+    if (!mounted || sessione != _sessione) {
+      // Chat cambiata nel frattempo: l'immagine va comunque nella sua chat.
+      if (!inCorso) await _consegnaAltrove(convId, esito, documento: allegato, foto: jpeg == null ? 0 : 1);
+      return;
+    }
     setState(() {
       _msgs.removeWhere((m) => m.pensa);
       _msgs.add(Msg(false, esito, foto: jpeg == null ? const [] : [jpeg], documento: allegato));
@@ -861,11 +946,20 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(Msg(false, '$_nomeModo sta preparando il video (ci vuole qualche minuto)…', pensa: true));
     });
     _giu();
+    // La chat si salva subito: se l'app si chiude, il video in coda torna in questa chat.
+    await _salvaConversazione();
+    final convId = _conv?.id ?? '';
+    String? lavoro;
     String esito;
     String? allegato;
     try {
       final mp4 = await a.modello.videoMira(domanda, foto: foto, verticale: VideoMira.verticale(domanda),
-          avanzamento: (davanti, passo, di) {
+          onLavoro: (id) {
+        lavoro = id;
+        _lavoriSeguiti.add(id);
+        LavoriInAttesa.aggiungi(a.archivio,
+            LavoroInAttesa('video', id, domanda, convId, DateTime.now().millisecondsSinceEpoch));
+      }, avanzamento: (davanti, passo, di) {
         if (!mounted || sessione != _sessione) return;
         final testo = davanti > 0
             ? 'Il video è in coda ($davanti prima)…'
@@ -885,7 +979,13 @@ class _ChatPageState extends State<ChatPage> {
     } catch (e) {
       esito = e is String ? e : 'Non sono riuscita a creare il video. Riprova tra poco.';
     }
-    if (!mounted || sessione != _sessione) return;
+    final inCorso = allegato == null && esito.startsWith('Il video è ancora in preparazione');
+    if (lavoro != null && !inCorso) await LavoriInAttesa.togli(a.archivio, lavoro!);
+    if (!mounted || sessione != _sessione) {
+      // Chat cambiata nel frattempo: il video va comunque nella sua chat.
+      if (!inCorso) await _consegnaAltrove(convId, esito, documento: allegato);
+      return;
+    }
     setState(() {
       _msgs.removeWhere((m) => m.pensa);
       _msgs.add(Msg(false, esito, documento: allegato));
