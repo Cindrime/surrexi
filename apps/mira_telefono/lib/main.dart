@@ -1,0 +1,184 @@
+// Mira Telefono: Mira che gira tutta sull'iPhone, senza server né GPU noleggiate.
+// Prima fase: scaricare il modello, aprirlo dal disco e misurare velocità e memoria.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:mira_locale/mira_locale.dart';
+
+import 'chat.dart';
+import 'scaricamento.dart';
+import 'versioni.dart';
+
+void main() => runApp(const AppMiraTelefono());
+
+const kColoreMira = Color(0xFFD9A066);
+
+class AppMiraTelefono extends StatelessWidget {
+  const AppMiraTelefono({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Mira Telefono',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: kColoreMira, brightness: Brightness.dark),
+          scaffoldBackgroundColor: const Color(0xFF1E1A17),
+          useMaterial3: true,
+        ),
+        home: const PaginaInizio(),
+      );
+}
+
+class PaginaInizio extends StatefulWidget {
+  const PaginaInizio({super.key});
+  @override
+  State<PaginaInizio> createState() => _PaginaInizioState();
+}
+
+class _PaginaInizioState extends State<PaginaInizio> {
+  final _byte = <String, int>{};
+  Scaricamento? _incorso;
+  String? _errore;
+  String _log = '';
+  bool _apertura = false;
+  bool _gpu = true;
+  int _contesto = 4096;
+  double _spazio = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _aggiorna();
+  }
+
+  Future<void> _aggiorna() async {
+    for (final v in versioni) {
+      _byte[v.id] = await byteScaricati(v);
+    }
+    _spazio = MiraLocale.spazioLiberoMb();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _scarica(VersioneMira v) async {
+    if (_incorso != null) return;
+    final s = _incorso = Scaricamento(v);
+    final sub = s.avanzamento.listen((b) => setState(() => _byte[v.id] = b));
+    setState(() => _errore = null);
+    try {
+      await s.avvia();
+    } catch (e) {
+      _errore = 'Scaricamento interrotto: $e. Tocca di nuovo «Scarica» per riprendere.';
+    } finally {
+      await sub.cancel();
+      _incorso = null;
+      await _aggiorna();
+    }
+  }
+
+  Future<void> _apri(VersioneMira v) async {
+    setState(() {
+      _apertura = true;
+      _errore = null;
+      _log = '';
+    });
+    try {
+      final percorso = await primoPezzo(v);
+      if (MiraLocale.istanza.percorsoCaricato != percorso) {
+        await MiraLocale.istanza.libera();
+        await MiraLocale.istanza.carica(percorso, opzioni: OpzioniMiraLocale(gpu: _gpu, contesto: _contesto));
+      }
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaChat(versione: v)));
+    } on ErroreMiraLocale catch (e) {
+      _errore = e.messaggio;
+      _log = e.log;
+    } catch (e) {
+      _errore = '$e';
+    } finally {
+      if (mounted) setState(() => _apertura = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Mira Telefono')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text('Mira gira tutta su questo iPhone: niente server, niente schede noleggiate. '
+            'Il modello resta sul disco e il telefono legge solo i pezzi che servono a ogni parola.',
+            style: t.textTheme.bodyMedium),
+        const SizedBox(height: 8),
+        if (_spazio >= 0) Text('Spazio libero: ${(_spazio / 1024).toStringAsFixed(1)} GB', style: t.textTheme.bodySmall),
+        const SizedBox(height: 16),
+        for (final v in versioni) _schedaVersione(v),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          title: const Text('Usa anche la grafica (Metal)'),
+          subtitle: const Text('Spenta = solo processore. Utile per confrontare le velocità.'),
+          value: _gpu,
+          onChanged: _apertura ? null : (x) => setState(() => _gpu = x),
+        ),
+        ListTile(
+          title: const Text('Memoria della conversazione'),
+          subtitle: Text('$_contesto token: più è grande, più RAM usa'),
+          trailing: DropdownButton<int>(
+            value: _contesto,
+            items: const [2048, 4096, 8192].map((c) => DropdownMenuItem(value: c, child: Text('$c'))).toList(),
+            onChanged: _apertura ? null : (c) => setState(() => _contesto = c ?? 4096),
+          ),
+        ),
+        if (_errore != null) ...[
+          const SizedBox(height: 12),
+          Text(_errore!, style: TextStyle(color: t.colorScheme.error)),
+        ],
+        if (_log.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SelectableText(_log, style: const TextStyle(fontFamily: 'Courier', fontSize: 11)),
+        ],
+        const SizedBox(height: 24),
+        Text('Puoi anche copiare i file dal PC: app «Dispositivi Apple» → iPhone → File → Mira Telefono, '
+            'cartella Mira/q2k o Mira/q4km. Nomi dei file come su huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF.',
+            style: t.textTheme.bodySmall),
+      ]),
+    );
+  }
+
+  Widget _schedaVersione(VersioneMira v) {
+    final fatti = _byte[v.id] ?? 0;
+    final pronta = fatti == v.byteTotali;
+    final staScaricando = _incorso?.versione.id == v.id;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${v.titolo} · ${v.gb} GB', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(v.descrizione),
+          const SizedBox(height: 10),
+          if (!pronta) ...[
+            LinearProgressIndicator(value: fatti / v.byteTotali),
+            const SizedBox(height: 4),
+            Text('${(fatti / 1e9).toStringAsFixed(2)} di ${v.gb} GB'
+                '${staScaricando ? ' · tieni l\'app aperta, lo schermo resta acceso' : ''}'),
+          ],
+          const SizedBox(height: 8),
+          Row(children: [
+            if (pronta)
+              FilledButton(
+                onPressed: _apertura ? null : () => _apri(v),
+                child: Text(_apertura ? 'Apro Mira…' : 'Parla con Mira'),
+              )
+            else if (staScaricando)
+              OutlinedButton(onPressed: () => _incorso?.ferma(), child: const Text('Pausa'))
+            else
+              FilledButton(
+                onPressed: _incorso != null ? null : () => _scarica(v),
+                child: Text(fatti > 0 ? 'Riprendi' : 'Scarica'),
+              ),
+          ]),
+        ]),
+      ),
+    );
+  }
+}

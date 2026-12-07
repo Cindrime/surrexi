@@ -1,0 +1,102 @@
+name: build-ios-mira-telefono
+# Terza app «Mira Telefono» (com.cindrime.miratelefono): Mira che gira tutta sull'iPhone.
+# Compila llama.cpp (MIT) per iPhone dal commit fissato qui sotto, poi l'app Flutter apps/mira_telefono.
+# L'.ipa non firmato finisce negli artifact e in una bozza privata di release (come build-ios-mira).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-8jvf7t]
+    paths:
+      - apps/mira_telefono/**
+      - packages/mira_locale/**
+      - .github/workflows/build-ios-mira-telefono.yml
+permissions:
+  contents: write
+concurrency: { group: build-ios-mira-telefono, cancel-in-progress: true }
+env:
+  # llama.cpp master del 7/12/2026: ha qwen4exp (Qwen4), esperti MoE sulla CPU e tabella n-gram letta dal disco
+  LLAMA_CPP_COMMIT: bca9165ac0b4f0d2fba6f3dc5cf487e1c276cbec
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: llama.cpp per iPhone (xcframework)
+        run: |
+          set -e
+          git init -q llama.cpp && cd llama.cpp
+          git remote add origin https://github.com/ggml-org/llama.cpp.git
+          git fetch -q --depth 1 origin "$LLAMA_CPP_COMMIT" && git checkout -q FETCH_HEAD
+          # solo iPhone vero: niente simulatore, Mac, visionOS, tvOS (molto più veloce)
+          LLAMA_BUILD_MTMD=OFF ./build-xcframework.sh ios-device
+          mkdir -p ../packages/mira_locale/ios/Frameworks
+          rm -rf ../packages/mira_locale/ios/Frameworks/llama.xcframework
+          cp -R build-apple/llama.xcframework ../packages/mira_locale/ios/Frameworks/
+          ls ../packages/mira_locale/ios/Frameworks/llama.xcframework/*/llama.framework/Headers
+      - name: Prove del ponte (Dart)
+        working-directory: packages/mira_locale
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+      - name: Progetto iOS della terza app
+        working-directory: apps/mira_telefono
+        run: |
+          set -e
+          flutter config --no-enable-swift-package-manager
+          flutter create --platforms=ios --org com.cindrime --project-name mira_telefono .
+          git checkout -- analysis_options.yaml 2>/dev/null || true
+          P=ios/Runner/Info.plist
+          /usr/bin/plutil -replace CFBundleDisplayName -string "Mira Telefono" "$P"
+          # i file del modello si possono copiare dal PC (Dispositivi Apple / iTunes) e si vedono in File
+          /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" $P || true
+          /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" $P || true
+          sed -i '' "s/^# platform :ios.*/platform :ios, '16.4'/" ios/Podfile
+          grep -q "^platform :ios, '16.4'" ios/Podfile
+          # identificativo diverso da Surrexi e Allusive: si installa come terza app
+          sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = com\.cindrime\.miraTelefono;/PRODUCT_BUNDLE_IDENTIFIER = com.cindrime.miratelefono;/g' ios/Runner.xcodeproj/project.pbxproj
+          grep -q 'com.cindrime.miratelefono;' ios/Runner.xcodeproj/project.pbxproj
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 16.4;/g' ios/Runner.xcodeproj/project.pbxproj
+      - name: Compila iOS
+        working-directory: apps/mira_telefono
+        run: |
+          set -e
+          flutter pub get
+          flutter build ios --release --no-codesign
+          rm -rf Payload && mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
+          # llama.cpp deve essere dentro l'app, altrimenti si chiude all'apertura di Mira
+          test -f Payload/Runner.app/Frameworks/llama.framework/llama
+          test -f Payload/Runner.app/Frameworks/mira_locale.framework/mira_locale
+          nm -gU Payload/Runner.app/Frameworks/mira_locale.framework/mira_locale | grep -q _ml_carica
+          # memoria in più per l'app (Sideloadly la tiene se l'account Apple lo consente)
+          cat > ent.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>com.apple.developer.kernel.increased-memory-limit</key><true/>
+            <key>com.apple.developer.kernel.extended-virtual-addressing</key><true/>
+          </dict></plist>
+          EOF
+          for f in Payload/Runner.app/Frameworks/*; do codesign -f -s - "$f" || true; done
+          codesign -f -s - --entitlements ent.plist Payload/Runner.app || echo "::warning::firma ad-hoc non riuscita (Sideloadly firma comunque)"
+          codesign -d --entitlements - Payload/Runner.app || true
+          V=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+/-/')
+          zip -qr "MiraTelefono-$V.ipa" Payload
+          ls -la MiraTelefono-*.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: MiraTelefono-ipa, path: apps/mira_telefono/MiraTelefono-*.ipa }
+      - name: Bozza privata con l'.ipa
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          f=$(ls apps/mira_telefono/MiraTelefono-*.ipa)
+          v=$(basename "$f" .ipa)
+          tag="mira-telefono-$v-${{ github.run_number }}"
+          note="Build di prova della terza app Mira Telefono dal ramo ${{ github.ref_name }} (commit ${{ github.sha }})."
+          for i in 1 2 3; do
+            gh release create "$tag" "$f" --draft --target "${{ github.sha }}" --title "$v (Mira Telefono, prova)" --notes "$note" && exit 0
+            sleep 20
+          done
+          echo "::warning::Bozza di release non creata: scarica l'.ipa dagli artifact (MiraTelefono-ipa)."

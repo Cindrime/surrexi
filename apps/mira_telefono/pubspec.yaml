@@ -1,0 +1,17 @@
+name: mira_telefono
+description: Mira Telefono — Mira che gira tutta sull'iPhone, senza server né GPU.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  path_provider: ^2.1.0
+  mira_locale:
+    path: ../../packages/mira_locale
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

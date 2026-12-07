@@ -1,0 +1,310 @@
+// Mira sul telefono: ponte minimo fra Dart (dart:ffi) e llama.cpp (licenza MIT).
+// Un solo modello alla volta; le funzioni sono bloccanti e vanno chiamate da un
+// isolate Dart dedicato, mai dal thread dell'interfaccia.
+//
+// Idea per gli iPhone con poca RAM (14 Pro Max: 6 GB): il modello resta sul disco
+// (mmap), gli esperti MoE stanno nel buffer della CPU e iOS ne tiene in memoria solo
+// le pagine usate di recente; la tabella n-gram di Qwen4 si legge riga per riga
+// (lazy mode). In memoria vera restano solo i pesi piccoli comuni a ogni parola.
+
+#if !defined(__APPLE__) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 199309L
+#endif
+
+#if __has_include(<llama/llama.h>)
+#include <llama/llama.h>
+#include <llama/ggml-cpu.h>
+#include <llama/ggml-backend.h>
+#else
+#include "llama.h"
+#include "ggml-cpu.h"
+#include "ggml-backend.h"
+#endif
+
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#include <mach/mach.h>
+#if TARGET_OS_IPHONE
+#include <os/proc.h>
+#endif
+#endif
+
+#define ML_EXPORT __attribute__((visibility("default"))) __attribute__((used))
+
+static struct llama_model   * g_model   = NULL;
+static struct llama_context * g_ctx     = NULL;
+static struct llama_sampler * g_smpl    = NULL;
+static const struct llama_vocab * g_vocab = NULL;
+
+static char   g_errore[512];
+static char   g_pezzo[256];
+static char   g_stato[1024];
+static char   g_log[8192];
+static size_t g_log_len = 0;
+
+static int     g_generati   = 0;
+static int     g_max        = 0;
+static int     g_n_prompt   = 0;
+static int     g_finito     = 1;
+static int     g_ferma      = 0;
+static double  g_t_carica   = 0;
+static double  g_t_prefill  = 0;
+static double  g_t_inizio_gen = 0;
+static double  g_t_gen      = 0;
+static size_t  g_picco      = 0;
+static llama_token g_prossimo = -1;
+
+// gli esperti MoE (ffn_*_exps) restano nella memoria della CPU, cioè nel file mappato
+static struct llama_model_tensor_buft_override g_override[2];
+
+static double ora(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+static void errore(const char * fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(g_errore, sizeof g_errore, fmt, ap);
+    va_end(ap);
+}
+
+// memoria che iOS attribuisce all'app (è il numero che fa chiudere l'app se supera il limite)
+static size_t impronta(void) {
+#if defined(__APPLE__)
+    task_vm_info_data_t info;
+    mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t) &info, &n) == KERN_SUCCESS) {
+        return (size_t) info.phys_footprint;
+    }
+    return 0;
+#else
+    FILE * f = fopen("/proc/self/statm", "r");
+    long pagine = 0, residenti = 0;
+    if (f) {
+        if (fscanf(f, "%ld %ld", &pagine, &residenti) != 2) residenti = 0;
+        fclose(f);
+    }
+    return (size_t) residenti * 4096;
+#endif
+}
+
+static size_t disponibile(void) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    return os_proc_available_memory();
+#else
+    return 0;
+#endif
+}
+
+static void aggiorna_picco(void) {
+    size_t m = impronta();
+    if (m > g_picco) g_picco = m;
+}
+
+static void ricevi_log(enum ggml_log_level livello, const char * testo, void * dati) {
+    (void) dati;
+    if (livello < GGML_LOG_LEVEL_WARN && livello != GGML_LOG_LEVEL_CONT) return;
+    size_t n = strlen(testo);
+    if (g_log_len + n >= sizeof g_log) {
+        // tiene la parte finale: è quella che spiega un errore
+        size_t taglio = g_log_len / 2;
+        memmove(g_log, g_log + taglio, g_log_len - taglio);
+        g_log_len -= taglio;
+    }
+    if (n >= sizeof g_log) n = sizeof g_log - 1;
+    memcpy(g_log + g_log_len, testo, n);
+    g_log_len += n;
+    g_log[g_log_len] = 0;
+}
+
+ML_EXPORT const char * ml_errore(void) { return g_errore; }
+ML_EXPORT const char * ml_log(void)    { return g_log; }
+
+ML_EXPORT void ml_libera(void) {
+    if (g_smpl)  { llama_sampler_free(g_smpl); g_smpl = NULL; }
+    if (g_ctx)   { llama_free(g_ctx);          g_ctx  = NULL; }
+    if (g_model) { llama_model_free(g_model);  g_model = NULL; }
+    g_vocab = NULL;
+    g_finito = 1;
+}
+
+// percorso: il primo file (…-00001-of-00003.gguf); llama.cpp trova da solo gli altri pezzi.
+// gpu: 1 = Metal per i pesi comuni, 0 = solo CPU. esperti_cpu: 1 = esperti dal disco via CPU.
+// Ritorna 0 se va, altrimenti un codice negativo e ml_errore() spiega.
+ML_EXPORT int ml_carica(const char * percorso, int n_ctx, int gpu, int esperti_cpu, int n_thread, int lazy_on) {
+    ml_libera();
+    g_errore[0] = 0;
+    g_picco = 0;
+    llama_log_set(ricevi_log, NULL);
+    llama_backend_init();
+
+    struct llama_model_params mp = llama_model_default_params();
+    mp.n_gpu_layers = gpu ? -1 : 0;
+    mp.load_mode    = LLAMA_LOAD_MODE_MMAP;
+    mp.lazy_mode    = lazy_on ? LLAMA_LAZY_MODE_ON : LLAMA_LAZY_MODE_AUTO;
+    mp.load_mtp     = false;
+    if (esperti_cpu) {
+        g_override[0].pattern = "\\.ffn_(up|down|gate|gate_up)_(ch|)exps";
+        g_override[0].buft    = ggml_backend_cpu_buffer_type();
+        g_override[1].pattern = NULL;
+        g_override[1].buft    = NULL;
+        mp.tensor_buft_overrides = g_override;
+    }
+
+    double t0 = ora();
+    g_model = llama_model_load_from_file(percorso, mp);
+    aggiorna_picco();
+    if (!g_model) {
+        errore("Il modello non si apre (memoria o file incompleto?)");
+        return -1;
+    }
+    g_vocab = llama_model_get_vocab(g_model);
+
+    struct llama_context_params cp = llama_context_default_params();
+    cp.n_ctx           = n_ctx > 0 ? (uint32_t) n_ctx : 4096;
+    cp.n_batch         = 256;
+    cp.n_ubatch        = 256;
+    cp.n_seq_max       = 1;
+    cp.n_threads       = n_thread > 0 ? n_thread : 4;
+    cp.n_threads_batch = cp.n_threads;
+    cp.offload_kqv     = gpu ? true : false;
+    cp.no_perf         = false;
+    g_ctx = llama_init_from_model(g_model, cp);
+    aggiorna_picco();
+    if (!g_ctx) {
+        errore("Il contesto non si crea (memoria?)");
+        ml_libera();
+        return -2;
+    }
+    g_t_carica = ora() - t0;
+    return 0;
+}
+
+static void nuovo_campionatore(float temp, float top_p, int top_k, float rip) {
+    if (g_smpl) llama_sampler_free(g_smpl);
+    struct llama_sampler_chain_params sp = llama_sampler_chain_default_params();
+    g_smpl = llama_sampler_chain_init(sp);
+    llama_sampler_chain_add(g_smpl, llama_sampler_init_top_k(top_k > 0 ? top_k : 20));
+    if (rip > 1.0f) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(g_vocab), 64, rip, 0.0f, 0.0f));
+    llama_sampler_chain_add(g_smpl, llama_sampler_init_top_p(top_p > 0 ? top_p : 0.95f, 1));
+    llama_sampler_chain_add(g_smpl, llama_sampler_init_temp(temp > 0 ? temp : 0.7f));
+    llama_sampler_chain_add(g_smpl, llama_sampler_init_dist((uint32_t) time(NULL)));
+}
+
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+
+// Legge tutto il testo (già nel formato chat di Qwen4) e prepara la prima parola.
+ML_EXPORT int ml_avvia(const char * testo, int max_token, float temp, float top_p, int top_k, float rip) {
+    if (!g_ctx) { errore("Modello non caricato"); return -1; }
+    g_errore[0] = 0;
+    g_finito = 1;
+    g_ferma = 0;
+    g_generati = 0;
+    g_max = max_token > 0 ? max_token : 1024;
+    llama_memory_clear(llama_get_memory(g_ctx), true);
+    nuovo_campionatore(temp, top_p, top_k, rip);
+
+    int32_t lung = (int32_t) strlen(testo);
+    int32_t cap  = lung + 16;
+    llama_token * tok = (llama_token *) malloc(sizeof(llama_token) * cap);
+    if (!tok) { errore("Memoria esaurita"); return -2; }
+    int32_t n = llama_tokenize(g_vocab, testo, lung, tok, cap, false, true);
+    if (n < 0) {
+        free(tok);
+        errore("Testo troppo lungo da leggere");
+        return -3;
+    }
+    if ((uint32_t) n + 8 >= llama_n_ctx(g_ctx)) {
+        free(tok);
+        errore("Conversazione troppo lunga per la memoria di Mira sul telefono (%d parole)", n);
+        return -4;
+    }
+    g_n_prompt = n;
+
+    double t0 = ora();
+    const int32_t blocco = 256;
+    for (int32_t i = 0; i < n; i += blocco) {
+        int32_t m = n - i < blocco ? n - i : blocco;
+        if (llama_decode(g_ctx, llama_batch_get_one(tok + i, m)) != 0) {
+            free(tok);
+            errore("Lettura del testo non riuscita");
+            return -5;
+        }
+        aggiorna_picco();
+        if (g_ferma) { free(tok); return -6; }
+    }
+    free(tok);
+    g_t_prefill = ora() - t0;
+    g_t_inizio_gen = ora();
+    g_t_gen = 0;
+    g_prossimo = llama_sampler_sample(g_smpl, g_ctx, -1);
+    g_finito = 0;
+    return n;
+}
+
+// Il pezzo di testo successivo; stringa vuota quando la risposta è finita.
+ML_EXPORT const char * ml_passo(void) {
+    g_pezzo[0] = 0;
+    if (g_finito || !g_ctx) return g_pezzo;
+    if (g_ferma || g_generati >= g_max || llama_vocab_is_eog(g_vocab, g_prossimo)) {
+        g_finito = 1;
+        g_t_gen = ora() - g_t_inizio_gen;
+        return g_pezzo;
+    }
+    llama_token t = g_prossimo;
+    int32_t k = llama_token_to_piece(g_vocab, t, g_pezzo, (int32_t) sizeof g_pezzo - 1, 0, false);
+    g_pezzo[k > 0 ? k : 0] = 0;
+    llama_sampler_accept(g_smpl, t);
+    g_generati++;
+    if (llama_decode(g_ctx, llama_batch_get_one(&t, 1)) != 0) {
+        errore("Errore mentre Mira scriveva");
+        g_finito = 1;
+        g_t_gen = ora() - g_t_inizio_gen;
+        return g_pezzo;
+    }
+    aggiorna_picco();
+    g_prossimo = llama_sampler_sample(g_smpl, g_ctx, -1);
+    g_t_gen = ora() - g_t_inizio_gen;
+    // un pezzo vuoto non deve sembrare la fine: un token di solo controllo diventa uno spazio nullo
+    if (g_pezzo[0] == 0) { g_pezzo[0] = '\x01'; g_pezzo[1] = 0; }
+    return g_pezzo;
+}
+
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#else
+#pragma GCC diagnostic pop
+#endif
+
+ML_EXPORT void ml_ferma(void) { g_ferma = 1; }
+
+// Misure per la pagina di prova, in JSON.
+ML_EXPORT const char * ml_stato(void) {
+    size_t m = impronta();
+    if (m > g_picco) g_picco = m;
+    double vel = g_t_gen > 0 ? g_generati / g_t_gen : 0;
+    double vel_p = g_t_prefill > 0 ? g_n_prompt / g_t_prefill : 0;
+    snprintf(g_stato, sizeof g_stato,
+        "{\"caricato\":%s,\"memoria_mb\":%.0f,\"picco_mb\":%.0f,\"disponibile_mb\":%.0f,"
+        "\"carica_s\":%.1f,\"prompt_token\":%d,\"lettura_s\":%.1f,\"lettura_tps\":%.1f,"
+        "\"generati\":%d,\"scrittura_s\":%.1f,\"scrittura_tps\":%.2f,\"finito\":%s}",
+        g_ctx ? "true" : "false", m / 1048576.0, g_picco / 1048576.0, disponibile() / 1048576.0,
+        g_t_carica, g_n_prompt, g_t_prefill, vel_p,
+        g_generati, g_t_gen, vel, g_finito ? "true" : "false");
+    return g_stato;
+}
