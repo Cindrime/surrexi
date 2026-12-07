@@ -39,6 +39,7 @@ jobs:
           echo "avvii gateway:"; journalctl --no-pager -o short-iso --since '-3h' 2>/dev/null | grep -a -E 'Started server process|Application startup complete' | tail -n 8 | cut -c1-160
           echo "--- chi ha riavviato il gateway alle 23:37 UTC"; journalctl --no-pager -o short-iso --since '2026-12-06 23:34' --until '2026-12-06 23:39' 2>/dev/null | grep -a -v -E 'surrexi2/(video|immagini)' | tail -n 60 | cut -c1-220
           echo "--- file gateway"; grep -c -E '_ISTRUZIONI_VIDEO|trasparente' /workspace/aehtra/script/surrexi2_proxy_vision.py; journalctl --no-pager -o short-iso --since '-30min' 2>/dev/null | grep -a -E 'video richiesto|prompt video' | tail -n 5 | cut -c1-900
+          echo "--- chat dall'app (ultime)"; journalctl --no-pager -o short-iso --since '-2h' 2>/dev/null | grep -a 'surrexi2/completions' | grep -v '127.0.0.1' | tail -n 6 | cut -c1-200
           echo "--- posti llama occupati"; for i in 1 2 3 4 5; do curl -s -m 5 127.0.0.1:8086/slots | python3 -c 'import json,sys; s=json.load(sys.stdin); print([x["id"] for x in s if x.get("is_processing")])'; sleep 2; done
           echo "--- GPU per processo"; nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader | while IFS=, read p m; do echo "$m $(ps -o args= -p $p | cut -c1-120)"; done
           echo "--- lavori Allusive"; ps -eo pid,etime,args | grep -a -E 'allusive|detective|enigmi' | grep -v grep | cut -c1-200
