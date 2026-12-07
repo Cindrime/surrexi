@@ -16,11 +16,12 @@ while True:
     e = d.get("enigmi") or []; tutti += e
     if not e or d.get("n", da) == da: break
     da = d["n"]
-v2 = {str(x.get("parola", "")).lower() for x in tutti if x.get("origine") == "mira-v2"}
+v2 = {str(x.get("parola", "")).lower() for x in tutti if str(x.get("origine", "")).startswith("mira-v2")}
 da_mandare = []
 for f in ["v2_pilota.json"] + sorted(glob.glob("enigmi_v2_prod_*_lotto.json")):
     for e in json.load(open(f)):
         if e.get("portata") == "internazionale" and e["parola"].lower() not in v2 and e["parola"].lower() not in {x["parola"].lower() for x in da_mandare}:
+            e["origine"] = "mira-v2"  # così il server lo tratta da v2 anche se la parola c'era già
             da_mandare.append(e)
 print("già v2 in coda:", sorted(v2))
 print("da mandare:", [e["parola"] for e in da_mandare])
