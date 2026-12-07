@@ -43,7 +43,7 @@ jobs:
           echo "--- GPU per processo"; nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader | while IFS=, read p m; do echo "$m $(ps -o args= -p $p | cut -c1-120)"; done
           echo "--- lavori Allusive"; ps -eo pid,etime,args | grep -a -E 'allusive|detective|enigmi' | grep -v grep | cut -c1-200
           echo "--- motore lingue"; for ln in it en es pt fr de; do echo "== $ln"; ls -la /workspace/allusive/motore_lingue/$ln 2>/dev/null | tail -n +2; cat /workspace/allusive/motore_lingue/$ln/controllo.txt 2>/dev/null | head -n 60 | cut -c1-400; done
-          echo "--- motore controllo 2"; tail -n 5 /workspace/allusive-motore-lingue-2.log 2>/dev/null; echo INIZIOMC2; base64 -w0 /workspace/allusive-motore-controllo-2.txt 2>/dev/null; echo; echo FINEMC2
+          echo "--- motore controllo 2"; tail -n 5 /workspace/allusive-motore-lingue-3.log 2>/dev/null; echo INIZIOMC2; base64 -w0 /workspace/allusive-motore-controllo-3.txt 2>/dev/null; echo; echo FINEMC2
           echo "--- avvii processi"; ps -eo pid,lstart,args --sort=start_time 2>/dev/null | grep -a -E 'uvicorn|inferenza|mira_|flux|immagin|archivio|llama' | grep -v grep | cut -c1-200
           echo "voce:"; ss -ltnp | grep -E ':8765 |aehtra_voce' ; curl -s -m 5 127.0.0.1:8765/salute | head -c 300; echo
           echo "--- RAM e CPU"; free -g | head -2; nproc
