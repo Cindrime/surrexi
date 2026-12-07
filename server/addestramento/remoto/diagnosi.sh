@@ -1,5 +1,9 @@
 #!/bin/bash
 D=/workspace/mira-addestramento
-ls -la $D $D/prova | cut -c1-150
-for f in $D/riparti3.sh.log $D/prova/grezzo-*.log; do echo "=== $f"; grep -vE "^\s*\^|FP8 quantized|use_cache" $f | tail -14 | cut -c1-300; done
-ps -eo pid,stat,etime,args | grep -E "addestra|ciclo|riparti|prepara" | grep -v grep | cut -c1-200
+md5sum $D/codice/addestra_mira.py; sed -n 112,122p $D/codice/addestra_mira.py
+grep -c . $D/prova/grezzo-a100-8192.log; grep -n "passo\|PROVA" $D/prova/grezzo-*.log | cut -c1-300
+$D/venv/bin/python -c "
+import json
+for r in open('$D/prova/lungo-8192.jsonl'): m=json.loads(r)['messages']; print(len(m), sum(len(x['content']) for x in m), m[-1]['role'])
+" 2>&1 | head
+tail -3 $D/giri/*/addestra.log | cut -c1-300
