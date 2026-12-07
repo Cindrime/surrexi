@@ -33,7 +33,9 @@ ESCLUSI = [STATO.name, "cache-huggingface/*", "*.part", "*.tmp", "*.lock", "*__p
 # il backup deve essere rapido, quindi restano fuori modelli e ambienti che gli script riscaricano
 # da soli all'avvio. Su RunPod la copia resta completa come prima.
 ESCLUSI_THUNDER = ["flux/modelli/*", "flux/venv/*", "video/modelli/*", "video/venv/*",
-                   "mira-significato/hf/*", "mira-significato/venv*", "aehtra/venv-*"]
+                   "mira-significato/hf/*", "mira-significato/venv*", "aehtra/venv-*",
+                   # ambiente Python dell'addestramento (7/12): si ricrea; gli adattatori invece restano nel backup
+                   "mira-addestramento/venv/*"]
 THUNDER = bool(os.environ.get("SURREXI_THUNDER_PATH")) and not os.environ.get("RUNPOD_POD_ID")
 
 
