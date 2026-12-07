@@ -114,9 +114,13 @@ def main():
         torch.nn.utils.clip_grad_norm_([x for x in p.parameters() if x.requires_grad], 1.0)
         opt.step(); opt.zero_grad(set_to_none=True); passo += 1
         dt = time.time() - t1
-        print(json.dumps({"passo": passo, "perdita": round(sum(perdite[-ACCUMULO:]) / ACCUMULO, 4),
-                          "token_al_s": round(token / dt), "s_al_passo": round(dt / passo, 1),
-                          "picco_gb": round(torch.cuda.max_memory_allocated() / 2**30, 1)}), flush=True)
+        riga = json.dumps({"passo": passo, "perdita": round(sum(perdite[-ACCUMULO:]) / ACCUMULO, 4),
+                           "token_al_s": round(token / dt), "s_al_passo": round(dt / passo, 1),
+                           "picco_gb": round(torch.cuda.max_memory_allocated() / 2**30, 1),
+                           "ora": time.strftime("%H:%M:%S")})
+        sys.__stdout__.write(riga + "\n"); sys.__stdout__.flush()
+        if E("REGISTRO_PASSI", ""):   # copia su file: i passi restano anche se l'uscita si perde
+            with open(E("REGISTRO_PASSI", ""), "a") as f: f.write(riga + "\n")
         if PROVA and passo >= PROVA:
             print("PROVA finita: nessun salvataggio"); return
         if PASSI and passo >= PASSI:

@@ -40,7 +40,7 @@ while [ ! -f $D/STOP ]; do
   fi
   # 2) addestramento, ripartendo dall'ultimo adattatore promosso
   P=$(grep -l '"promosso": true' $D/giri/$M-*/valutazione.json 2>/dev/null | tail -1 | xargs -r dirname)
-  DATI=$G/addestra.jsonl USCITA=$G/adattatore PARTENZA=${P:+$P/adattatore} $PY $C/addestra_mira.py > $G/addestra.log 2>&1 || { echo "addestramento fallito, vedi $G/addestra.log"; sleep 60; continue; }
+  REGISTRO_PASSI=$G/passi.jsonl DATI=$G/addestra.jsonl USCITA=$G/adattatore PARTENZA=${P:+$P/adattatore} $PY $C/addestra_mira.py > $G/addestra.log 2>&1 || { echo "addestramento fallito, vedi $G/addestra.log"; sleep 60; continue; }
   # 3) valutazione prima/dopo
   ADATTATORE=$G/adattatore COMPITO=$G/prova.jsonl CONTROLLO=$D/controllo/chat.jsonl $PY $C/valuta_mira.py > $G/valuta.log 2>&1
   cp $G/adattatore/valutazione.json $G/ 2>/dev/null
