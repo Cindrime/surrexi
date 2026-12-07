@@ -36,6 +36,7 @@ jobs:
           mkdir -p ../packages/mira_locale/ios/Frameworks
           rm -rf ../packages/mira_locale/ios/Frameworks/llama.xcframework
           cp -R build-apple/llama.xcframework ../packages/mira_locale/ios/Frameworks/
+          ls -d ../packages/mira_locale/ios/Frameworks/llama.xcframework/*/
           ls ../packages/mira_locale/ios/Frameworks/llama.xcframework/*/llama.framework/Headers
       - name: Prove del ponte (Dart)
         working-directory: packages/mira_locale

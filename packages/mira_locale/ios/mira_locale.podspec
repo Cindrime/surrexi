@@ -19,5 +19,8 @@ Pod::Spec.new do |s|
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) GGML_USE_METAL=1',
+    # 7/12: senza queste righe il pod compila ma non si collega a llama.framework (simboli mancanti)
+    'FRAMEWORK_SEARCH_PATHS' => '$(inherited) "${PODS_XCFRAMEWORKS_BUILD_DIR}/mira_locale" "${PODS_TARGET_SRCROOT}/Frameworks/llama.xcframework/ios-arm64"',
+    'OTHER_LDFLAGS' => '$(inherited) -framework llama',
   }
 end
