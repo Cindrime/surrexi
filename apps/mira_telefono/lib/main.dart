@@ -49,9 +49,26 @@ class _PaginaInizioState extends State<PaginaInizio> {
   void initState() {
     super.initState();
     _aggiorna();
+    // se i file arrivano dal PC mentre l'app è aperta, la lista si aggiorna da sola
+    _controllo = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_incorso == null && !_apertura) _aggiorna();
+    });
+  }
+
+  Timer? _controllo;
+
+  @override
+  void dispose() {
+    _controllo?.cancel();
+    super.dispose();
   }
 
   Future<void> _aggiorna() async {
+    if (_incorso == null) {
+      try {
+        await sistemaFileCopiati();
+      } catch (_) {}
+    }
     for (final v in versioni) {
       _byte[v.id] = await byteScaricati(v);
     }
@@ -137,8 +154,8 @@ class _PaginaInizioState extends State<PaginaInizio> {
           SelectableText(_log, style: const TextStyle(fontFamily: 'Courier', fontSize: 11)),
         ],
         const SizedBox(height: 24),
-        Text('Puoi anche copiare i file dal PC: app «Dispositivi Apple» → iPhone → File → Mira Telefono, '
-            'cartella Mira/q2k o Mira/q4km. Nomi dei file come su huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF.',
+        Text('Più veloce dal PC: scarica i 3 file da huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF, poi app '
+            '«Dispositivi Apple» → iPhone → File → Mira Telefono e trascinali lì. L\'app li mette a posto da sola.',
             style: t.textTheme.bodySmall),
       ]),
     );

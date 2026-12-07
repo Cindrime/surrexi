@@ -14,6 +14,23 @@ Future<Directory> cartellaVersione(VersioneMira v) async {
   return d;
 }
 
+/// I file copiati dal PC (app Dispositivi Apple) arrivano nella cartella principale dell'app:
+/// quelli completi si spostano da soli nella cartella giusta (stesso disco, è istantaneo).
+Future<void> sistemaFileCopiati() async {
+  final doc = await getApplicationDocumentsDirectory();
+  for (final v in versioni) {
+    for (final f in v.file) {
+      final fuori = File('${doc.path}/${f.nome}');
+      if (!await fuori.exists() || await fuori.length() != f.byte) continue;
+      final d = await cartellaVersione(v);
+      final dentro = File('${d.path}/${f.nome}');
+      if (await dentro.exists()) await dentro.delete();
+      await fuori.rename(dentro.path);
+      MiraLocale.escludiDalBackup(dentro.path);
+    }
+  }
+}
+
 /// Byte già presenti per ogni versione (i file copiati dal PC contano come scaricati).
 Future<int> byteScaricati(VersioneMira v) async {
   final d = await cartellaVersione(v);
