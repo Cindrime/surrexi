@@ -190,7 +190,11 @@ args=(-m Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf --mmproj mmproj-Qwen4-35B-A3B-
 # Adattatore di Mira (addestramento dal 7/12/2026): se c'è, llama-server lo applica sopra il Q4_K_M
 # senza toccare il modello base. Si toglie cancellando (o rinominando) il file e riavviando llama-server.
 lora=/workspace/mira-addestramento/attivo/mira-lora.gguf
-if [[ -s $lora ]]; then args+=(--lora "$lora"); echo "Adattatore di Mira attivo: $lora"; fi
+# Dall'8/12/2026 solo se APPROVATO: accanto al file deve esserci mira-lora.approvato con la sua impronta sha256
+# (scritto solo dopo la prova di generazione vera). Un adattatore non provato non va mai davanti agli utenti.
+if [[ -s $lora && -s $lora.approvato ]] && [[ "$(sha256sum "$lora" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$lora.approvato")" ]]; then
+  args+=(--lora "$lora"); echo "Adattatore di Mira attivo: $lora"
+elif [[ -s $lora ]]; then echo "Adattatore $lora NON approvato: Mira parte senza." >&2; fi
 # Una sola istanza per testo e visione, per lasciare memoria a Surrexi.
 while true; do
   if (( layers > 0 )); then
