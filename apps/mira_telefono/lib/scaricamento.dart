@@ -18,16 +18,26 @@ Future<Directory> cartellaVersione(VersioneMira v) async {
 /// quelli completi si spostano da soli nella cartella giusta (stesso disco, è istantaneo).
 Future<void> sistemaFileCopiati() async {
   final doc = await getApplicationDocumentsDirectory();
+  // cerca in tutti i Documenti (anche sottocartelle), per nome e dimensione esatta
+  final perNome = <String, (VersioneMira, FileModello)>{};
   for (final v in versioni) {
     for (final f in v.file) {
-      final fuori = File('${doc.path}/${f.nome}');
-      if (!await fuori.exists() || await fuori.length() != f.byte) continue;
-      final d = await cartellaVersione(v);
-      final dentro = File('${d.path}/${f.nome}');
-      if (await dentro.exists()) await dentro.delete();
-      await fuori.rename(dentro.path);
-      MiraLocale.escludiDalBackup(dentro.path);
+      perNome[f.nome.toLowerCase()] = (v, f);
     }
+  }
+  await for (final e in Directory(doc.path).list(recursive: true, followLinks: false)) {
+    if (e is! File) continue;
+    final nome = e.uri.pathSegments.last.toLowerCase();
+    final trovato = perNome[nome];
+    if (trovato == null) continue;
+    final (v, f) = trovato;
+    final d = await cartellaVersione(v);
+    final dentro = File('${d.path}/${f.nome}');
+    if (e.path == dentro.path) continue;
+    if (await e.length() != f.byte) continue;
+    if (await dentro.exists()) await dentro.delete();
+    await e.rename(dentro.path);
+    MiraLocale.escludiDalBackup(dentro.path);
   }
 }
 
