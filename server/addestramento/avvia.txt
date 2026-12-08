@@ -1,2 +1,2 @@
-# 02:41:14 diagnosi
+# 02:42:30 elenco
 5qbvdn14 riavvia-llama-lora.sh
