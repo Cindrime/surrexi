@@ -1,2 +1,2 @@
-# 02:30:43
-5qbvdn14 attiva-mira.sh
+# 02:35:20
+5qbvdn14 riavvia-llama-lora.sh
