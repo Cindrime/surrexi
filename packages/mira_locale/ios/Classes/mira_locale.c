@@ -81,6 +81,8 @@ bool llama_mira_disco_cb_eval(struct ggml_tensor * t, bool ask, void * user_data
 void llama_mira_disco_stat(uint64_t * byte_letti, double * secondi, uint64_t * byte_staging,
                            uint64_t * esperti_letti, uint64_t * esperti_trovati);
 uint64_t llama_mira_disco_mappati(void);
+void llama_mira_disco_cache(size_t byte);
+void llama_mira_disco_stat_cache(uint64_t * esperti_ram, uint64_t * byte_cache);
 
 // i pezzi del modello: «nome-00001-of-00003.gguf» -> tutti e tre
 static int pezzi_modello(const char * percorso, char pezzi[][1024], int max) {
@@ -147,6 +149,18 @@ static size_t impronta(void) {
         fclose(f);
     }
     return (size_t) residenti * 4096;
+#endif
+}
+
+// pagine che iOS ha dovuto rileggere dal disco (pesi mappati tolti dalla RAM e ricaricati)
+static long pagine_rilette(void) {
+#if defined(__APPLE__)
+    task_events_info_data_t ev;
+    mach_msg_type_number_t n = TASK_EVENTS_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_EVENTS_INFO, (task_info_t) &ev, &n) == KERN_SUCCESS) return ev.pageins;
+    return -1;
+#else
+    return -1;
 #endif
 }
 
@@ -308,6 +322,15 @@ ML_EXPORT int ml_carica(const char * percorso, int n_ctx, int gpu, int esperti_c
     }
     g_t_carica = ora() - t0;
     g_domande = 0;
+    if (g_disco) {
+        // cache degli esperti in RAM: quello che resta libero meno ~1 GB di margine, al massimo 1,2 GB
+        size_t lib = disponibile();
+        size_t cache = 256u << 20; // sul PC (disponibile sconosciuto)
+        if (lib > 0) cache = lib > (1000u << 20) ? lib - (1000u << 20) : 0;
+        if (cache > (1200u << 20)) cache = 1200u << 20;
+        llama_mira_disco_cache(cache);
+        registro("cache esperti: %.0f MB", cache / 1048576.0);
+    }
     registro("pronta in %.1f s", g_t_carica);
     return 0;
 }
@@ -404,7 +427,7 @@ ML_EXPORT const char * ml_passo(void) {
         return g_pezzo;
     }
     aggiorna_picco();
-    if (g_generati <= 20 || g_generati % 10 == 0) registro("parola %d scritta (%.1f s dall'inizio)", g_generati, ora() - g_t_inizio_gen);
+    if (g_generati <= 20 || g_generati % 10 == 0) registro("parola %d scritta (%.1f s dall'inizio, pagine rilette %ld)", g_generati, ora() - g_t_inizio_gen, pagine_rilette());
     if (g_generati >= 2) g_traccia_strati = 0;
     g_prossimo = llama_sampler_sample(g_smpl, g_ctx, -1);
     g_t_gen = ora() - g_t_inizio_gen;
@@ -429,13 +452,19 @@ ML_EXPORT const char * ml_stato(void) {
     double vel_p = g_t_prefill > 0 ? g_n_prompt / g_t_prefill : 0;
     uint64_t d_byte = 0, d_staging = 0, d_letti = 0, d_trovati = 0;
     double d_s = 0;
-    if (g_disco) llama_mira_disco_stat(&d_byte, &d_s, &d_staging, &d_letti, &d_trovati);
+    uint64_t d_ram = 0, d_cache = 0;
+    if (g_disco) {
+        llama_mira_disco_stat(&d_byte, &d_s, &d_staging, &d_letti, &d_trovati);
+        llama_mira_disco_stat_cache(&d_ram, &d_cache);
+    }
     int k = snprintf(g_stato, sizeof g_stato,
         "{\"disco\":%s,\"disco_mb_letti\":%.0f,\"disco_s\":%.1f,\"staging_mb\":%.0f,"
-        "\"esperti_letti\":%llu,\"esperti_trovati\":%llu,\"mappati_mb\":%.0f,",
+        "\"esperti_letti\":%llu,\"esperti_trovati\":%llu,\"mappati_mb\":%.0f,"
+        "\"esperti_ram\":%llu,\"cache_mb\":%.0f,\"pagine_rilette\":%ld,",
         g_disco ? "true" : "false", d_byte / 1048576.0, d_s, d_staging / 1048576.0,
         (unsigned long long) d_letti, (unsigned long long) d_trovati,
-        g_disco ? llama_mira_disco_mappati() / 1048576.0 : 0.0);
+        g_disco ? llama_mira_disco_mappati() / 1048576.0 : 0.0,
+        (unsigned long long) d_ram, d_cache / 1048576.0, pagine_rilette());
     snprintf(g_stato + k, sizeof g_stato - k,
         "\"caricato\":%s,\"memoria_mb\":%.0f,\"picco_mb\":%.0f,\"disponibile_mb\":%.0f,"
         "\"carica_s\":%.1f,\"prompt_token\":%d,\"lettura_s\":%.1f,\"lettura_tps\":%.1f,"

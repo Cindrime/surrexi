@@ -36,10 +36,10 @@ index a18beb3..9975067 100644
      if (ubatch->embd_row && embd_rows) {
 diff --git a/src/llama-mira-disco.cpp b/src/llama-mira-disco.cpp
 new file mode 100644
-index 0000000..f6a4c55
+index 0000000..0d12a8b
 --- /dev/null
 +++ b/src/llama-mira-disco.cpp
-@@ -0,0 +1,533 @@
+@@ -0,0 +1,626 @@
 +#include "llama-mira-disco.h"
 +
 +#include "llama-impl.h"
@@ -49,6 +49,7 @@ index 0000000..f6a4c55
 +
 +#include <algorithm>
 +#include <atomic>
++#include <list>
 +#include <chrono>
 +#include <cstdio>
 +#include <cstdlib>
@@ -67,13 +68,15 @@ index 0000000..f6a4c55
 +namespace {
 +
 +struct sorgente {
-+    int    fd   = -1;
++    int    fd     = -1; // pread, without the OS file cache where possible
++    int    fd_map = -1; // mmap
 +    size_t offs = 0;   // absolute offset of the tensor data in the file
 +    size_t size = 0;
 +};
 +
 +// staging for a family of tensors (e.g. all ffn_up_exps of all layers)
 +struct area {
++    int                  id   = 0;
 +    uint8_t *            data = nullptr;
 +    size_t               size = 0;
 +    std::vector<int32_t> owner; // experts: layer whose expert e is in the slot, -1 if none
@@ -113,6 +116,14 @@ index 0000000..f6a4c55
 +    uint64_t esperti_trovati = 0;
 +
 +    std::vector<int32_t> map_tmp; // row remap scratch
++
++    // RAM cache of experts (LRU), on top of the staging: a hit is a memcpy instead of a read
++    struct voce { uint64_t key; uint8_t * data; size_t size; };
++    std::list<voce> lru; // front = most recent
++    std::unordered_map<uint64_t, std::list<voce>::iterator> cache;
++    size_t cache_max = 0;
++    size_t cache_usata = 0;
++    uint64_t esperti_ram = 0;
 +
 +    // the other weights: each one mapped on its own (clean file pages, the OS can drop them;
 +    // the whole file cannot be mapped on iOS, a few GB of single tensors can)
@@ -243,7 +254,7 @@ index 0000000..f6a4c55
 +        const size_t delta  = it->second.offs - inizio;
 +        const size_t len    = delta + it->second.size;
 +        // private and writable: a write (none expected) makes a private copy instead of a crash
-+        void * addr = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE, it->second.fd, (off_t) inizio);
++        void * addr = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE, it->second.fd_map, (off_t) inizio);
 +        if (addr == MAP_FAILED) {
 +            LLAMA_LOG_ERROR("mira disco: mmap of %s (%zu bytes) failed: %s (already mapped %.0f MiB)\n",
 +                    name.c_str(), len, strerror(errno), s.byte_mappati/1024.0/1024.0);
@@ -258,6 +269,7 @@ index 0000000..f6a4c55
 +    area *& a = s.aree[fam];
 +    if (!a) {
 +        a = new area();
++        a->id = (int) s.aree.size();
 +        a->size = righe ? std::min<size_t>(ggml_nbytes(t), RIGHE_MAX*t->nb[1]) : s.max_famiglia[fam];
 +        void * mem = nullptr;
 +        if (posix_memalign(&mem, 16384, a->size) != 0) {
@@ -437,17 +449,24 @@ index 0000000..f6a4c55
 +            return -1;
 +        }
 +        const int fd = open(paths[i], O_RDONLY);
-+        if (fd < 0) {
++        const int fd_map = open(paths[i], O_RDONLY);
++        if (fd < 0 || fd_map < 0) {
 +            gguf_free(g);
 +            return -2;
 +        }
++#ifdef F_NOCACHE
++        // expert reads must not push the mapped weights out of the OS cache: the app keeps its own cache
++        fcntl(fd, F_NOCACHE, 1);
++#endif
 +        s.fds.push_back(fd);
++        s.fds.push_back(fd_map);
 +        const size_t base = gguf_get_data_offset(g);
 +        const int64_t n = gguf_get_n_tensors(g);
 +        for (int64_t k = 0; k < n; ++k) {
 +            const std::string name = gguf_get_tensor_name(g, k);
 +            sorgente src;
-+            src.fd   = fd;
++            src.fd     = fd;
++            src.fd_map = fd_map;
 +            src.offs = base + gguf_get_tensor_offset(g, k);
 +            src.size = gguf_get_tensor_size(g, k);
 +            s.sorgenti[name] = src;
@@ -482,6 +501,13 @@ index 0000000..f6a4c55
 +    s.mappe.clear();
 +    s.byte_mappati = 0;
 +    s.output_separato = true;
++    for (auto & v : s.lru) {
++        free(v.data);
++    }
++    s.lru.clear();
++    s.cache.clear();
++    s.cache_usata = 0;
++    s.esperti_ram = 0;
 +    s.tensori.clear();
 +    s.esperti.clear();
 +    s.tok = nullptr;
@@ -522,6 +548,7 @@ index 0000000..f6a4c55
 +    scelti.erase(std::unique(scelti.begin(), scelti.end()), scelti.end());
 +
 +    std::vector<lettura> jobs;
++    std::vector<uint64_t> chiavi;
 +    for (tensore * x : it->second) {
 +        const size_t sz = x->t->nb[2];
 +        for (int32_t e : scelti) {
@@ -531,12 +558,78 @@ index 0000000..f6a4c55
 +                continue;
 +            }
 +            x->a->owner[e] = il;
++            uint8_t * dst = x->a->data + (size_t) e*sz;
++            const uint64_t key = ((uint64_t) x->a->id << 40) | ((uint64_t) il << 20) | (uint64_t) e;
++            auto c = s.cache.find(key);
++            if (c != s.cache.end()) {
++                memcpy(dst, c->second->data, sz);
++                s.lru.splice(s.lru.begin(), s.lru, c->second);
++                s.esperti_ram++;
++                continue;
++            }
 +            s.esperti_letti++;
-+            jobs.push_back({ x->src.fd, x->src.offs + (size_t) e*sz, sz, x->a->data + (size_t) e*sz });
++            jobs.push_back({ x->src.fd, x->src.offs + (size_t) e*sz, sz, dst });
++            chiavi.push_back(key);
 +        }
 +    }
 +    leggi_tutto(jobs);
++    if (s.cache_max > 0) {
++        for (size_t i = 0; i < jobs.size(); ++i) {
++            const size_t sz = jobs[i].size;
++            uint8_t * mem = nullptr;
++            // evict the least recently used until it fits, reusing a buffer of the same size
++            while (s.cache_usata + sz > s.cache_max && !s.lru.empty()) {
++                auto & v = s.lru.back();
++                s.cache.erase(v.key);
++                s.cache_usata -= v.size;
++                if (!mem && v.size == sz) {
++                    mem = v.data;
++                } else {
++                    free(v.data);
++                }
++                s.lru.pop_back();
++            }
++            if (s.cache_usata + sz > s.cache_max) {
++                free(mem);
++                break;
++            }
++            if (!mem) {
++                mem = (uint8_t *) malloc(sz);
++                if (!mem) {
++                    break;
++                }
++            }
++            memcpy(mem, jobs[i].dst, sz);
++            s.lru.push_front({ chiavi[i], mem, sz });
++            s.cache[chiavi[i]] = s.lru.begin();
++            s.cache_usata += sz;
++        }
++    }
 +    return true;
++}
++
++static void svuota_cache() {
++    auto & s = S();
++    for (auto & v : s.lru) {
++        free(v.data);
++    }
++    s.lru.clear();
++    s.cache.clear();
++    s.cache_usata = 0;
++}
++
++void llama_mira_disco_cache(size_t byte) {
++    auto & s = S();
++    s.cache_max = byte;
++    if (byte == 0) {
++        svuota_cache();
++    }
++}
++
++void llama_mira_disco_stat_cache(uint64_t * esperti_ram, uint64_t * byte_cache) {
++    auto & s = S();
++    if (esperti_ram) *esperti_ram = s.esperti_ram;
++    if (byte_cache)  *byte_cache  = s.cache_usata;
 +}
 +
 +uint64_t llama_mira_disco_mappati(void) {
@@ -575,10 +668,10 @@ index 0000000..f6a4c55
 +}
 diff --git a/src/llama-mira-disco.h b/src/llama-mira-disco.h
 new file mode 100644
-index 0000000..0ae2fb5
+index 0000000..c5700c4
 --- /dev/null
 +++ b/src/llama-mira-disco.h
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,48 @@
 +#pragma once
 +
 +// Mira «disco»: weights that stay on disk and are read with pread when a graph needs them.
@@ -609,6 +702,10 @@ index 0000000..0ae2fb5
 +LLAMA_API bool llama_mira_disco_cb_eval(struct ggml_tensor * t, bool ask, void * user_data);
 +
 +// statistics: bytes read, seconds spent reading, staging bytes, experts read / hit
++// RAM cache of experts read from disk (LRU), 0 = off; and its statistics
++LLAMA_API void llama_mira_disco_cache(size_t byte);
++LLAMA_API void llama_mira_disco_stat_cache(uint64_t * esperti_ram, uint64_t * byte_cache);
++
 +// bytes of the weights mapped one by one (clean file pages, not in the app footprint)
 +LLAMA_API uint64_t llama_mira_disco_mappati(void);
 +
