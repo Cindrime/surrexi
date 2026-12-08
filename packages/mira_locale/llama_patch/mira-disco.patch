@@ -1,0 +1,612 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 426c487..44d7f27 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -33,6 +33,7 @@ set(LLAMA_CORE_SOURCES
+     llama-memory-hybrid-iswa.cpp
+     llama-memory-hybrid-idx.cpp
+     llama-memory-recurrent.cpp
++    llama-mira-disco.cpp
+     llama-mmap.cpp
+     llama-model-loader.cpp
+     llama-model-saver.cpp
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index a18beb3..9975067 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -1,4 +1,5 @@
+ #include "llama-graph.h"
++#include "llama-mira-disco.h"
+ 
+ #include "llama-impl.h"
+ #include "llama-model.h"
+@@ -137,7 +138,12 @@ void llm_graph_input_embd::set_input(const llama_ubatch * ubatch) {
+     if (ubatch->token) {
+         const int64_t n_tokens = ubatch->n_tokens;
+ 
+-        ggml_backend_tensor_set(tokens, ubatch->token, 0, n_tokens*ggml_element_size(tokens));
++        std::vector<int32_t> ids(ubatch->token, ubatch->token + n_tokens);
++        if (!ubatch->is_mixed() && llama_mira_disco_token(ids.data(), ids.size())) {
++            ggml_backend_tensor_set(tokens, ids.data(), 0, n_tokens*ggml_element_size(tokens));
++        } else {
++            ggml_backend_tensor_set(tokens, ubatch->token, 0, n_tokens*ggml_element_size(tokens));
++        }
+     }
+ 
+     if (ubatch->embd_row && embd_rows) {
+diff --git a/src/llama-mira-disco.cpp b/src/llama-mira-disco.cpp
+new file mode 100644
+index 0000000..c0f05b4
+--- /dev/null
++++ b/src/llama-mira-disco.cpp
+@@ -0,0 +1,478 @@
++#include "llama-mira-disco.h"
++
++#include "llama-impl.h"
++
++#include "../ggml/src/ggml-backend-impl.h"
++#include "gguf.h"
++
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <unordered_map>
++#include <vector>
++
++#include <fcntl.h>
++#include <unistd.h>
++
++namespace {
++
++struct sorgente {
++    int    fd   = -1;
++    size_t offs = 0;   // absolute offset of the tensor data in the file
++    size_t size = 0;
++};
++
++// staging for a family of tensors (e.g. all ffn_up_exps of all layers)
++struct area {
++    uint8_t *            data = nullptr;
++    size_t               size = 0;
++    std::vector<int32_t> owner; // experts: layer whose expert e is in the slot, -1 if none
++};
++
++struct tensore {
++    ggml_tensor * t     = nullptr;
++    sorgente      src;
++    int           layer = -1;
++    area *        a     = nullptr;
++    bool          righe = false; // row table
++};
++
++struct lettura {
++    int      fd;
++    size_t   offs;
++    size_t   size;
++    uint8_t * dst;
++};
++
++struct stato {
++    std::mutex m;
++    std::vector<int> fds;
++    std::unordered_map<std::string, sorgente> sorgenti;
++    std::unordered_map<std::string, size_t>   max_famiglia; // family -> max tensor bytes
++    std::unordered_map<std::string, area *>   aree;
++    std::unordered_map<const ggml_tensor *, tensore> tensori;
++    // experts of each layer: family -> tensor
++    std::unordered_map<int, std::vector<tensore *>> esperti;
++    const ggml_tensor * tok = nullptr;
++    int n_thread = 4;
++
++    std::atomic<uint64_t> byte_letti{0};
++    std::atomic<uint64_t> ns_lettura{0};
++    uint64_t byte_staging = 0;
++    uint64_t esperti_letti = 0;
++    uint64_t esperti_trovati = 0;
++
++    std::vector<int32_t> map_tmp; // row remap scratch
++};
++
++stato & S() {
++    static stato s;
++    return s;
++}
++
++// rows in a row staging: enough for 64 PLE heads x 512 tokens
++constexpr size_t RIGHE_MAX = 64*512;
++
++std::string famiglia(const std::string & name, int * layer) {
++    *layer = -1;
++    if (name.rfind("blk.", 0) == 0) {
++        const size_t p = name.find('.', 4);
++        if (p != std::string::npos) {
++            *layer = atoi(name.c_str() + 4);
++            return name.substr(p + 1);
++        }
++    }
++    return name;
++}
++
++bool is_righe(const std::string & fam) {
++    return fam == "per_layer_token_embd.weight" || fam == "token_embd.weight";
++}
++
++void leggi_tutto(std::vector<lettura> & jobs) {
++    if (jobs.empty()) {
++        return;
++    }
++    auto & s = S();
++    const auto t0 = std::chrono::steady_clock::now();
++
++    std::atomic<size_t> next{0};
++    std::atomic<bool> errore{false};
++    auto lavoro = [&]() {
++        for (;;) {
++            const size_t i = next.fetch_add(1);
++            if (i >= jobs.size()) {
++                break;
++            }
++            const auto & j = jobs[i];
++            size_t done = 0;
++            while (done < j.size) {
++                const ssize_t r = pread(j.fd, j.dst + done, j.size - done, (off_t) (j.offs + done));
++                if (r <= 0) {
++                    errore = true;
++                    break;
++                }
++                done += (size_t) r;
++            }
++        }
++    };
++
++    const int n = (int) std::min<size_t>(s.n_thread, jobs.size());
++    std::vector<std::thread> th;
++    for (int i = 1; i < n; ++i) {
++        th.emplace_back(lavoro);
++    }
++    lavoro();
++    for (auto & t : th) {
++        t.join();
++    }
++
++    uint64_t tot = 0;
++    for (const auto & j : jobs) {
++        tot += j.size;
++    }
++    s.byte_letti += tot;
++    s.ns_lettura += (uint64_t) std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
++
++    if (errore) {
++        GGML_ABORT("mira disco: lettura dal file del modello fallita");
++    }
++}
++
++// buffer type
++
++const char * buft_name(ggml_backend_buffer_type_t) {
++    return "MIRA_DISCO";
++}
++
++void buf_free(ggml_backend_buffer_t buffer) {
++    free(buffer->context);
++}
++
++void * buf_base(ggml_backend_buffer_t buffer) {
++    return buffer->context;
++}
++
++enum ggml_status buf_init_tensor(ggml_backend_buffer_t, ggml_tensor * t) {
++    if (t->view_src) {
++        return GGML_STATUS_SUCCESS;
++    }
++    auto & s = S();
++    std::lock_guard<std::mutex> lock(s.m);
++
++    const std::string name = ggml_get_name(t);
++    auto it = s.sorgenti.find(name);
++    if (it == s.sorgenti.end()) {
++        LLAMA_LOG_ERROR("mira disco: tensor %s not found in the model files\n", name.c_str());
++        return GGML_STATUS_FAILED;
++    }
++    if (it->second.size != ggml_nbytes(t)) {
++        LLAMA_LOG_ERROR("mira disco: tensor %s has %zu bytes on disk, %zu expected\n", name.c_str(), it->second.size, ggml_nbytes(t));
++        return GGML_STATUS_FAILED;
++    }
++
++    int layer;
++    const std::string fam = famiglia(name, &layer);
++    const bool righe = is_righe(fam);
++    if (!righe && (fam.find("_exps.") == std::string::npos || layer < 0 || ggml_n_dims(t) != 3)) {
++        LLAMA_LOG_ERROR("mira disco: tensor %s is neither an expert tensor nor a row table\n", name.c_str());
++        return GGML_STATUS_FAILED;
++    }
++
++    area *& a = s.aree[fam];
++    if (!a) {
++        a = new area();
++        a->size = righe ? std::min<size_t>(ggml_nbytes(t), RIGHE_MAX*t->nb[1]) : s.max_famiglia[fam];
++        void * mem = nullptr;
++        if (posix_memalign(&mem, 16384, a->size) != 0) {
++            mem = nullptr;
++        }
++        a->data = (uint8_t *) mem;
++        if (!a->data) {
++            LLAMA_LOG_ERROR("mira disco: cannot allocate %zu bytes of staging for %s\n", a->size, fam.c_str());
++            return GGML_STATUS_ALLOC_FAILED;
++        }
++        if (!righe) {
++            a->owner.assign(t->ne[2], -1);
++        }
++        s.byte_staging += a->size;
++        LLAMA_LOG_INFO("mira disco: staging %s %.1f MiB\n", fam.c_str(), a->size/1024.0/1024.0);
++    }
++    if (!righe && (size_t) t->ne[2] > a->owner.size()) {
++        a->owner.resize(t->ne[2], -1);
++    }
++
++    tensore & x = s.tensori[t];
++    x.t     = t;
++    x.src   = it->second;
++    x.layer = layer;
++    x.a     = a;
++    x.righe = righe;
++
++    if (!righe) {
++        s.esperti[layer].push_back(&x);
++    } else if (fam == "token_embd.weight") {
++        s.tok = t;
++    }
++
++    t->data = a->data;
++    return GGML_STATUS_SUCCESS;
++}
++
++void buf_memset_tensor(ggml_backend_buffer_t, ggml_tensor *, uint8_t, size_t, size_t) {}
++void buf_set_tensor(ggml_backend_buffer_t, ggml_tensor *, const void *, size_t, size_t) {}
++
++void buf_get_tensor(ggml_backend_buffer_t, const ggml_tensor * t, void * data, size_t offset, size_t size) {
++    // read straight from the file
++    auto & s = S();
++    auto it = s.tensori.find(t);
++    GGML_ASSERT(it != s.tensori.end());
++    std::vector<lettura> j = { { it->second.src.fd, it->second.src.offs + offset, size, (uint8_t *) data } };
++    leggi_tutto(j);
++}
++
++void buf_clear(ggml_backend_buffer_t, uint8_t) {}
++
++const ggml_backend_buffer_i buf_iface = {
++    /* .free_buffer   = */ buf_free,
++    /* .get_base      = */ buf_base,
++    /* .init_tensor   = */ buf_init_tensor,
++    /* .memset_tensor = */ buf_memset_tensor,
++    /* .set_tensor    = */ buf_set_tensor,
++    /* .get_tensor    = */ buf_get_tensor,
++    /* .set_tensor_2d = */ nullptr,
++    /* .get_tensor_2d = */ nullptr,
++    /* .cpy_tensor    = */ nullptr,
++    /* .clear         = */ buf_clear,
++    /* .reset         = */ nullptr,
++    /* .set_tensor_n  = */ nullptr,
++    /* .get_tensor_n  = */ nullptr,
++    /* .cpy_tensor_n  = */ nullptr,
++};
++
++constexpr size_t ALLINEAMENTO = 64;
++
++ggml_backend_buffer_t buft_alloc(ggml_backend_buffer_type_t buft, size_t size) {
++    // only the bookkeeping slots: the data lives in the staging areas
++    // aligned base: the linear allocator aligns the offsets from it and the size has no slack
++    void * mem = nullptr;
++    if (posix_memalign(&mem, ALLINEAMENTO, std::max<size_t>(size, ALLINEAMENTO)) != 0) {
++        return nullptr;
++    }
++    memset(mem, 0, std::max<size_t>(size, ALLINEAMENTO));
++    return ggml_backend_buffer_init(buft, buf_iface, mem, size);
++}
++
++size_t buft_alignment(ggml_backend_buffer_type_t) {
++    return ALLINEAMENTO;
++}
++
++size_t buft_alloc_size(ggml_backend_buffer_type_t, const ggml_tensor *) {
++    return ALLINEAMENTO;
++}
++
++bool buft_is_host(ggml_backend_buffer_type_t) {
++    return true;
++}
++
++ggml_backend_buffer_type buft_disco = {
++    /* .iface = */ {
++        /* .get_name         = */ buft_name,
++        /* .alloc_buffer     = */ buft_alloc,
++        /* .alloc_buffer_n   = */ nullptr,
++        /* .get_alignment    = */ buft_alignment,
++        /* .get_max_size     = */ nullptr,
++        /* .get_alloc_size   = */ buft_alloc_size,
++        /* .get_alloc_size_n = */ nullptr,
++        /* .is_host          = */ buft_is_host,
++    },
++    /* .device  = */ nullptr,
++    /* .context = */ nullptr,
++};
++
++// unique rows: reads them into the staging of t and rewrites idx
++bool leggi_righe(const ggml_tensor * t, int32_t * idx, size_t n) {
++    auto & s = S();
++    auto it = s.tensori.find(t);
++    if (it == s.tensori.end()) {
++        return false;
++    }
++    tensore & x = it->second;
++    const size_t row = t->nb[1];
++    const size_t cap = x.a->size / row;
++
++    std::unordered_map<int32_t, int32_t> pos;
++    pos.reserve(n*2);
++    std::vector<lettura> jobs;
++    for (size_t i = 0; i < n; ++i) {
++        const int32_t r = idx[i];
++        GGML_ASSERT(r >= 0 && r < t->ne[1]);
++        auto p = pos.find(r);
++        if (p == pos.end()) {
++            const int32_t k = (int32_t) pos.size();
++            GGML_ASSERT((size_t) k < cap && "mira disco: too many rows for the staging, lower n_ubatch");
++            pos.emplace(r, k);
++            jobs.push_back({ x.src.fd, x.src.offs + (size_t) r*row, row, x.a->data + (size_t) k*row });
++            idx[i] = k;
++        } else {
++            idx[i] = p->second;
++        }
++    }
++    // merge contiguous reads (sorted by file offset)
++    std::sort(jobs.begin(), jobs.end(), [](const lettura & a, const lettura & b) { return a.offs < b.offs; });
++    leggi_tutto(jobs);
++    return true;
++}
++
++} // namespace
++
++extern "C" {
++
++ggml_backend_buffer_type_t llama_mira_disco_buft(void) {
++    return &buft_disco;
++}
++
++int llama_mira_disco_apri(const char * const * paths, int n_paths, int n_thread_lettura) {
++    llama_mira_disco_chiudi();
++    auto & s = S();
++    s.n_thread = n_thread_lettura > 0 ? n_thread_lettura : 4;
++
++    for (int i = 0; i < n_paths; ++i) {
++        gguf_init_params params = { /*.no_alloc =*/ true, /*.ctx =*/ nullptr };
++        gguf_context * g = gguf_init_from_file(paths[i], params);
++        if (!g) {
++            LLAMA_LOG_ERROR("mira disco: cannot read the gguf header of %s\n", paths[i]);
++            return -1;
++        }
++        const int fd = open(paths[i], O_RDONLY);
++        if (fd < 0) {
++            gguf_free(g);
++            return -2;
++        }
++        s.fds.push_back(fd);
++        const size_t base = gguf_get_data_offset(g);
++        const int64_t n = gguf_get_n_tensors(g);
++        for (int64_t k = 0; k < n; ++k) {
++            const std::string name = gguf_get_tensor_name(g, k);
++            sorgente src;
++            src.fd   = fd;
++            src.offs = base + gguf_get_tensor_offset(g, k);
++            src.size = gguf_get_tensor_size(g, k);
++            s.sorgenti[name] = src;
++            int layer;
++            const std::string fam = famiglia(name, &layer);
++            auto & m = s.max_famiglia[fam];
++            m = std::max(m, src.size);
++        }
++        gguf_free(g);
++    }
++    return 0;
++}
++
++void llama_mira_disco_chiudi(void) {
++    auto & s = S();
++    std::lock_guard<std::mutex> lock(s.m);
++    for (int fd : s.fds) {
++        close(fd);
++    }
++    s.fds.clear();
++    s.sorgenti.clear();
++    s.max_famiglia.clear();
++    for (auto & [_, a] : s.aree) {
++        free(a->data);
++        delete a;
++    }
++    s.aree.clear();
++    s.tensori.clear();
++    s.esperti.clear();
++    s.tok = nullptr;
++    s.byte_letti = 0;
++    s.ns_lettura = 0;
++    s.byte_staging = 0;
++    s.esperti_letti = 0;
++    s.esperti_trovati = 0;
++}
++
++bool llama_mira_disco_cb_eval(ggml_tensor * t, bool ask, void *) {
++    static const char pref[] = "ffn_moe_topk-";
++    if (strncmp(t->name, pref, sizeof(pref) - 1) != 0) {
++        return false;
++    }
++    const int il = atoi(t->name + sizeof(pref) - 1);
++    auto & s = S();
++    auto it = s.esperti.find(il);
++    if (it == s.esperti.end()) {
++        return false;
++    }
++    if (ask) {
++        return true;
++    }
++
++    GGML_ASSERT(t->type == GGML_TYPE_I32);
++    const int64_t n_used = t->ne[0];
++    const int64_t n_tok  = t->ne[1];
++
++    std::vector<int32_t> scelti;
++    for (int64_t j = 0; j < n_tok; ++j) {
++        const int32_t * row = (const int32_t *) ((const char *) t->data + j*t->nb[1]);
++        for (int64_t k = 0; k < n_used; ++k) {
++            scelti.push_back(row[k]);
++        }
++    }
++    std::sort(scelti.begin(), scelti.end());
++    scelti.erase(std::unique(scelti.begin(), scelti.end()), scelti.end());
++
++    std::vector<lettura> jobs;
++    for (tensore * x : it->second) {
++        const size_t sz = x->t->nb[2];
++        for (int32_t e : scelti) {
++            GGML_ASSERT(e >= 0 && e < x->t->ne[2]);
++            if (x->a->owner[e] == il) {
++                s.esperti_trovati++;
++                continue;
++            }
++            x->a->owner[e] = il;
++            s.esperti_letti++;
++            jobs.push_back({ x->src.fd, x->src.offs + (size_t) e*sz, sz, x->a->data + (size_t) e*sz });
++        }
++    }
++    leggi_tutto(jobs);
++    return true;
++}
++
++void llama_mira_disco_stat(uint64_t * byte_letti, double * secondi, uint64_t * byte_staging,
++                           uint64_t * esperti_letti, uint64_t * esperti_trovati) {
++    auto & s = S();
++    if (byte_letti)      *byte_letti      = s.byte_letti;
++    if (secondi)         *secondi         = s.ns_lettura / 1e9;
++    if (byte_staging)    *byte_staging    = s.byte_staging;
++    if (esperti_letti)   *esperti_letti   = s.esperti_letti;
++    if (esperti_trovati) *esperti_trovati = s.esperti_trovati;
++}
++
++} // extern "C"
++
++bool llama_mira_disco_buffer(const ggml_tensor * t) {
++    return t->buffer && t->buffer->buft == &buft_disco;
++}
++
++bool llama_mira_disco_righe(const ggml_tensor * t, int32_t * idx, size_t n) {
++    if (!t || !llama_mira_disco_buffer(t)) {
++        return false;
++    }
++    return leggi_righe(t, idx, n);
++}
++
++bool llama_mira_disco_token(int32_t * ids, size_t n) {
++    auto & s = S();
++    if (!s.tok) {
++        return false;
++    }
++    return leggi_righe(s.tok, ids, n);
++}
+diff --git a/src/llama-mira-disco.h b/src/llama-mira-disco.h
+new file mode 100644
+index 0000000..ddda82b
+--- /dev/null
++++ b/src/llama-mira-disco.h
+@@ -0,0 +1,41 @@
++#pragma once
++
++// Mira «disco»: weights that stay on disk and are read with pread when a graph needs them.
++// For phones whose virtual address space is too small to mmap the model (iOS: ~6 GB per mapping).
++//  - expert tensors (ffn_*_exps): after the router of a layer picks its experts (eval callback on
++//    "ffn_moe_topk-N"), only those experts are read into a staging buffer shared by all layers
++//  - row tables (per_layer_token_embd, token_embd): the rows that a ubatch gathers are read into a
++//    small staging buffer and the row ids are remapped to it
++// Usage: llama_mira_disco_apri(paths) before loading, tensor_buft_overrides -> llama_mira_disco_buft(),
++// load_mode NONE, lazy_mode OFF, cb_eval = llama_mira_disco_cb_eval, CPU only.
++
++#include "llama.h"
++
++#include <cstddef>
++#include <cstdint>
++
++struct ggml_tensor;
++
++extern "C" {
++
++LLAMA_API ggml_backend_buffer_type_t llama_mira_disco_buft(void);
++
++// opens the gguf files (all splits) and indexes their tensors; returns 0 or a negative error
++LLAMA_API int  llama_mira_disco_apri(const char * const * paths, int n_paths, int n_thread_lettura);
++LLAMA_API void llama_mira_disco_chiudi(void);
++
++// eval callback for llama_context_params.cb_eval
++LLAMA_API bool llama_mira_disco_cb_eval(struct ggml_tensor * t, bool ask, void * user_data);
++
++// statistics: bytes read, seconds spent reading, staging bytes, experts read / hit
++LLAMA_API void llama_mira_disco_stat(uint64_t * byte_letti, double * secondi, uint64_t * byte_staging,
++                                     uint64_t * esperti_letti, uint64_t * esperti_trovati);
++
++}
++
++// internal hooks (llama-graph.cpp, models/qwen4exp.cpp, llama-model-loader.cpp)
++bool llama_mira_disco_buffer(const struct ggml_tensor * t);
++// t is a row table on disk: read rows idx[0..n) into its staging and rewrite idx to staging rows
++bool llama_mira_disco_righe(const struct ggml_tensor * t, int32_t * idx, size_t n);
++// token ids for token_embd: same as above if token_embd is on disk
++bool llama_mira_disco_token(int32_t * ids, size_t n);
+diff --git a/src/llama-model-loader.cpp b/src/llama-model-loader.cpp
+index ca75d58..47e451c 100644
+--- a/src/llama-model-loader.cpp
++++ b/src/llama-model-loader.cpp
+@@ -1,4 +1,5 @@
+ #include "llama-model-loader.h"
++#include "llama-mira-disco.h"
+ 
+ #include "ggml-alloc.h"
+ #include "ggml.h"
+@@ -1879,6 +1880,12 @@ bool llama_model_loader::load_all_data(
+ 
+         size_t n_size = ggml_nbytes(cur);
+ 
++        // mira disco: the data stays on disk, it is read when a graph needs it
++        if (llama_mira_disco_buffer(cur)) {
++            size_done += n_size;
++            continue;
++        }
++
+         const bool from_mapping = use_mmap || lazy.has(cur);
+ 
+         if (from_mapping) {
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index 215b78a..0bd4586 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -1,5 +1,6 @@
+ #include "models.h"
+ #include "llama-impl.h"
++#include "llama-mira-disco.h"
+ #include "llama-memory-hybrid-idx.h"
+ #include "llama-memory-recurrent.h"
+ 
+@@ -1377,7 +1378,9 @@ void llm_graph_input_qwen4exp_ple::set_input(const llama_ubatch * ubatch) {
+         ggml_tensor * ple = model.per_layer_tok_embd;
+ 
+         const bool prefetch = model.can_prefetch.count(ple);
+-        if (prefetch) {
++        if (llama_mira_disco_righe(ple, idx.data(), idx.size())) {
++            // read from disk into the staging rows, idx now points there
++        } else if (prefetch) {
+             llama_prefetch_rows(ple, idx.data(), idx.size());
+         }
+     }

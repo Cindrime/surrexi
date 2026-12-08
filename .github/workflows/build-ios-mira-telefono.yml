@@ -31,6 +31,8 @@ jobs:
           git init -q llama.cpp && cd llama.cpp
           git remote add origin https://github.com/ggml-org/llama.cpp.git
           git fetch -q --depth 1 origin "$LLAMA_CPP_COMMIT" && git checkout -q FETCH_HEAD
+          # Mira «disco»: esperti e tabelle letti a pezzi dal disco (iOS non lascia mappare il file intero)
+          git apply --verbose ../packages/mira_locale/llama_patch/mira-disco.patch
           # solo iPhone vero: niente simulatore, Mac, visionOS, tvOS (molto più veloce)
           LLAMA_BUILD_MTMD=OFF ./build-xcframework.sh ios-device
           mkdir -p ../packages/mira_locale/ios/Frameworks
@@ -73,6 +75,7 @@ jobs:
           test -f Payload/Runner.app/Frameworks/llama.framework/llama
           test -f Payload/Runner.app/Frameworks/mira_locale.framework/mira_locale
           nm -gU Payload/Runner.app/Frameworks/mira_locale.framework/mira_locale | grep -q _ml_carica
+          nm -gU Payload/Runner.app/Frameworks/llama.framework/llama | grep -q _llama_mira_disco_apri
           # memoria in più per l'app (Sideloadly la tiene se l'account Apple lo consente)
           cat > ent.plist <<'EOF'
           <?xml version="1.0" encoding="UTF-8"?>

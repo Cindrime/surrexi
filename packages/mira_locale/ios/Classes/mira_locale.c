@@ -63,7 +63,39 @@ static size_t  g_picco      = 0;
 static llama_token g_prossimo = -1;
 
 // gli esperti MoE (ffn_*_exps) restano nella memoria della CPU, cioè nel file mappato
-static struct llama_model_tensor_buft_override g_override[2];
+static struct llama_model_tensor_buft_override g_override[4];
+static int g_disco = 0;
+
+// Mira «disco» (patch di llama.cpp, src/llama-mira-disco.cpp): esperti e tabelle restano sul disco
+// e si leggono a pezzi quando servono. Serve perché iOS non lascia mappare il file intero.
+ggml_backend_buffer_type_t llama_mira_disco_buft(void);
+int  llama_mira_disco_apri(const char * const * paths, int n_paths, int n_thread_lettura);
+void llama_mira_disco_chiudi(void);
+bool llama_mira_disco_cb_eval(struct ggml_tensor * t, bool ask, void * user_data);
+void llama_mira_disco_stat(uint64_t * byte_letti, double * secondi, uint64_t * byte_staging,
+                           uint64_t * esperti_letti, uint64_t * esperti_trovati);
+
+// i pezzi del modello: «nome-00001-of-00003.gguf» -> tutti e tre
+static int pezzi_modello(const char * percorso, char pezzi[][1024], int max) {
+    const char * of = strstr(percorso, "-of-");
+    int n = 1;
+    if (of && of - percorso > 6) {
+        n = atoi(of + 4);
+    }
+    if (n <= 1 || n > max) {
+        snprintf(pezzi[0], 1024, "%s", percorso);
+        return 1;
+    }
+    char prefisso[1024];
+    if (llama_split_prefix(prefisso, sizeof prefisso, percorso, 0, n) <= 0) {
+        snprintf(pezzi[0], 1024, "%s", percorso);
+        return 1;
+    }
+    for (int i = 0; i < n; i++) {
+        llama_split_path(pezzi[i], 1024, prefisso, i, n);
+    }
+    return n;
+}
 
 static double ora(void) {
     struct timespec ts;
@@ -134,6 +166,7 @@ ML_EXPORT void ml_libera(void) {
     if (g_smpl)  { llama_sampler_free(g_smpl); g_smpl = NULL; }
     if (g_ctx)   { llama_free(g_ctx);          g_ctx  = NULL; }
     if (g_model) { llama_model_free(g_model);  g_model = NULL; }
+    if (g_disco) { llama_mira_disco_chiudi(); g_disco = 0; }
     g_vocab = NULL;
     g_finito = 1;
 }
@@ -153,7 +186,31 @@ ML_EXPORT int ml_carica(const char * percorso, int n_ctx, int gpu, int esperti_c
     mp.load_mode    = LLAMA_LOAD_MODE_MMAP;
     mp.lazy_mode    = lazy_on ? LLAMA_LAZY_MODE_ON : LLAMA_LAZY_MODE_AUTO;
     mp.load_mtp     = false;
-    if (esperti_cpu) {
+    g_disco = esperti_cpu == 2;
+    if (g_disco) {
+        // tutto sul processore, niente mappatura: i pesi grandi restano sul disco
+        static char pezzi[8][1024];
+        const char * pp[8];
+        int n = pezzi_modello(percorso, pezzi, 8);
+        for (int i = 0; i < n; i++) pp[i] = pezzi[i];
+        if (llama_mira_disco_apri(pp, n, 4) != 0) {
+            errore("Non riesco ad aprire i pezzi del modello (%d)", n);
+            return -1;
+        }
+        mp.n_gpu_layers = 0;
+        mp.load_mode    = LLAMA_LOAD_MODE_NONE;
+        mp.lazy_mode    = LLAMA_LAZY_MODE_OFF;
+        g_override[0].pattern = "\\.ffn_(up|down|gate|gate_up)_(ch|)exps\\.weight$";
+        g_override[0].buft    = llama_mira_disco_buft();
+        g_override[1].pattern = "^per_layer_token_embd\\.weight$";
+        g_override[1].buft    = llama_mira_disco_buft();
+        g_override[2].pattern = "^token_embd\\.weight$";
+        g_override[2].buft    = llama_mira_disco_buft();
+        g_override[3].pattern = NULL;
+        g_override[3].buft    = NULL;
+        mp.tensor_buft_overrides = g_override;
+        gpu = 0;
+    } else if (esperti_cpu) {
         g_override[0].pattern = "\\.ffn_(up|down|gate|gate_up)_(ch|)exps";
         g_override[0].buft    = ggml_backend_cpu_buffer_type();
         g_override[1].pattern = NULL;
@@ -179,6 +236,10 @@ ML_EXPORT int ml_carica(const char * percorso, int n_ctx, int gpu, int esperti_c
     cp.n_threads_batch = cp.n_threads;
     cp.offload_kqv     = gpu ? true : false;
     cp.no_perf         = false;
+    if (g_disco) {
+        cp.cb_eval           = llama_mira_disco_cb_eval;
+        cp.cb_eval_user_data = NULL;
+    }
     g_ctx = llama_init_from_model(g_model, cp);
     aggiorna_picco();
     if (!g_ctx) {
@@ -300,8 +361,16 @@ ML_EXPORT const char * ml_stato(void) {
     if (m > g_picco) g_picco = m;
     double vel = g_t_gen > 0 ? g_generati / g_t_gen : 0;
     double vel_p = g_t_prefill > 0 ? g_n_prompt / g_t_prefill : 0;
-    snprintf(g_stato, sizeof g_stato,
-        "{\"caricato\":%s,\"memoria_mb\":%.0f,\"picco_mb\":%.0f,\"disponibile_mb\":%.0f,"
+    uint64_t d_byte = 0, d_staging = 0, d_letti = 0, d_trovati = 0;
+    double d_s = 0;
+    if (g_disco) llama_mira_disco_stat(&d_byte, &d_s, &d_staging, &d_letti, &d_trovati);
+    int k = snprintf(g_stato, sizeof g_stato,
+        "{\"disco\":%s,\"disco_mb_letti\":%.0f,\"disco_s\":%.1f,\"staging_mb\":%.0f,"
+        "\"esperti_letti\":%llu,\"esperti_trovati\":%llu,",
+        g_disco ? "true" : "false", d_byte / 1048576.0, d_s, d_staging / 1048576.0,
+        (unsigned long long) d_letti, (unsigned long long) d_trovati);
+    snprintf(g_stato + k, sizeof g_stato - k,
+        "\"caricato\":%s,\"memoria_mb\":%.0f,\"picco_mb\":%.0f,\"disponibile_mb\":%.0f,"
         "\"carica_s\":%.1f,\"prompt_token\":%d,\"lettura_s\":%.1f,\"lettura_tps\":%.1f,"
         "\"generati\":%d,\"scrittura_s\":%.1f,\"scrittura_tps\":%.2f,\"finito\":%s}",
         g_ctx ? "true" : "false", m / 1048576.0, g_picco / 1048576.0, disponibile() / 1048576.0,

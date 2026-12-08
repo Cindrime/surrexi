@@ -41,7 +41,8 @@ class _PaginaInizioState extends State<PaginaInizio> {
   String? _errore;
   String _log = '';
   bool _apertura = false;
-  bool _gpu = true;
+  bool _gpu = false;
+  bool _pezzi = true;
   int _contesto = 4096;
   double _spazio = -1;
 
@@ -102,7 +103,7 @@ class _PaginaInizioState extends State<PaginaInizio> {
       final percorso = await primoPezzo(v);
       if (MiraLocale.istanza.percorsoCaricato != percorso) {
         await MiraLocale.istanza.libera();
-        await MiraLocale.istanza.carica(percorso, opzioni: OpzioniMiraLocale(gpu: _gpu, contesto: _contesto));
+        await MiraLocale.istanza.carica(percorso, opzioni: OpzioniMiraLocale(gpu: _gpu, contesto: _contesto, letturaAPezzi: _pezzi));
       }
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaChat(versione: v)));
@@ -140,10 +141,17 @@ class _PaginaInizioState extends State<PaginaInizio> {
         for (final v in versioni) _schedaVersione(v),
         const SizedBox(height: 8),
         SwitchListTile(
+          title: const Text('Lettura a pezzi dal disco'),
+          subtitle: const Text('Accesa = Mira legge dal disco solo gli esperti che le servono (consigliato sull\'iPhone). '
+              'Spenta = vecchio metodo che mappa il file intero.'),
+          value: _pezzi,
+          onChanged: _apertura ? null : (x) => setState(() => _pezzi = x),
+        ),
+        SwitchListTile(
           title: const Text('Usa anche la grafica (Metal)'),
           subtitle: const Text('Spenta = solo processore. Utile per confrontare le velocità.'),
-          value: _gpu,
-          onChanged: _apertura ? null : (x) => setState(() => _gpu = x),
+          value: _gpu && !_pezzi,
+          onChanged: _apertura || _pezzi ? null : (x) => setState(() => _gpu = x),
         ),
         ListTile(
           title: const Text('Memoria della conversazione'),

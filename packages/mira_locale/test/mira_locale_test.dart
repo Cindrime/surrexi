@@ -36,6 +36,24 @@ void main() {
     m.chiudi();
   }, skip: salta ? 'serve MIRA_LOCALE_LIB e MIRA_LOCALE_MODELLO' : false);
 
+  test('lettura a pezzi dal disco: stesse parole del caricamento normale', () async {
+    final m = MiraLocale.istanza;
+    final prompt = promptQwen4(const [MessaggioLocale('user', 'Raccontami una storia')]);
+    Future<String> scrivi(bool pezzi) async {
+      await m.carica(modello, opzioni: OpzioniMiraLocale(gpu: false, contesto: 512, thread: 2, letturaAPezzi: pezzi));
+      final t = (await m.genera(prompt, maxToken: 24, topK: 1).toList()).join();
+      final st = await m.stato();
+      expect(st['disco'], pezzi);
+      if (pezzi) expect(st['esperti_letti'], greaterThan(0));
+      await m.libera();
+      return t;
+    }
+    final normale = await scrivi(false);
+    final pezzi = await scrivi(true);
+    expect(pezzi, normale);
+    m.chiudi();
+  }, skip: salta ? 'serve MIRA_LOCALE_LIB e MIRA_LOCALE_MODELLO' : false);
+
   test('errore leggibile se il file non esiste', () async {
     final m = MiraLocale.istanza;
     await expectLater(m.carica('/non/esiste.gguf'), throwsA(isA<ErroreMiraLocale>()));

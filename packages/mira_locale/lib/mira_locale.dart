@@ -58,6 +58,7 @@ class OpzioniMiraLocale {
     this.espertiDalDisco = true,
     this.thread = 4,
     this.tabellaDalDisco = true,
+    this.letturaAPezzi = true,
   });
   final int contesto;
   final bool gpu;
@@ -65,12 +66,17 @@ class OpzioniMiraLocale {
   final int thread;
   final bool tabellaDalDisco;
 
+  /// Esperti e tabelle letti a pezzi dal disco quando servono, senza mappare il file
+  /// (iOS concede al massimo ~6 GB per mappatura). Solo processore.
+  final bool letturaAPezzi;
+
   Map<String, Object> toJson() => {
         'contesto': contesto,
         'gpu': gpu,
         'espertiDalDisco': espertiDalDisco,
         'thread': thread,
         'tabellaDalDisco': tabellaDalDisco,
+        'letturaAPezzi': letturaAPezzi,
       };
 }
 
@@ -256,7 +262,7 @@ void _lavoratore(SendPort risposte) {
           final o = jsonDecode(d[1] as String) as Map<String, dynamic>;
           final p = (d[0] as String).toNativeUtf8();
           final r = n.carica(p, o['contesto'] as int, (o['gpu'] as bool) ? 1 : 0,
-              (o['espertiDalDisco'] as bool) ? 1 : 0, o['thread'] as int, (o['tabellaDalDisco'] as bool) ? 1 : 0);
+              (o['letturaAPezzi'] as bool? ?? false) ? 2 : ((o['espertiDalDisco'] as bool) ? 1 : 0), o['thread'] as int, (o['tabellaDalDisco'] as bool) ? 1 : 0);
           malloc.free(p);
           if (r != 0) {
             risposte.send([id, 'errore', _leggi(n.errore()), _leggi(n.log())]);
