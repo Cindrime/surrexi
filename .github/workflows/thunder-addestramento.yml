@@ -116,7 +116,7 @@ jobs:
               scp ${o#-n } -P "$porta" /tmp/copia/elenco.txt ubuntu@"$ip":/tmp/elenco.txt
               ssh $o -p "$porta" ubuntu@"$ip" "cd / && tr '\\n' '\\0' < /tmp/elenco.txt | sudo xargs -0 sha256sum" | sort -k2 > /tmp/copia/src.sha
               ssh ${o#-n } -p "$dporta" ubuntu@"$dip" "sudo mkdir -p /workspace/mira-addestramento/da-$UUID/tutto && sudo tar xf - -C /workspace/mira-addestramento/da-$UUID/tutto" < $T
-              ssh $o -p "$dporta" ubuntu@"$dip" "cd /workspace/mira-addestramento/da-$UUID/tutto && sudo find . -type f -print0 | sudo xargs -0 sha256sum && sync" | sed 's#  \./#  #' | sort -k2 > /tmp/copia/dst.sha
+              ssh $o -p "$dporta" ubuntu@"$dip" "sudo bash -c 'cd /workspace/mira-addestramento/da-$UUID/tutto && find . -type f -print0 | xargs -0 sha256sum && sync'" | sed 's#  \./#  #' | sort -k2 > /tmp/copia/dst.sha
               echo "file sorgente: $(wc -l < /tmp/copia/src.sha)  file destinazione: $(wc -l < /tmp/copia/dst.sha)"
               echo "differenze (sorgente<, destinazione>):"; diff /tmp/copia/src.sha /tmp/copia/dst.sha | sed 's/token/tk/g' | head -40
               diff -q /tmp/copia/src.sha /tmp/copia/dst.sha >/dev/null && echo "COPIA COMPLETA: tutte le impronte uguali"
