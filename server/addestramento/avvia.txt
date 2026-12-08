@@ -1,2 +1,2 @@
-# 02:35:20
+# 02:40:15 riprova
 5qbvdn14 riavvia-llama-lora.sh
