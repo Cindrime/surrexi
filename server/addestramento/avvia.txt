@@ -1,2 +1,3 @@
-# 00:50:18
-xzhedmzm togli-stop.sh
+# 00:52:01
+5qbvdn14 metti-stop.sh
+xzhedmzm metti-stop.sh
