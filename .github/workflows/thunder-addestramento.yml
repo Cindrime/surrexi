@@ -102,7 +102,7 @@ jobs:
               # «sorgente copiatutto destinazione»: TUTTO /workspace della sorgente (tranne pesi riscaricabili, venv, gguf)
               # + /opt/mira in /workspace/mira-addestramento/da-<sorgente>/tutto/ della destinazione, confronto impronte file per file.
               mkdir -p /tmp/copia; T=/tmp/copia/$UUID-tutto.tar
-              ESC="--exclude=workspace/modello --exclude=workspace/cache-huggingface --exclude=workspace/mira-addestramento/venv --exclude=workspace/lost+found --exclude=optimizer* --exclude=*.gguf"
+              ESC="--exclude=workspace/modello --exclude=workspace/cache-huggingface --exclude=workspace/mira-addestramento/venv --exclude=workspace/lost+found --exclude=optimizer* --exclude=*.gguf --exclude=opt/mira/cudalib --exclude=opt/mira/llama-*"
               ssh $o -p "$porta" ubuntu@"$ip" "cd / && sudo tar cf - $ESC workspace \$(ls -d opt/mira 2>/dev/null) 2>/dev/null" > $T || true
               ls -la $T
               tar tf $T | grep -v '/$' | sort > /tmp/copia/elenco.txt; wc -l < /tmp/copia/elenco.txt
@@ -115,8 +115,8 @@ jobs:
               # impronte sulla sorgente degli stessi file messi nel tar
               scp ${o#-n } -P "$porta" /tmp/copia/elenco.txt ubuntu@"$ip":/tmp/elenco.txt
               ssh $o -p "$porta" ubuntu@"$ip" "cd / && tr '\\n' '\\0' < /tmp/elenco.txt | sudo xargs -0 sha256sum" | sort -k2 > /tmp/copia/src.sha
-              scp ${o#-n } -P "$dporta" $T ubuntu@"$dip":/tmp/copia.tar
-              ssh $o -p "$dporta" ubuntu@"$dip" "sudo mkdir -p /workspace/mira-addestramento/da-$UUID/tutto && sudo tar xf /tmp/copia.tar -C /workspace/mira-addestramento/da-$UUID/tutto && rm -f /tmp/copia.tar && cd /workspace/mira-addestramento/da-$UUID/tutto && sudo find . -type f -print0 | sudo xargs -0 sha256sum && sync" | sed 's#  \./#  #' | sort -k2 > /tmp/copia/dst.sha
+              ssh ${o#-n } -p "$dporta" ubuntu@"$dip" "sudo mkdir -p /workspace/mira-addestramento/da-$UUID/tutto && sudo tar xf - -C /workspace/mira-addestramento/da-$UUID/tutto" < $T
+              ssh $o -p "$dporta" ubuntu@"$dip" "cd /workspace/mira-addestramento/da-$UUID/tutto && sudo find . -type f -print0 | sudo xargs -0 sha256sum && sync" | sed 's#  \./#  #' | sort -k2 > /tmp/copia/dst.sha
               echo "file sorgente: $(wc -l < /tmp/copia/src.sha)  file destinazione: $(wc -l < /tmp/copia/dst.sha)"
               echo "differenze (sorgente<, destinazione>):"; diff /tmp/copia/src.sha /tmp/copia/dst.sha | sed 's/token/tk/g' | head -40
               diff -q /tmp/copia/src.sha /tmp/copia/dst.sha >/dev/null && echo "COPIA COMPLETA: tutte le impronte uguali"
