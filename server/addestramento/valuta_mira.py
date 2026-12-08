@@ -12,6 +12,7 @@ import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("DATI", "")
 import addestra_mira as A
+A.SENZA_PENSIERO = "maschera"   # qui si misura solo la perdita sulla risposta, anche per esempi senza ragionamento
 import torch
 from peft import PeftModel
 

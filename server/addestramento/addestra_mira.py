@@ -58,6 +58,10 @@ try:
 except Exception:
     CHIUDI_PENSIERO = None
 FINE_TURNO = tok.convert_tokens_to_ids("<|im_end|>")
+# «salta» (addestramento, predefinito): esempi senza ragionamento esclusi. «maschera»: vecchio modo, solo per misurare
+# la perdita sulla risposta (valuta_mira, set di controllo).
+SENZA_PENSIERO = E("SENZA_PENSIERO", "salta")
+SALTATI = [0]
 
 
 def esempi_liste():
@@ -78,6 +82,12 @@ def esempi_liste():
         if len(tutto) > MAX_TOKEN:
             continue   # mai tagliare: un caso a metà insegna a lasciare le storie senza fine
         etichette = [-100] * len(domanda) + tutto[len(domanda):]
+        if not msg[-1].get("reasoning_content") and SENZA_PENSIERO == "salta":
+            # 8/12: gli esempi senza ragionamento (pensiero vuoto mascherato) hanno insegnato a Mira a rispondere
+            # DENTRO <think> e chiudere subito. Si addestra solo nel formato dell'inferenza: <think>ragionamento
+            # </think> risposta (il ragionamento lo aggiunge aggiungi_pensiero.py). Contati in SALTATI.
+            SALTATI[0] += 1
+            continue
         if not msg[-1].get("reasoning_content") and CHIUDI_PENSIERO is not None:
             # La domanda finisce con <think>: senza ragionamento nell'esempio la risposta comincia con </think>.
             # Non insegnarlo (Mira smetterebbe di ragionare): etichette spente fino al primo </think> compreso.
@@ -101,6 +111,7 @@ def lotti():
     budget = int(E("LOTTO_TOKEN", str(MAX_TOKEN)))
     pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
     tutti = list(esempi_liste())
+    print(f"esempi usati: {len(tutti)}, senza ragionamento saltati: {SALTATI[0]}", flush=True)
     gruppi = []
     for b in range(0, len(tutti), 256):
         blocco = sorted(tutti[b:b + 256], key=lambda x: len(x[0]))
@@ -178,7 +189,7 @@ def main():
         json.dump({"passi": passo, "token": token, "esempi": visti, "secondi": round(time.time() - t0), "dati": DATI,
                    "partenza": PARTENZA, "rango": RANGO, "lr": LR},
                   open(os.path.join(USCITA, "giro.json"), "w"), indent=1)
-        print("salvato", USCITA)
+        print("salvato", USCITA, "- esempi senza ragionamento saltati:", SALTATI[0])
 
 
 if __name__ == "__main__":

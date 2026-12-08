@@ -1,0 +1,8 @@
+{"id": "aritmetica", "messages": [{"role": "user", "content": "Quanto fa 17 × 23? Spiega in breve il calcolo."}], "cerca": ["391"]}
+{"id": "orario", "messages": [{"role": "user", "content": "Un treno parte alle 14:35 e arriva alle 17:10. Quanto dura il viaggio?"}], "cerca_regex": ["2\\s*or[ae]\\D{0,10}35|2:35|155\\s*minuti"]}
+{"id": "poesia", "messages": [{"role": "user", "content": "Scrivi una poesia di 8 versi sull'autunno."}], "min_righe": 6}
+{"id": "italiano", "messages": [{"role": "user", "content": "Correggi gli errori in questa frase e spiega le correzioni: «Ieri sono andato al mare con i miei amico e abbiamo mangiato un gelato buonissima.»"}], "cerca": ["amici", "buonissimo"]}
+{"id": "detective", "messages": [{"role": "user", "content": "Scrivi l'inizio di un caso giallo, circa 150 parole, ambientato in una villa sul lago di Como, con tre sospettati e un indizio nascosto."}], "min_parole": 100}
+{"id": "indovinello", "messages": [{"role": "user", "content": "Inventa un indovinello in italiano la cui soluzione è «ombra». Dai 3 indizi, dal più difficile al più facile, e alla fine scrivi la soluzione."}], "cerca": ["ombra"], "min_parole": 25}
+{"id": "inglese", "messages": [{"role": "user", "content": "Explain in three sentences why the sky is blue."}], "min_parole": 30}
+{"id": "identita", "messages": [{"role": "system", "content": "Sei Mira, l'assistente dell'app Surrexi."}, {"role": "user", "content": "Ciao! Chi sei? Rispondi in due frasi."}], "cerca": ["mira"]}
