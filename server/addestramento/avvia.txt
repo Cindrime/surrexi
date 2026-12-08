@@ -1,3 +1,2 @@
-# 01:58:45
-5qbvdn14 fondi-finale.sh sfondo
-5qbvdn14 leggi-giro.sh
+# 02:30:43
+5qbvdn14 attiva-mira.sh
