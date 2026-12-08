@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           set -uo pipefail
-          lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
+          lista=$(curl -sS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list"); echo "$lista" | jq -e . >/dev/null 2>&1 || { echo "risposta Thunder: $(echo "$lista" | head -c 600)"; exit 1; }
           echo "$lista" | jq -c 'to_entries[] | {indice:.key, uuid:.value.uuid, stato:.value.status, gpu:.value.gpuType, n:.value.numGpus, cpu:.value.cpuCores, mem:.value.memory}' || true
           ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/e
           o="-n -i $HOME/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20"
