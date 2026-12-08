@@ -116,6 +116,15 @@ class _PaginaInizioState extends State<PaginaInizio> {
     }
   }
 
+  Future<void> _diagnosi(VersioneMira v) async {
+    final d = await cartellaVersione(v);
+    final r = MiraLocale.diagnosiMmap([for (final f in v.file) '${d.path}/${f.nome}']);
+    setState(() {
+      _errore = 'Prova memoria (mandala a Claude):';
+      _log = r;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
@@ -180,12 +189,17 @@ class _PaginaInizioState extends State<PaginaInizio> {
                 '${staScaricando ? ' · tieni l\'app aperta, lo schermo resta acceso' : ''}'),
           ],
           const SizedBox(height: 8),
-          Row(children: [
-            if (pronta)
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            if (pronta) ...[
               FilledButton(
                 onPressed: _apertura ? null : () => _apri(v),
                 child: Text(_apertura ? 'Apro Mira…' : 'Parla con Mira'),
-              )
+              ),
+              OutlinedButton(
+                onPressed: _apertura ? null : () => _diagnosi(v),
+                child: const Text('Prova memoria'),
+              ),
+            ]
             else if (staScaricando)
               OutlinedButton(onPressed: () => _incorso?.ferma(), child: const Text('Pausa'))
             else

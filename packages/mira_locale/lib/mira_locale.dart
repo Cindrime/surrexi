@@ -206,6 +206,22 @@ class MiraLocale {
     } catch (_) {}
   }
 
+  /// Diagnosi: quanto file iOS lascia mappare a questa app (spazio di indirizzi).
+  static String diagnosiMmap(List<String> pezzi) {
+    try {
+      final f = _Nativo._libreria().lookupFunction<Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>),
+          Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>)>('ml_diagnosi_mmap');
+      final p = [for (var i = 0; i < 3; i++) (i < pezzi.length ? pezzi[i] : '').toNativeUtf8()];
+      final r = _leggi(f(p[0], p[1], p[2]));
+      for (final x in p) {
+        malloc.free(x);
+      }
+      return r;
+    } catch (e) {
+      return 'diagnosi non disponibile: $e';
+    }
+  }
+
   /// Spazio libero sul telefono in MB, -1 se non si sa.
   static double spazioLiberoMb() {
     try {

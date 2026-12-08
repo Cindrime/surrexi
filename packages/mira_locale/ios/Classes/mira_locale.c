@@ -21,6 +21,7 @@
 #include "ggml-backend.h"
 #endif
 
+#include <errno.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -307,4 +308,70 @@ ML_EXPORT const char * ml_stato(void) {
         g_t_carica, g_n_prompt, g_t_prefill, vel_p,
         g_generati, g_t_gen, vel, g_finito ? "true" : "false");
     return g_stato;
+}
+
+// Diagnosi (8/12): quanto spazio di indirizzi concede iOS a questa app.
+// Prova a mappare il file in sola lettura con dimensioni crescenti e poi tutti i pezzi insieme.
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static char g_diagnosi[2048];
+
+ML_EXPORT const char * ml_diagnosi_mmap(const char * p1, const char * p2, const char * p3) {
+    const char * percorsi[3] = { p1, p2, p3 };
+    int    fd[3]  = { -1, -1, -1 };
+    size_t dim[3] = { 0, 0, 0 };
+    size_t n = 0;
+    n += snprintf(g_diagnosi + n, sizeof g_diagnosi - n, "disponibile %.0f MB; ", disponibile() / 1048576.0);
+    for (int i = 0; i < 3; i++) {
+        if (!percorsi[i] || !percorsi[i][0]) continue;
+        fd[i] = open(percorsi[i], O_RDONLY);
+        struct stat st;
+        if (fd[i] >= 0 && fstat(fd[i], &st) == 0) dim[i] = (size_t) st.st_size;
+    }
+    // pezzo più grande: prima 1 GB, poi raddoppia, poi l'intero file
+    int g = dim[1] > dim[0] ? 1 : 0;
+    if (fd[g] >= 0) {
+        size_t max_ok = 0;
+        size_t prove[] = { 1ull<<30, 2ull<<30, 4ull<<30, 6ull<<30, 8ull<<30, 12ull<<30, 16ull<<30, 20ull<<30, dim[g] };
+        for (size_t k = 0; k < sizeof prove / sizeof prove[0]; k++) {
+            size_t s = prove[k] < dim[g] ? prove[k] : dim[g];
+            void * a = mmap(NULL, s, PROT_READ, MAP_SHARED, fd[g], 0);
+            if (a == MAP_FAILED) {
+                n += snprintf(g_diagnosi + n, sizeof g_diagnosi - n, "mmap %.1f GB NO (%s); ", s / 1073741824.0, strerror(errno));
+                break;
+            }
+            munmap(a, s);
+            max_ok = s;
+            if (s == dim[g]) break;
+        }
+        n += snprintf(g_diagnosi + n, sizeof g_diagnosi - n, "massimo un pezzo: %.1f GB; ", max_ok / 1073741824.0);
+    }
+    // tutti i pezzi mappati insieme (come fa llama.cpp)
+    void * a[3] = { NULL, NULL, NULL };
+    size_t tot = 0;
+    int ok = 1;
+    for (int i = 0; i < 3; i++) {
+        if (fd[i] < 0 || !dim[i]) continue;
+        a[i] = mmap(NULL, dim[i], PROT_READ, MAP_SHARED, fd[i], 0);
+        if (a[i] == MAP_FAILED) { a[i] = NULL; ok = 0; break; }
+        tot += dim[i];
+    }
+    n += snprintf(g_diagnosi + n, sizeof g_diagnosi - n, "tutti insieme: %s (%.1f GB); ", ok ? "OK" : "NO", tot / 1073741824.0);
+    for (int i = 0; i < 3; i++) {
+        if (a[i]) munmap(a[i], dim[i]);
+        if (fd[i] >= 0) close(fd[i]);
+    }
+    // anonimo riservato senza file, per confronto
+    size_t riserva = 0;
+    for (size_t s = 1ull<<30; s <= (64ull<<30); s *= 2) {
+        void * r = mmap(NULL, s, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (r == MAP_FAILED) break;
+        munmap(r, s);
+        riserva = s;
+    }
+    snprintf(g_diagnosi + n, sizeof g_diagnosi - n, "riserva anonima max: %.0f GB", riserva / 1073741824.0);
+    return g_diagnosi;
 }
