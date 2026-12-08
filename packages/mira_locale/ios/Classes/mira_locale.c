@@ -15,10 +15,12 @@
 #include <llama/llama.h>
 #include <llama/ggml-cpu.h>
 #include <llama/ggml-backend.h>
+#include <llama/gguf.h>
 #else
 #include "llama.h"
 #include "ggml-cpu.h"
 #include "ggml-backend.h"
+#include "gguf.h"
 #endif
 
 #include <errno.h>
@@ -28,6 +30,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -63,8 +67,10 @@ static size_t  g_picco      = 0;
 static llama_token g_prossimo = -1;
 
 // gli esperti MoE (ffn_*_exps) restano nella memoria della CPU, cioè nel file mappato
-static struct llama_model_tensor_buft_override g_override[4];
+static struct llama_model_tensor_buft_override g_override[5];
 static int g_disco = 0;
+static int g_traccia_strati = 0;
+static int g_domande = 0;
 
 // Mira «disco» (patch di llama.cpp, src/llama-mira-disco.cpp): esperti e tabelle restano sul disco
 // e si leggono a pezzi quando servono. Serve perché iOS non lascia mappare il file intero.
@@ -74,6 +80,7 @@ void llama_mira_disco_chiudi(void);
 bool llama_mira_disco_cb_eval(struct ggml_tensor * t, bool ask, void * user_data);
 void llama_mira_disco_stat(uint64_t * byte_letti, double * secondi, uint64_t * byte_staging,
                            uint64_t * esperti_letti, uint64_t * esperti_trovati);
+uint64_t llama_mira_disco_mappati(void);
 
 // i pezzi del modello: «nome-00001-of-00003.gguf» -> tutti e tre
 static int pezzi_modello(const char * percorso, char pezzi[][1024], int max) {
@@ -95,6 +102,19 @@ static int pezzi_modello(const char * percorso, char pezzi[][1024], int max) {
         llama_split_path(pezzi[i], 1024, prefisso, i, n);
     }
     return n;
+}
+
+// come llama_mira_disco_cb_eval, e durante la prima domanda scrive nel registro la memoria dopo ogni strato
+static void registro(const char * fmt, ...);
+static bool cb_disco(struct ggml_tensor * t, bool ask, void * ud) {
+    bool r = llama_mira_disco_cb_eval(t, ask, ud);
+    if (r && !ask && g_traccia_strati) {
+        uint64_t b = 0, l = 0, tr = 0; double sec = 0;
+        llama_mira_disco_stat(&b, &sec, NULL, &l, &tr);
+        registro("%s: letti %.0f MB in %.1f s (esperti %llu, già pronti %llu)", t->name, b / 1048576.0, sec,
+                 (unsigned long long) l, (unsigned long long) tr);
+    }
+    return r;
 }
 
 static double ora(void) {
@@ -143,8 +163,39 @@ static void aggiorna_picco(void) {
     if (m > g_picco) g_picco = m;
 }
 
+// Registro su file (8/12): sopravvive alla chiusura forzata di iOS, l'app lo mostra all'avvio dopo.
+// stderr va nello stesso file, così anche un GGML_ABORT ci finisce dentro.
+static int    g_registro = 0;
+static double g_t_registro = 0;
+static void registro(const char * fmt, ...) {
+    if (!g_registro) return;
+    fprintf(stderr, "[%7.1fs %5.0f MB, libera %5.0f MB] ", ora() - g_t_registro, impronta() / 1048576.0, disponibile() / 1048576.0);
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    fputc('\n', stderr);
+    fflush(stderr);
+}
+
+ML_EXPORT int ml_registro(const char * percorso) {
+    int fd = open(percorso, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return -1;
+    dup2(fd, 2);
+    close(fd);
+    setvbuf(stderr, NULL, _IONBF, 0);
+    g_registro = 1;
+    g_t_registro = ora();
+    registro("registro aperto");
+    return 0;
+}
+
 static void ricevi_log(enum ggml_log_level livello, const char * testo, void * dati) {
     (void) dati;
+    if (g_registro && livello != GGML_LOG_LEVEL_DEBUG && strncmp(testo, "llama_model_loader: - ", 22) != 0 &&
+        strncmp(testo, "print_info", 10) != 0) {
+        fputs(testo, stderr);
+    }
     if (livello < GGML_LOG_LEVEL_WARN && livello != GGML_LOG_LEVEL_CONT) return;
     size_t n = strlen(testo);
     if (g_log_len + n >= sizeof g_log) {
@@ -206,8 +257,11 @@ ML_EXPORT int ml_carica(const char * percorso, int n_ctx, int gpu, int esperti_c
         g_override[1].buft    = llama_mira_disco_buft();
         g_override[2].pattern = "^token_embd\\.weight$";
         g_override[2].buft    = llama_mira_disco_buft();
-        g_override[3].pattern = NULL;
-        g_override[3].buft    = NULL;
+        // tutto il resto: ogni peso mappato da solo (pagine del file, iOS le può liberare e ricaricare)
+        g_override[3].pattern = ".";
+        g_override[3].buft    = llama_mira_disco_buft();
+        g_override[4].pattern = NULL;
+        g_override[4].buft    = NULL;
         mp.tensor_buft_overrides = g_override;
         gpu = 0;
     } else if (esperti_cpu) {
@@ -218,9 +272,11 @@ ML_EXPORT int ml_carica(const char * percorso, int n_ctx, int gpu, int esperti_c
         mp.tensor_buft_overrides = g_override;
     }
 
+    registro("apertura %s: contesto %d, gpu %d, modo %d, thread %d", percorso, n_ctx, gpu, esperti_cpu, n_thread);
     double t0 = ora();
     g_model = llama_model_load_from_file(percorso, mp);
     aggiorna_picco();
+    registro("modello caricato: %s", g_model ? "sì" : "NO");
     if (!g_model) {
         errore("Il modello non si apre (memoria o file incompleto?)");
         return -1;
@@ -237,7 +293,10 @@ ML_EXPORT int ml_carica(const char * percorso, int n_ctx, int gpu, int esperti_c
     cp.offload_kqv     = gpu ? true : false;
     cp.no_perf         = false;
     if (g_disco) {
-        cp.cb_eval           = llama_mira_disco_cb_eval;
+        // lotti piccoli: meno memoria di calcolo e meno esperti diversi da leggere per volta
+        cp.n_batch  = 64;
+        cp.n_ubatch = 64;
+        cp.cb_eval           = cb_disco;
         cp.cb_eval_user_data = NULL;
     }
     g_ctx = llama_init_from_model(g_model, cp);
@@ -248,6 +307,8 @@ ML_EXPORT int ml_carica(const char * percorso, int n_ctx, int gpu, int esperti_c
         return -2;
     }
     g_t_carica = ora() - t0;
+    g_domande = 0;
+    registro("pronta in %.1f s", g_t_carica);
     return 0;
 }
 
@@ -299,7 +360,9 @@ ML_EXPORT int ml_avvia(const char * testo, int max_token, float temp, float top_
     g_n_prompt = n;
 
     double t0 = ora();
-    const int32_t blocco = 256;
+    const int32_t blocco = g_disco ? 64 : 256;
+    registro("domanda: %d token, lotti da %d", n, blocco);
+    g_traccia_strati = g_domande++ == 0;
     for (int32_t i = 0; i < n; i += blocco) {
         int32_t m = n - i < blocco ? n - i : blocco;
         if (llama_decode(g_ctx, llama_batch_get_one(tok + i, m)) != 0) {
@@ -312,6 +375,7 @@ ML_EXPORT int ml_avvia(const char * testo, int max_token, float temp, float top_
     }
     free(tok);
     g_t_prefill = ora() - t0;
+    registro("domanda letta in %.1f s", g_t_prefill);
     g_t_inizio_gen = ora();
     g_t_gen = 0;
     g_prossimo = llama_sampler_sample(g_smpl, g_ctx, -1);
@@ -340,6 +404,8 @@ ML_EXPORT const char * ml_passo(void) {
         return g_pezzo;
     }
     aggiorna_picco();
+    if (g_generati <= 20 || g_generati % 10 == 0) registro("parola %d scritta (%.1f s dall'inizio)", g_generati, ora() - g_t_inizio_gen);
+    if (g_generati >= 2) g_traccia_strati = 0;
     g_prossimo = llama_sampler_sample(g_smpl, g_ctx, -1);
     g_t_gen = ora() - g_t_inizio_gen;
     // un pezzo vuoto non deve sembrare la fine: un token di solo controllo diventa uno spazio nullo
@@ -366,9 +432,10 @@ ML_EXPORT const char * ml_stato(void) {
     if (g_disco) llama_mira_disco_stat(&d_byte, &d_s, &d_staging, &d_letti, &d_trovati);
     int k = snprintf(g_stato, sizeof g_stato,
         "{\"disco\":%s,\"disco_mb_letti\":%.0f,\"disco_s\":%.1f,\"staging_mb\":%.0f,"
-        "\"esperti_letti\":%llu,\"esperti_trovati\":%llu,",
+        "\"esperti_letti\":%llu,\"esperti_trovati\":%llu,\"mappati_mb\":%.0f,",
         g_disco ? "true" : "false", d_byte / 1048576.0, d_s, d_staging / 1048576.0,
-        (unsigned long long) d_letti, (unsigned long long) d_trovati);
+        (unsigned long long) d_letti, (unsigned long long) d_trovati,
+        g_disco ? llama_mira_disco_mappati() / 1048576.0 : 0.0);
     snprintf(g_stato + k, sizeof g_stato - k,
         "\"caricato\":%s,\"memoria_mb\":%.0f,\"picco_mb\":%.0f,\"disponibile_mb\":%.0f,"
         "\"carica_s\":%.1f,\"prompt_token\":%d,\"lettura_s\":%.1f,\"lettura_tps\":%.1f,"
@@ -377,6 +444,57 @@ ML_EXPORT const char * ml_stato(void) {
         g_t_carica, g_n_prompt, g_t_prefill, vel_p,
         g_generati, g_t_gen, vel, g_finito ? "true" : "false");
     return g_stato;
+}
+
+// Stima (8/12): quanta RAM serve in modo disco, prima di aprire. Legge solo le intestazioni dei pezzi.
+static char g_stima[4096];
+static int disco_famiglia(const char * nome) {
+    return strstr(nome, "_exps.weight") != NULL || strcmp(nome, "per_layer_token_embd.weight") == 0 ||
+           strcmp(nome, "token_embd.weight") == 0;
+}
+ML_EXPORT const char * ml_stima(const char * percorso) {
+    static char pezzi[8][1024];
+    int n = pezzi_modello(percorso, pezzi, 8);
+    double residente = 0, mtp = 0, esperti_strato = 0, disco = 0;
+    int max_blk = -1;
+    char grandi[2048] = "";
+    size_t gl = 0;
+    // primo giro: blocco più alto (MTP, non caricato)
+    for (int pass = 0; pass < 2; pass++) {
+        double esp[4] = {0, 0, 0, 0};
+        for (int i = 0; i < n; i++) {
+            struct gguf_init_params gp = { true, NULL };
+            struct gguf_context * g = gguf_init_from_file(pezzi[i], gp);
+            if (!g) { snprintf(g_stima, sizeof g_stima, "{\"errore\":\"intestazione illeggibile: %s\"}", pezzi[i]); return g_stima; }
+            int64_t nt = gguf_get_n_tensors(g);
+            for (int64_t k = 0; k < nt; k++) {
+                const char * nome = gguf_get_tensor_name(g, k);
+                double sz = (double) gguf_get_tensor_size(g, k);
+                int blk = strncmp(nome, "blk.", 4) == 0 ? atoi(nome + 4) : -1;
+                if (pass == 0) { if (blk > max_blk) max_blk = blk; continue; }
+                if (blk == max_blk) { mtp += sz; continue; }
+                if (disco_famiglia(nome)) {
+                    disco += sz;
+                    if (blk == 0) {
+                        int f = strstr(nome, "gate_up") ? 3 : strstr(nome, "up_") ? 0 : strstr(nome, "gate_") ? 1 : 2;
+                        esp[f] += sz;
+                    }
+                    continue;
+                }
+                residente += sz;
+                if (sz > 40.0 * 1048576 && gl < sizeof grandi - 120)
+                    gl += snprintf(grandi + gl, sizeof grandi - gl, "%s%s %.0f MB", gl ? ", " : "", nome, sz / 1048576.0);
+            }
+            gguf_free(g);
+        }
+        if (pass == 1) esperti_strato = esp[0] + esp[1] + esp[2] + esp[3];
+    }
+    snprintf(g_stima, sizeof g_stima,
+        "{\"pezzi\":%d,\"residente_mb\":%.0f,\"area_esperti_mb\":%.0f,\"sul_disco_mb\":%.0f,\"mtp_mb\":%.0f,"
+        "\"disponibile_mb\":%.0f,\"grandi\":\"%s\"}",
+        n, residente / 1048576.0, esperti_strato / 1048576.0, disco / 1048576.0, mtp / 1048576.0,
+        disponibile() / 1048576.0, grandi);
+    return g_stima;
 }
 
 // Diagnosi (8/12): quanto spazio di indirizzi concede iOS a questa app.

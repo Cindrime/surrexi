@@ -213,6 +213,32 @@ class MiraLocale {
   }
 
   /// Diagnosi: quanto file iOS lascia mappare a questa app (spazio di indirizzi).
+  /// Scrive il registro di llama.cpp e le misure su [percorso] (resta anche se iOS chiude l'app).
+  static bool apriRegistro(String percorso) {
+    try {
+      final f = _Nativo._libreria().lookupFunction<Int32 Function(Pointer<Utf8>), int Function(Pointer<Utf8>)>('ml_registro');
+      final p = percorso.toNativeUtf8();
+      final r = f(p);
+      malloc.free(p);
+      return r == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Quanta memoria serve per aprire il modello in lettura a pezzi (solo intestazioni, veloce).
+  static Map<String, dynamic> stima(String primoPezzo) {
+    try {
+      final f = _Nativo._libreria().lookupFunction<Pointer<Utf8> Function(Pointer<Utf8>), Pointer<Utf8> Function(Pointer<Utf8>)>('ml_stima');
+      final p = primoPezzo.toNativeUtf8();
+      final r = _leggi(f(p));
+      malloc.free(p);
+      return jsonDecode(r) as Map<String, dynamic>;
+    } catch (e) {
+      return {'errore': '$e'};
+    }
+  }
+
   static String diagnosiMmap(List<String> pezzi) {
     try {
       final f = _Nativo._libreria().lookupFunction<Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>),

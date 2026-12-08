@@ -36,10 +36,10 @@ index a18beb3..9975067 100644
      if (ubatch->embd_row && embd_rows) {
 diff --git a/src/llama-mira-disco.cpp b/src/llama-mira-disco.cpp
 new file mode 100644
-index 0000000..c0f05b4
+index 0000000..f6a4c55
 --- /dev/null
 +++ b/src/llama-mira-disco.cpp
-@@ -0,0 +1,478 @@
+@@ -0,0 +1,533 @@
 +#include "llama-mira-disco.h"
 +
 +#include "llama-impl.h"
@@ -52,6 +52,7 @@ index 0000000..c0f05b4
 +#include <chrono>
 +#include <cstdio>
 +#include <cstdlib>
++#include <cerrno>
 +#include <cstring>
 +#include <mutex>
 +#include <string>
@@ -60,6 +61,7 @@ index 0000000..c0f05b4
 +#include <vector>
 +
 +#include <fcntl.h>
++#include <sys/mman.h>
 +#include <unistd.h>
 +
 +namespace {
@@ -111,6 +113,13 @@ index 0000000..c0f05b4
 +    uint64_t esperti_trovati = 0;
 +
 +    std::vector<int32_t> map_tmp; // row remap scratch
++
++    // the other weights: each one mapped on its own (clean file pages, the OS can drop them;
++    // the whole file cannot be mapped on iOS, a few GB of single tensors can)
++    struct mappa { void * addr; size_t size; };
++    std::vector<mappa> mappe;
++    uint64_t byte_mappati = 0;
++    bool output_separato = true;
 +};
 +
 +stato & S() {
@@ -134,7 +143,12 @@ index 0000000..c0f05b4
 +}
 +
 +bool is_righe(const std::string & fam) {
-+    return fam == "per_layer_token_embd.weight" || fam == "token_embd.weight";
++    // a tied output reads token_embd as a matrix: then it is mapped, not read by rows
++    return fam == "per_layer_token_embd.weight" || (fam == "token_embd.weight" && S().output_separato);
++}
++
++bool is_esperti(const std::string & fam, int layer, const ggml_tensor * t) {
++    return fam.find("_exps.weight") != std::string::npos && layer >= 0 && ggml_n_dims(t) == 3;
 +}
 +
 +void leggi_tutto(std::vector<lettura> & jobs) {
@@ -222,9 +236,23 @@ index 0000000..c0f05b4
 +    int layer;
 +    const std::string fam = famiglia(name, &layer);
 +    const bool righe = is_righe(fam);
-+    if (!righe && (fam.find("_exps.") == std::string::npos || layer < 0 || ggml_n_dims(t) != 3)) {
-+        LLAMA_LOG_ERROR("mira disco: tensor %s is neither an expert tensor nor a row table\n", name.c_str());
-+        return GGML_STATUS_FAILED;
++    if (!righe && !is_esperti(fam, layer, t)) {
++        // mapped weight
++        static const size_t pagina = (size_t) sysconf(_SC_PAGESIZE);
++        const size_t inizio = it->second.offs & ~(pagina - 1);
++        const size_t delta  = it->second.offs - inizio;
++        const size_t len    = delta + it->second.size;
++        // private and writable: a write (none expected) makes a private copy instead of a crash
++        void * addr = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE, it->second.fd, (off_t) inizio);
++        if (addr == MAP_FAILED) {
++            LLAMA_LOG_ERROR("mira disco: mmap of %s (%zu bytes) failed: %s (already mapped %.0f MiB)\n",
++                    name.c_str(), len, strerror(errno), s.byte_mappati/1024.0/1024.0);
++            return GGML_STATUS_ALLOC_FAILED;
++        }
++        s.mappe.push_back({ addr, len });
++        s.byte_mappati += len;
++        t->data = (uint8_t *) addr + delta;
++        return GGML_STATUS_SUCCESS;
 +    }
 +
 +    area *& a = s.aree[fam];
@@ -267,14 +295,30 @@ index 0000000..c0f05b4
 +    return GGML_STATUS_SUCCESS;
 +}
 +
-+void buf_memset_tensor(ggml_backend_buffer_t, ggml_tensor *, uint8_t, size_t, size_t) {}
-+void buf_set_tensor(ggml_backend_buffer_t, ggml_tensor *, const void *, size_t, size_t) {}
++bool mappato(const ggml_tensor * t) {
++    return S().tensori.count(t) == 0;
++}
++
++// staged tensors are only ever read from the file; a mapped one behaves like host memory
++void buf_memset_tensor(ggml_backend_buffer_t, ggml_tensor * t, uint8_t v, size_t offset, size_t size) {
++    if (mappato(t)) {
++        memset((char *) t->data + offset, v, size);
++    }
++}
++void buf_set_tensor(ggml_backend_buffer_t, ggml_tensor * t, const void * data, size_t offset, size_t size) {
++    if (mappato(t)) {
++        memcpy((char *) t->data + offset, data, size);
++    }
++}
 +
 +void buf_get_tensor(ggml_backend_buffer_t, const ggml_tensor * t, void * data, size_t offset, size_t size) {
 +    // read straight from the file
 +    auto & s = S();
 +    auto it = s.tensori.find(t);
-+    GGML_ASSERT(it != s.tensori.end());
++    if (it == s.tensori.end()) {
++        memcpy(data, (const char *) t->data + offset, size);
++        return;
++    }
 +    std::vector<lettura> j = { { it->second.src.fd, it->second.src.offs + offset, size, (uint8_t *) data } };
 +    leggi_tutto(j);
 +}
@@ -414,6 +458,7 @@ index 0000000..c0f05b4
 +        }
 +        gguf_free(g);
 +    }
++    s.output_separato = s.sorgenti.count("output.weight") > 0;
 +    return 0;
 +}
 +
@@ -431,6 +476,12 @@ index 0000000..c0f05b4
 +        delete a;
 +    }
 +    s.aree.clear();
++    for (auto & m : s.mappe) {
++        munmap(m.addr, m.size);
++    }
++    s.mappe.clear();
++    s.byte_mappati = 0;
++    s.output_separato = true;
 +    s.tensori.clear();
 +    s.esperti.clear();
 +    s.tok = nullptr;
@@ -488,6 +539,10 @@ index 0000000..c0f05b4
 +    return true;
 +}
 +
++uint64_t llama_mira_disco_mappati(void) {
++    return S().byte_mappati;
++}
++
 +void llama_mira_disco_stat(uint64_t * byte_letti, double * secondi, uint64_t * byte_staging,
 +                           uint64_t * esperti_letti, uint64_t * esperti_trovati) {
 +    auto & s = S();
@@ -520,10 +575,10 @@ index 0000000..c0f05b4
 +}
 diff --git a/src/llama-mira-disco.h b/src/llama-mira-disco.h
 new file mode 100644
-index 0000000..ddda82b
+index 0000000..0ae2fb5
 --- /dev/null
 +++ b/src/llama-mira-disco.h
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,44 @@
 +#pragma once
 +
 +// Mira «disco»: weights that stay on disk and are read with pread when a graph needs them.
@@ -554,6 +609,9 @@ index 0000000..ddda82b
 +LLAMA_API bool llama_mira_disco_cb_eval(struct ggml_tensor * t, bool ask, void * user_data);
 +
 +// statistics: bytes read, seconds spent reading, staging bytes, experts read / hit
++// bytes of the weights mapped one by one (clean file pages, not in the app footprint)
++LLAMA_API uint64_t llama_mira_disco_mappati(void);
++
 +LLAMA_API void llama_mira_disco_stat(uint64_t * byte_letti, double * secondi, uint64_t * byte_staging,
 +                                     uint64_t * esperti_letti, uint64_t * esperti_trovati);
 +
