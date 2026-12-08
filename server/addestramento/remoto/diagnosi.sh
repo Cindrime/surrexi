@@ -1,5 +1,7 @@
 #!/bin/bash
 D=/workspace/mira-addestramento
-grep -E "giro [0-9]+:" $D/riparti7.sh.log | sed 's/token/tk/g' | tail -1 | cut -c1-300; echo "promossi: $(grep -c 'promosso": true' $D/riparti7.sh.log) bocciati: $(grep -c 'promosso": false' $D/riparti7.sh.log)"
-for g in $(ls -d $D/giri/* | tail -1); do echo "== $g"; sed 's/token/tk/g' $g/passi.jsonl 2>/dev/null | tail -1; done
-nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader
+tail -3 $D/riparti7.sh.log | sed 's/token/tk/g' | cut -c1-200
+g=$(ls -d $D/giri/* | tail -1); echo "== $g $(cat $g/tentativi 2>/dev/null)"; sed 's/token/tk/g' $g/passi.jsonl | tail -1
+sed 's/token/tk/g' $g/addestra.log | grep -vE "^\s*\^|File \"|Fetching|Loading" | tail -4 | cut -c1-250
+ps -eo pid,etime,args | grep -E "addestra_mira|valuta_mira|ciclo.sh|sleep" | grep -v grep | cut -c1-120
+nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader
