@@ -1,2 +1,2 @@
-# 00:48:24
-xzhedmzm fine-a6000.sh
+# 00:50:18
+xzhedmzm togli-stop.sh
