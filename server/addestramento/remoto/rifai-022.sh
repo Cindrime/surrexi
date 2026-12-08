@@ -3,8 +3,9 @@
 # (pip) e rifà quel giro (addestramento + valutazione) come ciclo.sh, senza aprirne di nuovi.
 set -u
 cd /workspace/allusive   # lo spegnimento automatico conta il lavoro con cwd qui
+export MODELLO=/workspace/cache-huggingface/qwen4-35b-a3b-fp8 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 D=/workspace/mira-addestramento; C=$D/codice; PY=$D/venv/bin/python; G=$D/giri/a100-022
-rm -rf /root/.cache/pip; df -h /workspace | tail -1
+df -h /workspace | tail -1
 echo $(( $(cat $G/tentativi) + 1 )) > $G/tentativi; rm -rf $G/adattatore
 P=$(grep -l '"promosso": true' $D/giri/a100-*/valutazione.json | tail -1 | xargs dirname); echo "parto da $P $(date -u +%T)"
 mv $G/passi.jsonl $G/passi-fallito-$(date +%H%M).jsonl 2>/dev/null
