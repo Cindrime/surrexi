@@ -81,6 +81,10 @@ bool llama_mira_disco_cb_eval(struct ggml_tensor * t, bool ask, void * user_data
 void llama_mira_disco_stat(uint64_t * byte_letti, double * secondi, uint64_t * byte_staging,
                            uint64_t * esperti_letti, uint64_t * esperti_trovati);
 uint64_t llama_mira_disco_mappati(void);
+void llama_mira_disco_comuni(int modo);
+void llama_mira_disco_stat_comuni(uint64_t * byte_ram, uint64_t * byte_origine);
+ML_EXPORT const char * ml_stima(const char * percorso);
+static int g_modo_comuni = 0;
 void llama_mira_disco_cache(size_t byte);
 void llama_mira_disco_stat_cache(uint64_t * esperti_ram, uint64_t * byte_cache);
 
@@ -261,6 +265,27 @@ ML_EXPORT int ml_carica(const char * percorso, int n_ctx, int gpu, int esperti_c
         if (llama_mira_disco_apri(pp, n, 4) != 0) {
             errore("Non riesco ad aprire i pezzi del modello (%d)", n);
             return -1;
+        }
+        // pesi comuni: in RAM così come sono se ci stanno, altrimenti ridotti a 4 bit sul telefono,
+        // altrimenti mappati (lento: iOS li toglie e li rilegge a ogni parola)
+        {
+            const char * st = ml_stima(percorso);
+            double residente = 0, area = 0;
+            const char * q = strstr(st, "\"residente_mb\":");
+            if (q) residente = atof(q + 15);
+            q = strstr(st, "\"area_esperti_mb\":");
+            if (q) area = atof(q + 18);
+            double lib = disponibile() / 1048576.0;
+            double base = area + 700;
+            g_modo_comuni = 1;
+            if (lib > 0) {
+                g_modo_comuni = residente + base < lib ? 1 : (residente * 0.6 + base < lib ? 2 : 0);
+            }
+            const char * forza = getenv("MIRA_COMUNI");
+            if (forza && *forza) g_modo_comuni = atoi(forza);
+            llama_mira_disco_comuni(g_modo_comuni);
+            registro("pesi comuni %.0f MB, area esperti %.0f MB, libera %.0f MB -> modo %d (0 mappati, 1 RAM, 2 RAM 4 bit)",
+                     residente, area, lib, g_modo_comuni);
         }
         mp.n_gpu_layers = 0;
         mp.load_mode    = LLAMA_LOAD_MODE_NONE;
@@ -452,19 +477,22 @@ ML_EXPORT const char * ml_stato(void) {
     double vel_p = g_t_prefill > 0 ? g_n_prompt / g_t_prefill : 0;
     uint64_t d_byte = 0, d_staging = 0, d_letti = 0, d_trovati = 0;
     double d_s = 0;
-    uint64_t d_ram = 0, d_cache = 0;
+    uint64_t d_ram = 0, d_cache = 0, c_ram = 0, c_orig = 0;
     if (g_disco) {
+        llama_mira_disco_stat_comuni(&c_ram, &c_orig);
         llama_mira_disco_stat(&d_byte, &d_s, &d_staging, &d_letti, &d_trovati);
         llama_mira_disco_stat_cache(&d_ram, &d_cache);
     }
     int k = snprintf(g_stato, sizeof g_stato,
         "{\"disco\":%s,\"disco_mb_letti\":%.0f,\"disco_s\":%.1f,\"staging_mb\":%.0f,"
         "\"esperti_letti\":%llu,\"esperti_trovati\":%llu,\"mappati_mb\":%.0f,"
-        "\"esperti_ram\":%llu,\"cache_mb\":%.0f,\"pagine_rilette\":%ld,",
+        "\"esperti_ram\":%llu,\"cache_mb\":%.0f,\"pagine_rilette\":%ld,"
+        "\"comuni_modo\":%d,\"comuni_mb\":%.0f,\"comuni_origine_mb\":%.0f,",
         g_disco ? "true" : "false", d_byte / 1048576.0, d_s, d_staging / 1048576.0,
         (unsigned long long) d_letti, (unsigned long long) d_trovati,
         g_disco ? llama_mira_disco_mappati() / 1048576.0 : 0.0,
-        (unsigned long long) d_ram, d_cache / 1048576.0, pagine_rilette());
+        (unsigned long long) d_ram, d_cache / 1048576.0, pagine_rilette(),
+        g_modo_comuni, c_ram / 1048576.0, c_orig / 1048576.0);
     snprintf(g_stato + k, sizeof g_stato - k,
         "\"caricato\":%s,\"memoria_mb\":%.0f,\"picco_mb\":%.0f,\"disponibile_mb\":%.0f,"
         "\"carica_s\":%.1f,\"prompt_token\":%d,\"lettura_s\":%.1f,\"lettura_tps\":%.1f,"

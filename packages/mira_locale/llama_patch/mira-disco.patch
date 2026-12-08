@@ -36,10 +36,10 @@ index a18beb3..9975067 100644
      if (ubatch->embd_row && embd_rows) {
 diff --git a/src/llama-mira-disco.cpp b/src/llama-mira-disco.cpp
 new file mode 100644
-index 0000000..0d12a8b
+index 0000000..2434ef2
 --- /dev/null
 +++ b/src/llama-mira-disco.cpp
-@@ -0,0 +1,626 @@
+@@ -0,0 +1,731 @@
 +#include "llama-mira-disco.h"
 +
 +#include "llama-impl.h"
@@ -131,6 +131,12 @@ index 0000000..0d12a8b
 +    std::vector<mappa> mappe;
 +    uint64_t byte_mappati = 0;
 +    bool output_separato = true;
++
++    // the other weights: 0 = mapped, 1 = read into RAM, 2 = read into RAM and requantized to 4 bits
++    int modo_comuni = 0;
++    std::vector<void *> ram;
++    uint64_t byte_ram = 0;
++    uint64_t byte_ram_origine = 0;
 +};
 +
 +stato & S() {
@@ -226,6 +232,87 @@ index 0000000..0d12a8b
 +    return buffer->context;
 +}
 +
++bool da_ridurre(const ggml_tensor * t) {
++    switch (t->type) {
++        case GGML_TYPE_Q8_0: case GGML_TYPE_Q6_K: case GGML_TYPE_Q5_K: case GGML_TYPE_Q5_0:
++        case GGML_TYPE_F16: case GGML_TYPE_BF16:
++            break;
++        case GGML_TYPE_F32:
++            // only for the tests with the tiny all-f32 model
++            if (getenv("MIRA_PROVA_F32")) {
++                break;
++            }
++            return false;
++        default:
++            return false;
++    }
++    const std::string name = ggml_get_name(t);
++    // matrices only: norms, convolutions and small vectors keep their type
++    return ggml_n_dims(t) == 2 && t->ne[1] >= 256 && t->ne[0] % 32 == 0 &&
++           name.find("norm") == std::string::npos && name.find("conv") == std::string::npos;
++}
++
++// a common weight read once into RAM; in mode 2 a big matrix is requantized to 4 bits on the phone
++enum ggml_status carica_comune(ggml_tensor * t, const sorgente & src) {
++    auto & s = S();
++    std::vector<uint8_t> orig(src.size);
++    std::vector<lettura> j = { { src.fd, src.offs, src.size, orig.data() } };
++    leggi_tutto(j);
++
++    const ggml_type nuovo = t->ne[0] % 256 == 0 ? GGML_TYPE_Q4_K : GGML_TYPE_Q4_0;
++    const bool riduci = s.modo_comuni == 2 && da_ridurre(t);
++    const size_t size = riduci ? ggml_row_size(nuovo, t->ne[0]) * (size_t) ggml_nrows(t) : src.size;
++    void * mem = nullptr;
++    if (posix_memalign(&mem, 64, std::max<size_t>(size, 64)) != 0) {
++        LLAMA_LOG_ERROR("mira disco: cannot allocate %zu bytes for %s\n", size, t->name);
++        return GGML_STATUS_ALLOC_FAILED;
++    }
++    s.ram.push_back(mem);
++    s.byte_ram_origine += src.size;
++    s.byte_ram += size;
++
++    if (!riduci) {
++        memcpy(mem, orig.data(), src.size);
++        t->data = mem;
++        return GGML_STATUS_SUCCESS;
++    }
++
++    const auto * tr = ggml_get_type_traits(t->type);
++    GGML_ASSERT(tr->to_float || t->type == GGML_TYPE_F32);
++    const int64_t n_per_row = t->ne[0];
++    const int64_t nrows     = ggml_nrows(t);
++    const size_t  row_in    = ggml_row_size(t->type, n_per_row);
++    const int n_th = std::max(1, std::min<int>(s.n_thread, 8));
++    std::vector<std::thread> th;
++    for (int k = 0; k < n_th; ++k) {
++        th.emplace_back([&, k]() {
++            const int64_t r0 = nrows * k / n_th;
++            const int64_t r1 = nrows * (k + 1) / n_th;
++            std::vector<float> f((size_t) n_per_row * 32);
++            for (int64_t r = r0; r < r1; r += 32) {
++                const int64_t nr = std::min<int64_t>(32, r1 - r);
++                if (t->type == GGML_TYPE_F32) {
++                    memcpy(f.data(), orig.data() + (size_t) r * row_in, (size_t) nr * row_in);
++                } else {
++                    tr->to_float(orig.data() + (size_t) r * row_in, f.data(), nr * n_per_row);
++                }
++                ggml_quantize_chunk(nuovo, f.data(), (char *) mem + (size_t) r * ggml_row_size(nuovo, n_per_row), 0, nr, n_per_row, nullptr);
++            }
++        });
++    }
++    for (auto & x : th) {
++        x.join();
++    }
++    t->type  = nuovo;
++    t->nb[0] = ggml_type_size(nuovo);
++    t->nb[1] = ggml_row_size(nuovo, n_per_row);
++    for (int d = 2; d < GGML_MAX_DIMS; ++d) {
++        t->nb[d] = t->nb[d-1] * t->ne[d-1];
++    }
++    t->data = mem;
++    return GGML_STATUS_SUCCESS;
++}
++
 +enum ggml_status buf_init_tensor(ggml_backend_buffer_t, ggml_tensor * t) {
 +    if (t->view_src) {
 +        return GGML_STATUS_SUCCESS;
@@ -247,6 +334,9 @@ index 0000000..0d12a8b
 +    int layer;
 +    const std::string fam = famiglia(name, &layer);
 +    const bool righe = is_righe(fam);
++    if (!righe && !is_esperti(fam, layer, t) && s.modo_comuni > 0) {
++        return carica_comune(t, it->second);
++    }
 +    if (!righe && !is_esperti(fam, layer, t)) {
 +        // mapped weight
 +        static const size_t pagina = (size_t) sysconf(_SC_PAGESIZE);
@@ -500,6 +590,12 @@ index 0000000..0d12a8b
 +    }
 +    s.mappe.clear();
 +    s.byte_mappati = 0;
++    for (void * m : s.ram) {
++        free(m);
++    }
++    s.ram.clear();
++    s.byte_ram = 0;
++    s.byte_ram_origine = 0;
 +    s.output_separato = true;
 +    for (auto & v : s.lru) {
 +        free(v.data);
@@ -632,6 +728,15 @@ index 0000000..0d12a8b
 +    if (byte_cache)  *byte_cache  = s.cache_usata;
 +}
 +
++void llama_mira_disco_comuni(int modo) {
++    S().modo_comuni = modo;
++}
++
++void llama_mira_disco_stat_comuni(uint64_t * byte_ram, uint64_t * byte_origine) {
++    if (byte_ram)     *byte_ram     = S().byte_ram;
++    if (byte_origine) *byte_origine = S().byte_ram_origine;
++}
++
 +uint64_t llama_mira_disco_mappati(void) {
 +    return S().byte_mappati;
 +}
@@ -668,10 +773,10 @@ index 0000000..0d12a8b
 +}
 diff --git a/src/llama-mira-disco.h b/src/llama-mira-disco.h
 new file mode 100644
-index 0000000..c5700c4
+index 0000000..925c04c
 --- /dev/null
 +++ b/src/llama-mira-disco.h
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,53 @@
 +#pragma once
 +
 +// Mira «disco»: weights that stay on disk and are read with pread when a graph needs them.
@@ -705,6 +810,11 @@ index 0000000..c5700c4
 +// RAM cache of experts read from disk (LRU), 0 = off; and its statistics
 +LLAMA_API void llama_mira_disco_cache(size_t byte);
 +LLAMA_API void llama_mira_disco_stat_cache(uint64_t * esperti_ram, uint64_t * byte_cache);
++
++// common weights (not experts, not row tables): 0 = mapped one by one, 1 = read into RAM,
++// 2 = read into RAM, big 8/6/5-bit and f16 matrices requantized to 4 bits (call before loading)
++LLAMA_API void llama_mira_disco_comuni(int modo);
++LLAMA_API void llama_mira_disco_stat_comuni(uint64_t * byte_ram, uint64_t * byte_origine);
 +
 +// bytes of the weights mapped one by one (clean file pages, not in the app footprint)
 +LLAMA_API uint64_t llama_mira_disco_mappati(void);

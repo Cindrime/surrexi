@@ -119,7 +119,8 @@ class _PaginaChatState extends State<PaginaChat> {
             'libera: ${_num('disponibile_mb', 0)} MB · apertura: ${_num('carica_s')} s'
             '${_stato['disco'] == true ? ' · dal disco: ${_num('disco_mb_letti', 0)} MB in ${_num('disco_s')} s · '
                 'esperti dal disco ${_num('esperti_letti', 0)}, dalla RAM ${_num('esperti_ram', 0)}, già pronti ${_num('esperti_trovati', 0)} · '
-                'cache ${_num('cache_mb', 0)} MB · pagine rilette ${_num('pagine_rilette', 0)}' : ''}',
+                'cache ${_num('cache_mb', 0)} MB · pagine rilette ${_num('pagine_rilette', 0)} · '
+                'pesi comuni ${_num('comuni_mb', 0)} MB (modo ${_num('comuni_modo', 0)})' : ''}',
             style: t.textTheme.bodySmall,
           ),
         ),
