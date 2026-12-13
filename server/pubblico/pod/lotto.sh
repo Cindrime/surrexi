@@ -1,7 +1,7 @@
 #!/bin/bash
 # Addestramento a lotto di Surrexi (1/12/2026): dati verificati + coda del pod.
 # Fa tutto da solo e scrive l'andamento in /workspace/lotto_stato.txt
-B=/workspace/aehtra; D=$B/lotto; S=${AFFINITY_URL:-https://aehtra.giveme1m.it}; ST=/workspace/lotto_stato.txt
+B=/workspace/aehtra; D=$B/lotto; S=${AFFINITY_URL:-https://aehtra.cindrime.eu}; ST=/workspace/lotto_stato.txt
 UA="Mozilla/5.0 (X11; Linux x86_64) AehtraPod/1.0"
 # Due adattatori (2/12/2026): BERSAGLIO=aethra (chat, predefinito) o BERSAGLIO=affinity (enigmi del gioco).
 # Ognuno ha i suoi file (quelli caricati come «Regista di AFFINITY» vanno solo ad affinity), la sua

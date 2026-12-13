@@ -734,7 +734,7 @@ def lotto_avvia(request: Request):
     gira = subprocess.run("pgrep -f 'lotto[^ ]*\\.sh' | head -1", shell=True, capture_output=True, text=True).stdout.strip()
     if gira:
         return {"ok": False, "errore": "C'è già un addestramento in corso."}
-    s = os.environ.get("AFFINITY_URL", "https://aehtra.giveme1m.it")
+    s = os.environ.get("AFFINITY_URL", "https://aehtra.cindrime.eu")
     cmd = (f"cd /workspace/aehtra/script && curl -fsSL {s}/pod/lotto.sh -o lotto_app.sh && "
            # prima la chat (Surrexi), poi gli enigmi (AFFINITY): ognuno solo se ha file approvati
            "PEZZO=caricati EPOCHE=1 BERSAGLIO=aethra bash lotto_app.sh > /workspace/lotto_app.log 2>&1; "
@@ -824,7 +824,7 @@ def lotto_esame(request: Request, c: str = "aethra"):
     gira = subprocess.run("pgrep -f 'lotto[^ ]*\\.sh' | head -1", shell=True, capture_output=True, text=True).stdout.strip()
     if gira:
         return {"ok": False, "errore": "C'è già un addestramento in corso."}
-    s = os.environ.get("AFFINITY_URL", "https://aehtra.giveme1m.it")
+    s = os.environ.get("AFFINITY_URL", "https://aehtra.cindrime.eu")
     # 2/12/2026: solo l'esame di Surrexi, senza addestrare né toccare l'adattatore
     cmd = (f"cd /workspace/aehtra/script && curl -fsSL {s}/pod/lotto.sh -o lotto_app.sh && "
            f"PEZZO=esame SOLO_ESAME=1 BERSAGLIO={'affinity' if c == 'affinity' else 'aethra'} bash lotto_app.sh > /workspace/lotto_esame.log 2>&1")

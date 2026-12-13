@@ -1,5 +1,5 @@
 import json, os, re, time, urllib.request, urllib.parse
-S = os.environ.get("AFFINITY_URL", "https://aehtra.giveme1m.it")
+S = os.environ.get("AFFINITY_URL", "https://aehtra.cindrime.eu")
 K = open("/workspace/env_avvio.txt").read().split("AFFINITY_TOKEN=")[1].split("\n")[0]
 UA = {"user-agent": "Mozilla/5.0 AehtraPod/1.0", "content-type": "application/json"}
 def get(u):

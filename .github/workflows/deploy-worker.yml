@@ -1,7 +1,7 @@
 name: deploy-worker
 # Pubblica i Worker aehtra (server/) e surrexi (server/surrexi) su Cloudflare (6/12/2026).
 # Prima aehtra, perché surrexi usa il suo ChatPod. Il pod scarica gli script nuovi
-# da aehtra.giveme1m.it/bootstrap-duale/v1 al prossimo riavvio di uvicorn.
+# da aehtra.cindrime.eu/bootstrap-duale/v1 al prossimo riavvio di uvicorn.
 on:
   workflow_dispatch:
   push:

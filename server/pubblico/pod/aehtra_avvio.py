@@ -34,7 +34,7 @@ os.environ.setdefault("USE_HUB_KERNELS", "0")
 os.environ.setdefault("DISABLE_KERNEL_MAPPING", "1")
 import json, os, random, re, shutil, subprocess, sys, time, urllib.request, urllib.error, urllib.parse
 
-SERVER = os.environ.get("AFFINITY_URL", "https://aehtra.giveme1m.it")
+SERVER = os.environ.get("AFFINITY_URL", "https://aehtra.cindrime.eu")
 TOKEN = os.environ.get("AFFINITY_TOKEN", "")
 # Nell'URL il token va sempre con l'escape: se contiene lettere accentate o
 # simboli (es. ò, é, °, £) urllib va in errore ("'ascii' codec can't encode...")

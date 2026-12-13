@@ -7,9 +7,9 @@
 import { runpodFetch, senzaGpu } from "./runpod.js";
 
 export const COMANDO_AVVIO_POD =
-  'bash -c "for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsSL https://aehtra.giveme1m.it/pod/avvio.sh -o /tmp/avvio.sh && break; sleep 5; done; bash /tmp/avvio.sh & /start.sh"';
+  'bash -c "for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsSL https://aehtra.cindrime.eu/pod/avvio.sh -o /tmp/avvio.sh && break; sleep 5; done; bash /tmp/avvio.sh & /start.sh"';
 export const COMANDO_AVVIO_DUALE =
-  'bash -c "(while true; do curl -fsSL --retry 4 https://aehtra.giveme1m.it/bootstrap-duale/v1/avvio.sh -o /tmp/surrexi-avvio.sh && bash /tmp/surrexi-avvio.sh; sleep 30; done) & exec /start.sh"';
+  'bash -c "(while true; do curl -fsSL --retry 4 https://aehtra.cindrime.eu/bootstrap-duale/v1/avvio.sh -o /tmp/surrexi-avvio.sh && bash /tmp/surrexi-avvio.sh; sleep 30; done) & exec /start.sh"';
 export const COMANDO_AVVIO_POD_VECCHIO =
   'bash -c "for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsSL https://affinity.sascau1607.workers.dev/pod/avvio.sh -o /tmp/avvio.sh && break; sleep 5; done; bash /tmp/avvio.sh & /start.sh"';
 export const comandoPodOk = (p) => p.args === COMANDO_AVVIO_DUALE || p.args === COMANDO_AVVIO_POD || (p.status === "RUNNING" && p.args === COMANDO_AVVIO_POD_VECCHIO);

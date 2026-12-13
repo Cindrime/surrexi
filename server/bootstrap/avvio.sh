@@ -2,7 +2,7 @@
 # Il supervisore vive fuori dal disco applicativo: può ripristinarlo prima dell'inferenza.
 set -euo pipefail
 export SURREXI_DUALE=1
-base=https://aehtra.giveme1m.it/bootstrap-duale/v1
+base=https://aehtra.cindrime.eu/bootstrap-duale/v1
 bin=/var/lib/surrexi/gestione
 mkdir -p "$bin" /workspace
 for f in archivio-agent.py inferenza.sh; do

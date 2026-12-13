@@ -25,7 +25,7 @@ class _Pod extends StatefulWidget {
 
 class _PodState extends State<_Pod> {
   static const _kChiave = 'pod-chiave-admin';
-  static const _base = 'https://surrexi.giveme1m.it';
+  static const _base = 'https://mira.cindrime.eu';
 
   late final _chiave = TextEditingController(text: widget.surrexi.archivio.leggi(_kChiave) ?? '');
   final _http = http.Client();

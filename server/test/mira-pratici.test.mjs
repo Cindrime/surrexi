@@ -48,7 +48,7 @@ test('il cambio arriva già calcolato', async t => {
 
 test('meteo: il Worker passa i dati a Mira e mostra la fonte', async t => {
   const chiamate = finto(t);
-  const res = await worker.fetch(new Request('https://surrexi.giveme1m.it/api/surrexi/chat-qwen4', {
+  const res = await worker.fetch(new Request('https://mira.cindrime.eu/api/surrexi/chat-qwen4', {
     method: 'POST', headers: {'x-surrexi-admin': 'chiave'},
     body: JSON.stringify({personalita: 'surrexi2', messages: [{role: 'user', content: 'Che tempo fa domani a Torino?'}]}),
   }), {VERIFICA: {chiave: async () => ({admin: true})}, CHAT_POD: {attuale: async () => ({id: 'abc123', token: 't'})}});
@@ -63,7 +63,7 @@ test('meteo: il Worker passa i dati a Mira e mostra la fonte', async t => {
 test('ripasso e interprete non avviano ricerche', async t => {
   const chiamate = finto(t);
   for (const extra of [{ripasso: {nome: 'a.pdf', testo: 'x'}}, {interprete: {lingua: 'en'}}]) {
-    await worker.fetch(new Request('https://surrexi.giveme1m.it/api/surrexi/chat-qwen4', {
+    await worker.fetch(new Request('https://mira.cindrime.eu/api/surrexi/chat-qwen4', {
       method: 'POST', headers: {'x-surrexi-admin': 'chiave'},
       body: JSON.stringify({personalita: 'surrexi2', messages: [{role: 'user', content: 'Che tempo fa domani a Torino?'}], ...extra}),
     }), {VERIFICA: {chiave: async () => ({admin: true})}, CHAT_POD: {attuale: async () => ({id: 'abc123', token: 't'})}});

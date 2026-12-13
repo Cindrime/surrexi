@@ -60,5 +60,5 @@ if __name__ == "__main__":
                 server.handle_request()
     env = {**os.environ, **json.loads(STATE.read_text())}
     path = "/var/lib/surrexi/avvio.sh"
-    subprocess.run(["curl", "-fsSL", "--retry", "5", "https://aehtra.giveme1m.it/bootstrap-duale/v1/avvio.sh", "-o", path], check=True)
+    subprocess.run(["curl", "-fsSL", "--retry", "5", "https://aehtra.cindrime.eu/bootstrap-duale/v1/avvio.sh", "-o", path], check=True)
     os.execvpe("bash", ["bash", path], env)

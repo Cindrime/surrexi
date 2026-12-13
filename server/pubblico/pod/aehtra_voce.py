@@ -40,7 +40,7 @@ from fastapi import FastAPI, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-SERVER = os.environ.get("AFFINITY_URL", "https://aehtra.giveme1m.it")
+SERVER = os.environ.get("AFFINITY_URL", "https://aehtra.cindrime.eu")
 CARTELLA = os.environ.get("AEHTRA_DIR", "/workspace/aehtra") + "/voce"
 RIF_WAV = CARTELLA + "/riferimento.wav"
 RIF_TXT = CARTELLA + "/riferimento.txt"

@@ -21,7 +21,7 @@ export SURREXI2_TOKEN=$(tr '\0' '\n' < /proc/$pid/environ | sed -n 's/^SURREXI2_
 U=$(tr '\0' '\n' < /proc/$pid/environ | sed -n 's/^SURREXI_ARCHIVIO_URL=//p'); export U
 /var/lib/surrexi/gestione/venv/bin/python - <<'PY'
 import json, os, urllib.request
-base=(os.environ.get("U") or "https://aehtra.giveme1m.it/archivio-istanze/").rstrip("/")+"/"
+base=(os.environ.get("U") or "https://aehtra.cindrime.eu/archivio-istanze/").rstrip("/")+"/"
 r=urllib.request.Request(base+"piano",data=json.dumps({"azione":"leggi"}).encode(),headers={"Authorization":"Bearer "+os.environ["SURREXI2_TOKEN"],"Content-Type":"application/json","User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AehtraPod/1.0"})
 p=json.load(urllib.request.urlopen(r,timeout=30)); hf=p.pop("hf",{}) or {}
 print(json.dumps(p,default=str)); print("repo",hf.get("repo"),"cartella",hf.get("cartella"))
