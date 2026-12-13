@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Addestra Mira</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header>
+  <div class="titolo"><span class="logo">✦</span> Addestra Mira</div>
+  <div id="numerini" class="numerini"></div>
+  <div id="avvisi"></div>
+  <nav id="schede">
+    <button data-s="macchina" class="attiva">Macchina</button>
+    <button data-s="file">File</button>
+    <button data-s="addestra">Addestra</button>
+    <button data-s="andata">Com'è andata</button>
+    <button data-s="backup">Backup</button>
+    <button data-s="impostazioni">Impostazioni</button>
+  </nav>
+</header>
+<main>
+  <section id="s-macchina"></section>
+  <section id="s-file" hidden></section>
+  <section id="s-addestra" hidden></section>
+  <section id="s-andata" hidden></section>
+  <section id="s-backup" hidden></section>
+  <section id="s-impostazioni" hidden></section>
+</main>
+<div id="velo" hidden><div id="dialogo"></div></div>
+<div id="messaggio" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
