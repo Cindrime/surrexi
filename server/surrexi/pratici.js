@@ -3,7 +3,7 @@
 // e li passa a Mira già calcolati: Mira li racconta, non li inventa e non fa conti.
 // Al servizio esterno arrivano solo il nome della città o niente (cambi).
 
-const UA = {'user-agent': 'Surrexi/1.0 (dati pratici, surrexi.giveme1m.it)'};
+const UA = {'user-agent': 'Surrexi/1.0 (dati pratici, mira.cindrime.eu)'};
 const FONTE_METEO = 'https://open-meteo.com/';
 const FONTE_BCE = 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.it.html';
 

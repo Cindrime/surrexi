@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 /// Parla con il server di AFFINITY su Cloudflare (oggi solo i contenuti scaricabili).
 class Server {
   // 1/12/2026: server proprio di Surrexi (Worker «surrexi»), che inoltra al gioco ciò che vive ancora là.
-  static const baseDefault = 'https://surrexi.giveme1m.it';
+  static const baseDefault = 'https://mira.cindrime.eu';
 
   final String base;
   final http.Client _http;

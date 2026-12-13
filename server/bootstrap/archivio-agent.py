@@ -15,7 +15,7 @@ import time
 import urllib.request
 
 ROOT = Path(os.environ.get("SURREXI_VOLUME", "/workspace"))
-BASE = os.environ.get("SURREXI_ARCHIVIO_URL", "https://aehtra.giveme1m.it/archivio-istanze/").rstrip("/") + "/"
+BASE = os.environ.get("SURREXI_ARCHIVIO_URL", "https://aehtra.cindrime.eu/archivio-istanze/").rstrip("/") + "/"
 TOKEN = os.environ["SURREXI2_TOKEN"]
 STATO = ROOT / ".surrexi-volume.json"
 # File che si riscaricano da soli o che cambiano di continuo: non vanno nel backup.

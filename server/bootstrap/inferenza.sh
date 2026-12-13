@@ -2,7 +2,7 @@
 # Avvio delle due chat senza registrazione prematura né riaddestramento.
 set -euo pipefail
 export SURREXI_DUALE=1
-base=https://aehtra.giveme1m.it/bootstrap-duale/v1
+base=https://aehtra.cindrime.eu/bootstrap-duale/v1
 mkdir -p /workspace/aehtra/script
 cd /workspace/aehtra/script
 for f in aehtra_server.py aehtra_adattatore.py surrexi2_proxy_vision.py surrexi2_calcolo.py surrexi2_significato.py surrexi2_significato.sh surrexi2_avvio.sh qwen4-files.tsv voce_avvia.sh aehtra_voce.py mira_immagini.py immagini_avvia.sh mira_video.py video_avvia.sh; do

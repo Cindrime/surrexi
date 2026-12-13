@@ -1,7 +1,7 @@
 import {datiPratici} from './pratici.js';
 
 // Il dominio precedente serve ancora i client installati e lo stesso archivio.
-const origine = 'aehtra.giveme1m.it';
+const origine = 'aehtra.cindrime.eu';
 const intestazioni = ['admin', 'sessione', 'utente', 'dispositivo', 'ricerca', 'nome'];
 
 
@@ -59,7 +59,7 @@ function ipv6Privato(ip) {
   return x==='::' || x==='::1' || /^(?:fc|fd|fe[89ab]|ff)/.test(x) || /^(?:0*:)+/.test(x) ||
     x.startsWith('64:ff9b:') || x.startsWith('2001:db8:') || x.startsWith('2001:0db8:') || x.startsWith('100:');
 }
-const nomiVietati = /(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp|home\.arpa|giveme1m\.it|runpod\.net|runpod\.io|thundercompute\.net|workers\.dev)\.?$/i;
+const nomiVietati = /(?:^|\.)(?:localhost|local|internal|intranet|lan|home|corp|home\.arpa|giveme1m\.it|cindrime\.eu|runpod\.net|runpod\.io|thundercompute\.net|workers\.dev)\.?$/i;
 function linkConsentito(u) {
   let url;
   try { url = new URL(u); } catch { return 'indirizzo non valido'; }
@@ -202,7 +202,7 @@ async function ricercaPubblica(q) {
   const query = q.replace(/^(?:cerca(?:mi)?|trova(?:mi)?|verifica)(?:\s+(?:online|sul web|su internet))?(?:\s+(?:chi|cosa|dove|quando|qual è))?\s*[:,-]?\s*/i,'').trim() || q;
   const url = new URL('https://it.wikipedia.org/w/api.php');
   url.search = new URLSearchParams({action:'query',generator:'search',gsrsearch:query,gsrnamespace:'0',gsrlimit:'3',prop:'extracts|info',exintro:'1',explaintext:'1',exchars:'520',inprop:'url',format:'json',formatversion:'2'});
-  const r = await fetch(url,{headers:{'user-agent':'Surrexi/1.0 (ricerca web, surrexi.giveme1m.it)'},signal:AbortSignal.timeout(6000)});
+  const r = await fetch(url,{headers:{'user-agent':'Surrexi/1.0 (ricerca web, mira.cindrime.eu)'},signal:AbortSignal.timeout(6000)});
   if (!r.ok) throw new Error(String(r.status));
   const j = await r.json();
   return (j?.query?.pages || []).sort((a,b)=>(a.index||0)-(b.index||0)).map(p=>({titolo:p.title,url:p.fullurl,testo:p.extract}));

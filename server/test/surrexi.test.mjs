@@ -4,7 +4,7 @@ import worker from '../surrexi/index.js';
 
 test('il dominio Surrexi inoltra metodo, sessione, query e corpo allo stesso servizio', async t => {
   t.mock.method(globalThis, 'fetch', async request => {
-    assert.equal(request.url, 'https://aehtra.giveme1m.it/api/aehtra/test?q=1');
+    assert.equal(request.url, 'https://aehtra.cindrime.eu/api/aehtra/test?q=1');
     assert.equal(request.method, 'POST');
     assert.equal(request.headers.get('x-aehtra-sessione'), 'simulata');
     assert.equal(request.headers.has('x-surrexi-sessione'), false);
@@ -12,7 +12,7 @@ test('il dominio Surrexi inoltra metodo, sessione, query e corpo allo stesso ser
     assert.equal(await request.text(), 'esempio');
     return new Response('ok');
   });
-  const result = await worker.fetch(new Request('https://surrexi.giveme1m.it/api/surrexi/test?q=1', {
+  const result = await worker.fetch(new Request('https://mira.cindrime.eu/api/surrexi/test?q=1', {
     method: 'POST', headers: {'x-surrexi-sessione': 'simulata'}, body: 'esempio',
   }));
   assert.equal(await result.text(), 'ok');
@@ -22,7 +22,7 @@ const envVideo = pod => ({
   VERIFICA: {chiave: async k => (k === 'admin-ok' ? {admin: true} : null)},
   CHAT_POD: {attuale: async () => pod},
 });
-const chiediVideo = (env, corpo, admin = 'admin-ok') => worker.fetch(new Request('https://surrexi.giveme1m.it/api/surrexi/video-qwen4', {
+const chiediVideo = (env, corpo, admin = 'admin-ok') => worker.fetch(new Request('https://mira.cindrime.eu/api/surrexi/video-qwen4', {
   method: 'POST', headers: {'x-surrexi-admin': admin}, body: JSON.stringify(corpo),
 }), env);
 
@@ -57,7 +57,7 @@ test('un intoppo della macchina mentre si aspetta un video o un’immagine non f
   assert.deepEqual(await r.json(), {lavoro: '0123456789ab', stato: 'in_coda'});
   risposta = () => { throw Error('rete'); };
   assert.equal((await chiediVideo(env, {lavoro: '0123456789ab'})).status, 202);
-  const img = await worker.fetch(new Request('https://surrexi.giveme1m.it/api/surrexi/immagine-qwen4', {
+  const img = await worker.fetch(new Request('https://mira.cindrime.eu/api/surrexi/immagine-qwen4', {
     method: 'POST', headers: {'x-surrexi-admin': 'admin-ok'}, body: JSON.stringify({lavoro: '0123456789ab'}),
   }), env);
   assert.equal(img.status, 202);

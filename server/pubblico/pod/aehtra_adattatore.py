@@ -5,7 +5,7 @@
 Il server lo tiene a pezzi da 120 KB; ogni pezzo e' controllato con sha256 finale."""
 import hashlib, io, json, os, sys, tarfile, time, urllib.request
 
-SERVER = os.environ.get("AFFINITY_URL", "https://aehtra.giveme1m.it")
+SERVER = os.environ.get("AFFINITY_URL", "https://aehtra.cindrime.eu")
 TOKEN = os.environ.get("AFFINITY_TOKEN", "")
 A = os.environ.get("ADATTATORE", os.environ.get("AEHTRA_DIR", "/workspace/aehtra") + "/adattatore")
 # 2/12/2026: ADATTATORE_C=affinity -> l'adattatore degli enigmi di AFFINITY, salvato a parte sul server

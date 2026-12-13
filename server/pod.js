@@ -7,12 +7,16 @@
 import { runpodFetch, senzaGpu } from "./runpod.js";
 
 export const COMANDO_AVVIO_POD =
-  'bash -c "for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsSL https://aehtra.giveme1m.it/pod/avvio.sh -o /tmp/avvio.sh && break; sleep 5; done; bash /tmp/avvio.sh & /start.sh"';
+  'bash -c "for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsSL https://aehtra.cindrime.eu/pod/avvio.sh -o /tmp/avvio.sh && break; sleep 5; done; bash /tmp/avvio.sh & /start.sh"';
 export const COMANDO_AVVIO_DUALE =
-  'bash -c "(while true; do curl -fsSL --retry 4 https://aehtra.giveme1m.it/bootstrap-duale/v1/avvio.sh -o /tmp/surrexi-avvio.sh && bash /tmp/surrexi-avvio.sh; sleep 30; done) & exec /start.sh"';
+  'bash -c "(while true; do curl -fsSL --retry 4 https://aehtra.cindrime.eu/bootstrap-duale/v1/avvio.sh -o /tmp/surrexi-avvio.sh && bash /tmp/surrexi-avvio.sh; sleep 30; done) & exec /start.sh"';
 export const COMANDO_AVVIO_POD_VECCHIO =
   'bash -c "for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsSL https://affinity.sascau1607.workers.dev/pod/avvio.sh -o /tmp/avvio.sh && break; sleep 5; done; bash /tmp/avvio.sh & /start.sh"';
-export const comandoPodOk = (p) => p.args === COMANDO_AVVIO_DUALE || p.args === COMANDO_AVVIO_POD || (p.status === "RUNNING" && p.args === COMANDO_AVVIO_POD_VECCHIO);
+// 13/12/2026: i comandi con aehtra.giveme1m.it (dominio in scadenza) restano accettati così
+// questo controllo non cambia da solo il comando dei pod già creati né li riavvia: il comando
+// di avvio dei pod lo aggiorna Andrei a mano. Da togliere quando nessun pod li usa più.
+const COMANDI_GIVEME1M = new Set([COMANDO_AVVIO_POD, COMANDO_AVVIO_DUALE].map((c) => c.replaceAll("aehtra.cindrime.eu", "aehtra.giveme1m.it")));
+export const comandoPodOk = (p) => p.args === COMANDO_AVVIO_DUALE || p.args === COMANDO_AVVIO_POD || COMANDI_GIVEME1M.has(p.args) || (p.status === "RUNNING" && p.args === COMANDO_AVVIO_POD_VECCHIO);
 
 export function idPodDaUrl(url) {
   const m = /^https:\/\/([a-z0-9]+)-\d+\.proxy\.runpod\.net$/.exec(String(url || ""));

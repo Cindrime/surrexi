@@ -1,10 +1,10 @@
 #!/bin/bash
 # Addestramento su Thunder Compute (3/12/2026).
 # La chat di Surrexi resta su RunPod: qui si addestra soltanto, poi l'adattatore va sul server
-# (aehtra.giveme1m.it) e il pod di RunPod lo riprende alla prossima accensione.
+# (aehtra.cindrime.eu) e il pod di RunPod lo riprende alla prossima accensione.
 # Uso, sull'istanza Thunder:
-#   curl -fsSL https://aehtra.giveme1m.it/pod/thunder.sh -o thunder.sh && bash thunder.sh
-S=${AFFINITY_URL:-https://aehtra.giveme1m.it}
+#   curl -fsSL https://aehtra.cindrime.eu/pod/thunder.sh -o thunder.sh && bash thunder.sh
+S=${AFFINITY_URL:-https://aehtra.cindrime.eu}
 B=/workspace/aehtra
 echo
 echo "=== Addestramento di Surrexi su Thunder ==="

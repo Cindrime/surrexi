@@ -3,7 +3,7 @@
 # Scarica sempre l'ultima versione degli script dal server, poi parte.
 mkdir -p /workspace/aehtra/script
 cd /workspace/aehtra/script || exit 1
-S=${AFFINITY_URL:-https://aehtra.giveme1m.it}
+S=${AFFINITY_URL:-https://aehtra.cindrime.eu}
 for f in aehtra_avvio.py aehtra_enigmi.py aehtra_addestra.py aehtra_server.py aehtra_voce.py aehtra_adattatore.py aehtra_valuta.py voce_avvia.sh; do
   curl -fsSL "$S/pod/$f" -o "$f.nuovo" && mv "$f.nuovo" "$f"
 done

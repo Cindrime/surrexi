@@ -25,7 +25,7 @@ for i in $(seq 1 90); do
   export SURREXI2_TOKEN=$(tr '\0' '\n' < /proc/$pid/environ | sed -n 's/^SURREXI2_TOKEN=//p')
   out=$(/var/lib/surrexi/gestione/venv/bin/python - <<'PY'
 import json, os, urllib.request
-r=urllib.request.Request("https://aehtra.giveme1m.it/archivio-istanze/piano",data=json.dumps({"azione":"leggi"}).encode(),headers={"Authorization":"Bearer "+os.environ["SURREXI2_TOKEN"],"Content-Type":"application/json","User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AehtraPod/1.0"})
+r=urllib.request.Request("https://aehtra.cindrime.eu/archivio-istanze/piano",data=json.dumps({"azione":"leggi"}).encode(),headers={"Authorization":"Bearer "+os.environ["SURREXI2_TOKEN"],"Content-Type":"application/json","User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AehtraPod/1.0"})
 p=json.load(urllib.request.urlopen(r,timeout=30)); print("lavoro", p.get("lavoro"))
 PY
 )
