@@ -18,6 +18,11 @@ export const COMANDO_AVVIO_POD_VECCHIO =
 const COMANDI_GIVEME1M = new Set([COMANDO_AVVIO_POD, COMANDO_AVVIO_DUALE].map((c) => c.replaceAll("aehtra.cindrime.eu", "aehtra.giveme1m.it")));
 export const comandoPodOk = (p) => p.args === COMANDO_AVVIO_DUALE || p.args === COMANDO_AVVIO_POD || COMANDI_GIVEME1M.has(p.args) || (p.status === "RUNNING" && p.args === COMANDO_AVVIO_POD_VECCHIO);
 
+// 13/12/2026: pod di lavoro (addestramento, prove) che il Worker non deve MAI adottare come pod di Surrexi,
+// né sistemargli comando/token (lo riavvierebbe cancellando il disco) né spegnerlo per inattività della chat.
+// Basta il nome: «addestramento-…» o «lavoro-…».
+export const podEscluso = (p) => /^(addestramento|lavoro)-/i.test(String((p && p.name) || ""));
+
 export function idPodDaUrl(url) {
   const m = /^https:\/\/([a-z0-9]+)-\d+\.proxy\.runpod\.net$/.exec(String(url || ""));
   return m ? m[1] : null;
@@ -133,7 +138,7 @@ export async function podUrlAggiornato(cx) {
     const j = await r.json();
     // Le macchine gestite (Mira o in preparazione) non diventano mai il pod di Surrexi per caso.
     const gestite = await macchineGestite(st);
-    const accesi = (j.pods || []).filter((p) => p.status === "RUNNING" && !gestite.has(p.id));
+    const accesi = (j.pods || []).filter((p) => p.status === "RUNNING" && !gestite.has(p.id) && !podEscluso(p));
     if (!accesi.length) return url;
     const idAttuale = idPodDaUrl(url);
     if (accesi.some((p) => p.id === idAttuale)) return url;
@@ -152,6 +157,7 @@ export async function podUrlAggiornato(cx) {
 
 // Controlla porta 8000, token e comando di avvio; se manca qualcosa li corregge e riavvia il pod acceso.
 export async function assicuraImpostazioniPod(cx, pod) {
+  if (podEscluso(pod)) return pod;
   const portaOk = (pod.ports || []).includes("8000/http");
   const tokenPod = (pod.env || {}).AFFINITY_TOKEN || "";
   const stato = await cx.env.VERIFICA.tokenPodStato(tokenPod);
@@ -205,7 +211,7 @@ export async function riconciliaPod(cx, forza) {
   } catch (e) {
     return (m.macchinaCache = { errore: "Non riesco a contattare RunPod: " + e, id });
   }
-  if (p.status === "RUNNING") {
+  if (p.status === "RUNNING" && !podEscluso(p)) {
     const stato = await cx.env.VERIFICA.tokenPodStato((p.env || {}).AFFINITY_TOKEN || "");
     const configurato = (p.ports || []).includes("8000/http") && !!stato && comandoPodOk(p);
     if (!configurato && cx.scrivi && Date.now() - ((await st.get("podSistematoQuando:" + id)) || 0) > 10 * 60 * 1000) {
@@ -332,7 +338,7 @@ export async function spegniSeAcceso(cx) {
   const r = await runpodFetch(`https://api.runpod.io/v2/pods/${id}`, { headers: intest(cx), signal: AbortSignal.timeout(15000) });
   if (!r.ok) return;
   const pod = await r.json();
-  if (pod.status !== "RUNNING") return;
+  if (pod.status !== "RUNNING" || podEscluso(pod)) return;
   const acceso = Date.parse(pod.startedAt || pod.lastStartedAt || "") || 0;
   const riconosciuto = (await cx.st.get("podCambiatoQuando")) || 0;
   if (Date.now() - Math.max(acceso, riconosciuto) < UNORA) return;
