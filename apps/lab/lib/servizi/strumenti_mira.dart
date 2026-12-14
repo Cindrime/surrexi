@@ -334,6 +334,7 @@ class UsoFunzioni {
     'calendario': 'Calendario',
     'traduci-foto': 'Traduci da foto',
     'confronto': 'Confronti tra risposte',
+    'correzione': 'Correzioni in corsa',
     'condividi': 'Condividi con Mira',
     'voce': 'Conversazioni a voce',
   };
@@ -441,5 +442,35 @@ class InterruzioneVoce {
     final r = parole(risposta).toSet();
     final nuove = p.where((x) => !r.contains(x)).length;
     return nuove / p.length >= 0.6;
+  }
+}
+
+// ── Correggere Mira in corsa (14/12/2026, richiesta 3 di Mira) ────────────
+
+/// Mentre Mira risponde si scrive una correzione e si tocca il tasto accanto
+/// alla casella: la risposta si ferma e riparte tenendo conto della correzione.
+class CorrezioneInCorsa {
+  static const kAttiva = 'mira-correggi-in-corsa';
+  /// Accesa di default: si spegne da Strumenti di Mira.
+  static bool attiva(Archivio a) => a.leggi(kAttiva) != '0';
+
+  /// Quanto della risposta interrotta si rimanda a Mira, perché sappia dove era arrivata.
+  static const caratteriParziale = 1500;
+
+  /// Il testo che parte verso Mira: la correzione, la domanda di prima e
+  /// l'inizio della risposta fermata (accorciato).
+  static String perModello(String domanda, String parziale, String correzione) {
+    var p = parziale.trim();
+    if (p.length > caratteriParziale) p = '…${p.substring(p.length - caratteriParziale)}';
+    final b = StringBuffer()
+      ..writeln('Ti ho interrotta mentre rispondevi per correggerti: $correzione')
+      ..writeln();
+    if (domanda.trim().isNotEmpty) b.writeln('La domanda era: «${domanda.trim()}»');
+    if (p.isNotEmpty) b.writeln('Avevi iniziato così (risposta fermata): «$p»');
+    b
+      ..writeln()
+      ..write('Rifai la risposta da capo tenendo conto della correzione. Tieni le parti giuste, '
+          'cambia quelle che la correzione smentisce, non ripetere gli errori e non scusarti a lungo.');
+    return b.toString();
   }
 }
