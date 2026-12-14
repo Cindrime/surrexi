@@ -12,20 +12,32 @@ concurrency: thunder-prova-h100
 jobs:
   prova:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 110
     env:
       TOKEN: ${{ secrets.THUNDER_API_TOKEN }}
-      HF_TOKEN: ${{ secrets.HF_TOKEN }}
       API: https://api.thundercompute.com:8443
+      SNAP: mira-prova-velocita
     steps:
       - uses: actions/checkout@v4
       - name: Offerta H100 e creazione
         id: crea
         run: |
           set -euo pipefail
-          read -r MINUTI GPU NGPU TETTO _ < server/addestramento/prova-h100/avvia.txt || true
+          read -r MINUTI GPU NGPU TETTO MODO _ < server/addestramento/prova-h100/avvia.txt || true
           MINUTI=$(echo "${MINUTI:-36}" | tr -dc '0-9'); GPU=$(echo "${GPU:-H100}" | tr -dc 'A-Za-z0-9'); NGPU=$(echo "${NGPU:-1}" | tr -dc '0-9')
           TETTO=$(echo "${TETTO:-3.0}" | tr -dc '0-9.'); echo "tetto: $TETTO \$"
+          MODO=$(echo "${MODO:-prova}" | tr -dc 'a-z'); echo "modo=$MODO" >> $GITHUB_OUTPUT
+          h0() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API$1"; }
+          SNAPS=$(h0 /v1/snapshots/list); echo "snapshot: $(echo "$SNAPS" | jq -c '[.[] | {id, name, status, minimumDiskSizeGb}]')"
+          if [ "$MODO" = pulizia ]; then
+            for id in $(echo "$SNAPS" | jq -r --arg n "$SNAP" '.[] | select(.name==$n) | .id'); do curl -fsS -X DELETE -H "Authorization: Bearer $TOKEN" "$API/v1/snapshots/$id"; echo " cancellato snapshot $id"; done
+            echo "snapshot dopo: $(h0 /v1/snapshots/list | jq -c '[.[] | {name, status}]')"; exit 0
+          fi
+          TEMPLATE=base; DISCO=150
+          if [ "$MODO" != snapshot ] && echo "$SNAPS" | jq -e --arg n "$SNAP" 'any(.[]; .name==$n and (.status|ascii_upcase)=="READY")' >/dev/null; then
+            TEMPLATE=$SNAP; m=$(echo "$SNAPS" | jq -r --arg n "$SNAP" '[.[] | select(.name==$n)][0].minimumDiskSizeGb // 0'); if [ "$m" -gt $DISCO ]; then DISCO=$m; fi
+          fi
+          echo "template: $TEMPLATE, disco $DISCO GB"
           echo "gpu=$GPU" >> $GITHUB_OUTPUT; echo "ngpu=$NGPU" >> $GITHUB_OUTPUT
           [ "$MINUTI" -le 45 ] || MINUTI=45
           echo "minuti=$MINUTI" >> $GITHUB_OUTPUT
@@ -40,12 +52,13 @@ jobs:
           echo "prezzi: $(jq -c . prezzi.json | head -c 600)"
           K1=$(jq -r --arg g "$GPU" '.specs | to_entries[] | select((.value.displayName|test($g;"i")) and .value.gpuCount==1) | .key' specs.json | head -1)
           PREZZO=$(jq -r --arg k "$K" --arg k1 "$K1" --argjson n "$NGPU" --argjson c "$CPU" --argjson b "$BASE" '.pricing as $p | (if $n > 1 and ($p[$k] < 1.5*($p[$k1] // 0)) then $n*$p[$k] else $p[$k] end) + ($c-$b)*($p.additional_vcpus // 0.04) + 50*($p.disk_gb // 0)' prezzi.json)
+          if [ "$MODO" = snapshot ]; then MINUTI=20; fi
           echo "scelta: $K, $CPU vCPU, 150 GB, prezzo stimato $PREZZO \$/h; tetto lavoro $MINUTI min"
           awk -v p="$PREZZO" -v m="$MINUTI" -v t="$TETTO" 'BEGIN{ if (p*(m+12)/60 > t) { print "SUPERA IL TETTO: non creo"; exit 1 } }'
           echo "prezzo=$PREZZO" >> $GITHUB_OUTPUT
           ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/e
           R=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
-            -d "$(jq -n --arg g "${K%%_*}" --argjson c "$CPU" --arg k "$(cat ~/.ssh/e.pub)" --argjson n "$NGPU" '{gpu_type:$g,num_gpus:$n,cpu_cores:$c,disk_size_gb:150,template:"base",public_key:$k}')" \
+            -d "$(jq -n --arg g "${K%%_*}" --argjson c "$CPU" --arg k "$(cat ~/.ssh/e.pub)" --argjson n "$NGPU" --argjson d "$DISCO" --arg t "$TEMPLATE" '{gpu_type:$g,num_gpus:$n,cpu_cores:$c,disk_size_gb:$d,template:$t,public_key:$k}')" \
             "$API/v1/instances/create")
           echo "risposta creazione: $(echo "$R" | jq -c '{uuid, identifier}')"
           UUID=$(echo "$R" | jq -r .uuid); [ -n "$UUID" ] && [ "$UUID" != null ] || exit 1
@@ -58,7 +71,7 @@ jobs:
           UUID: ${{ steps.crea.outputs.uuid }}
           MINUTI: ${{ steps.crea.outputs.minuti }}
           NGPU: ${{ steps.crea.outputs.ngpu }}
-          NOME: ${{ steps.crea.outputs.gpu }}-${{ steps.crea.outputs.ngpu }}
+          SOLO: ${{ steps.crea.outputs.modo == 'snapshot' && '1' || '0' }}
         run: |
           set -uo pipefail
           for i in $(seq 1 60); do
@@ -70,18 +83,33 @@ jobs:
             sleep 15
           done
           o="-i $HOME/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15"
-          scp $o -P "$porta" server/addestramento/prova-h100/prova.sh server/addestramento/prova-h100/misura.py server/addestramento/prova-h100/misura_ddp.py ubuntu@"$ip":/tmp/ || exit 1
-          printf '%s\n' "$HF_TOKEN" | ssh $o -p "$porta" ubuntu@"$ip" "cat > /tmp/.t && chmod 600 /tmp/.t && MINUTI=$MINUTI NGPU=$NGPU NOME_PROVA=$NOME nohup setsid bash -c 'bash /tmp/prova.sh < /tmp/.t > /tmp/prova.log 2>&1; rm -f /tmp/.t' >/dev/null 2>&1 < /dev/null & echo avviato"
+          scp $o -P "$porta" -r server/addestramento/prova-h100/prova.sh server/addestramento/prova-h100/codice ubuntu@"$ip":/tmp/ || exit 1
+          ssh $o -p "$porta" ubuntu@"$ip" "MINUTI=$MINUTI NGPU=$NGPU PREPARA_SOLO=$SOLO nohup setsid bash -c 'bash /tmp/prova.sh > /tmp/prova.log 2>&1' >/dev/null 2>&1 < /dev/null & echo avviato"
           FINE=$(( $(date +%s) + (MINUTI + 8) * 60 ))
           visti=0
           while [ $(date +%s) -lt $FINE ]; do
             sleep 30
-            ssh $o -p "$porta" ubuntu@"$ip" "grep -a -E '^(FASE_|scaricamento|RISULTATO|torch |BACKUP_|.*(OK|DIVERSO)$|.*Error)' /tmp/prova.log /workspace/r/prova-h100/*.log 2>/dev/null | grep -v -i token" > fasi.txt 2>/dev/null || continue
+            ssh $o -p "$porta" ubuntu@"$ip" "grep -a -E '^(FASE_|scaricamento|esempi |lotti di prova|manifesto|snapshot:|SNAPSHOT|RISULTATO|torch |.*Error)' /tmp/prova.log /workspace/r/prova-h100/*.log 2>/dev/null | grep -v -i token" > fasi.txt 2>/dev/null || continue
             n=$(wc -l < fasi.txt); [ $n -gt $visti ] && tail -n +$((visti+1)) fasi.txt; visti=$n
             grep -q FASE_FINE fasi.txt && break
           done
           echo "===== RISULTATI ====="
           ssh $o -p "$porta" ubuntu@"$ip" "cat /workspace/r/prova-h100/gpu.txt /workspace/r/prova-h100/versioni.txt; for f in /workspace/r/prova-h100/patch.json /workspace/r/prova-h100/nativo.json /workspace/r/prova-h100/una.json; do [ -f \$f ] && jq -c '{gpu, nativo_fp8, caricamento_s, memoria_dopo_caricamento_gb, configurazioni: [.configurazioni[] | del(.passi)]}' \$f; done; cat /workspace/r/prova-h100/multi-*.json 2>/dev/null; tail -5 /workspace/r/prova-h100/*.log" 2>&1 | grep -v -i token
+      - name: Snapshot (solo modo snapshot)
+        if: steps.crea.outputs.modo == 'snapshot' && steps.crea.outputs.uuid != ''
+        env:
+          UUID: ${{ steps.crea.outputs.uuid }}
+        run: |
+          set -uo pipefail
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+            -d "$(jq -n --arg i "$UUID" --arg n "$SNAP" '{instanceId:$i, name:$n}')" "$API/v1/snapshots/create"; echo
+          for i in $(seq 1 90); do
+            sleep 30
+            st=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/snapshots/list" | jq -c --arg n "$SNAP" '[.[] | select(.name==$n)][0] | {status, minimumDiskSizeGb}')
+            echo "$(date -u +%T) $st"
+            echo "$st" | grep -qi '"READY"' && { echo "SNAPSHOT PRONTO"; break; }
+            echo "$st" | grep -qi 'fail\|error' && { echo "SNAPSHOT FALLITO"; break; }
+          done
       - name: Cancella SEMPRE la macchina
         if: always() && steps.crea.outputs.uuid != ''
         env:

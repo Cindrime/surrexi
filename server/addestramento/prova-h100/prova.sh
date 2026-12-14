@@ -1,34 +1,49 @@
 #!/bin/bash
-# Prova di velocità dell'addestramento di Mira su una macchina Thunder nuova (H100). HF_TOKEN arriva da stdin.
-# Fa: preparazione minima (venv + pesi FP8 + codice e dati del giro 1), misure, salvataggio verificato su HF.
-# Scrive FASE_* nel registro; l'ultima riga utile è SALVATAGGIO_OK oppure un errore.
-read -r HF_TOKEN; export HF_TOKEN
+# Prova di velocità dell'addestramento di Mira su una macchina Thunder nuova (H100 o più A100).
+# Fa: preparazione minima (venv + pesi FP8 pubblici + esempi pubblici), misure. Nessun adattatore salvato.
+# Scrive FASE_* nel registro; i numeri stanno in /workspace/r/prova-h100/*.json e li stampa il workflow.
+unset HF_TOKEN   # nessuna chiave: tutto quello che si scarica è pubblico
 set -x
 SCADENZA=$(( $(date +%s) + ${MINUTI:-36} * 60 ))   # oltre questa ora si salta alle misure/salvataggio
 sudo mkdir -p /workspace && sudo chown "$USER" /workspace
 R=/workspace/r; O=$R/prova-h100; mkdir -p $R/codice $O; cd $R
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv | tee $O/gpu.txt
 echo FASE_PREPARA $(date -u +%T)
-sudo apt-get update -q >/dev/null; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-venv ca-certificates >/dev/null
+if [ -f $R/PRONTO ]; then
+  # macchina nata dallo snapshot: pesi, venv ed esempi ci sono già; controllo che nessun file sia vuoto o diverso
+  cd / && find workspace/fp8 workspace/r/dati.jsonl -type f -printf '%s %p\n' | sort -k2 > /tmp/dimensioni.txt; cd $R
+  if diff -q $R/dimensioni.txt /tmp/dimensioni.txt >/dev/null; then echo "snapshot: file uguali al manifesto ($(wc -l < /tmp/dimensioni.txt) file)"; else echo "SNAPSHOT DIVERSO DAL MANIFESTO"; diff $R/dimensioni.txt /tmp/dimensioni.txt | head; fi
+  cp /tmp/codice/*.py $R/codice/
+else
+sudo apt-get update -q >/dev/null; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-venv ca-certificates jq >/dev/null
 python3 -m venv venv && venv/bin/pip install -q -U pip "huggingface_hub[hf_xet]"
-H=venv/bin/hf; B=mira-addestramento/rammendo-20261213
+H=venv/bin/hf
 # pesi FP8 (60 GB) in parallelo all'installazione di PyTorch
 ( $H download Qwen/Qwen4-35B-A3B-FP8 --local-dir /workspace/fp8 --max-workers 16 >$O/scarica.log 2>&1; echo $? > $O/scarica.fatto ) &
 venv/bin/pip install -q torch "transformers==5.26.0" "peft==0.22.0" accelerate safetensors sentencepiece tiktoken numpy kernels > $O/pip.log 2>&1
-$H download Kokkob/surrexi-macchine --repo-type dataset --include "$B/finale/codice/*" "$B/giro1/giro1-finale.jsonl" --local-dir /workspace/backup >/dev/null
-cp /workspace/backup/$B/finale/codice/*.py $R/codice/ && cp /workspace/backup/$B/giro1/giro1-finale.jsonl $R/dati.jsonl
-cp /tmp/misura.py $R/codice/
+cp /tmp/codice/*.py $R/codice/
+$H download HuggingFaceTB/smoltalk --repo-type dataset --include "data/numina-cot-100k/test-*" --local-dir /workspace/pubblici >/dev/null
+venv/bin/pip install -q pyarrow && venv/bin/python /tmp/codice/prepara_dati.py /workspace/pubblici/data/numina-cot-100k/test-00000-of-00001.parquet $R/dati.jsonl | tee $O/dati.txt
 venv/bin/python -c "import torch,transformers;print('torch',torch.__version__,'cuda',torch.version.cuda,'gpu',torch.cuda.is_available(),'tf',transformers.__version__)" | tee $O/versioni.txt
 wait
 echo "scaricamento: $(cat $O/scarica.fatto) $(du -sh /workspace/fp8 | cut -f1)"
+fi
 echo FASE_PREPARATO $(date -u +%T)
+if [ "${PREPARA_SOLO:-0}" = 1 ]; then
+  # macchina economica per lo snapshot: prova che il codice parta, manifesto delle dimensioni, scrittura su disco
+  MODELLO=/workspace/fp8 DATI=$R/dati.jsonl MAX_TOKEN=4096 LOTTO_TOKEN=4096 venv/bin/python -c "import sys; sys.path.insert(0,'$R/codice'); import addestra_mira as A; print('lotti di prova:', sum(1 for _ in A.lotti()))" 2>&1 | grep -v -i token | tail -3
+  cd / && find workspace/fp8 workspace/r/dati.jsonl -type f -printf '%s %p\n' | sort -k2 > $R/dimensioni.txt; cd $R
+  echo "manifesto: $(wc -l < $R/dimensioni.txt) file, zero byte: $(awk '$1==0' $R/dimensioni.txt | wc -l)"
+  touch $R/PRONTO; sync; sleep 5; sync
+  echo FASE_FINE $(date -u +%T); exit 0
+fi
 export MODELLO=/workspace/fp8 DATI=$R/dati.jsonl PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True RANGO=16
 if [ "${NGPU:-1}" -gt 1 ]; then
   # più schede A100: prima 1 scheda (riferimento nello stesso test), poi tutte insieme con torchrun
   CUDA_VISIBLE_DEVICES=0 CONFIG="una-scheda:4096:4096:2" SECONDI=90 USCITA_JSON=$O/una.json \
     timeout 600 venv/bin/python codice/misura.py > $O/una.log 2>&1
   echo FASE_UNA_FATTA $(date -u +%T) $?
-  cp /tmp/misura_ddp.py $R/codice/
+  true
   LOTTO_TOKEN=4096 ACC=2 PASSI_MAX=12 USCITA_JSON=$O/multi-$NGPU.json NCCL_DEBUG=WARN \
     timeout 900 venv/bin/torchrun --standalone --nproc_per_node $NGPU codice/misura_ddp.py > $O/multi.log 2>&1
   echo FASE_MULTI_FATTA $(date -u +%T) $?
@@ -50,23 +65,4 @@ else
   echo "FP8 nativo saltato: tempo finito" > $O/nativo.log
 fi
 fi
-# 3) salvataggio su Hugging Face con riscaricamento e confronto impronte
-cat > $R/salva.py <<'PY'
-import os, sys, hashlib
-from huggingface_hub import HfApi, hf_hub_download
-repo = 'Kokkob/surrexi-macchine'; loc, dest = sys.argv[1], sys.argv[2]
-api = HfApi(token=os.environ['HF_TOKEN'])
-api.upload_folder(repo_id=repo, repo_type='dataset', folder_path=loc, path_in_repo=dest, commit_message='Prova velocità H100: ' + dest)
-ok = True
-for d, _, fs in os.walk(loc):
-    for f in fs:
-        p = os.path.join(d, f); rel = os.path.relpath(p, loc)
-        h1 = hashlib.sha256(open(p, 'rb').read()).hexdigest()
-        q = hf_hub_download(repo, dest + '/' + rel, repo_type='dataset', token=os.environ['HF_TOKEN'], cache_dir='/tmp/verifica-hf', force_download=True)
-        h2 = hashlib.sha256(open(q, 'rb').read()).hexdigest()
-        print(rel, 'OK' if h1 == h2 else 'DIVERSO'); ok &= h1 == h2
-print('BACKUP_VERIFICATO' if ok else 'BACKUP_ERRATO')
-PY
-grep -v -i token $O/pip.log > $O/pip.txt 2>/dev/null; rm -f $O/pip.log
-venv/bin/python $R/salva.py $O mira-addestramento/prova-velocita-20261214/${NOME_PROVA:-h100} 2>&1 | tail -20
 echo FASE_FINE $(date -u +%T)
