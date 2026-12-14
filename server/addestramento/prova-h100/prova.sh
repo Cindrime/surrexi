@@ -39,7 +39,21 @@ if [ "${PREPARA_SOLO:-0}" = 1 ]; then
   echo FASE_FINE $(date -u +%T); exit 0
 fi
 export MODELLO=/workspace/fp8 DATI=$R/dati.jsonl PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True RANGO=16
-if [ "${NGPU:-1}" -gt 1 ]; then
+if [ "${NGPU:-1}" -eq 2 ]; then
+  # 2 schede: prima 1 scheda da sola (riferimento A100 sugli stessi esempi della H100), poi 2 insieme con torchrun
+  resto=$(( SCADENZA - $(date +%s) ))
+  CUDA_VISIBLE_DEVICES=0 CONFIG="una-scheda:4096:4096:2" SECONDI=40 PASSI_MIN=8 USCITA_JSON=$O/una.json \
+    timeout $(( resto / 2 )) venv/bin/python codice/misura.py > $O/una.log 2>&1
+  echo FASE_UNA_FATTA $(date -u +%T) $?
+  resto=$(( SCADENZA - $(date +%s) )); [ $resto -lt 240 ] && resto=240
+  nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader,nounits -l 3 > $O/uso.csv 2>/dev/null &
+  SMI=$!
+  LOTTO_TOKEN=4096 ACC=2 PASSI_MAX=10 USCITA_JSON=$O/multi-2.json NCCL_DEBUG=WARN \
+    timeout $resto venv/bin/torchrun --standalone --nproc_per_node 2 codice/misura_ddp.py > $O/multi-2.log 2>&1
+  echo FASE_MULTI_2_FATTA $(date -u +%T) $?
+  kill $SMI
+  awk -F', ' '{t[$1]++} $3>20000 {u[$1]+=$2; n[$1]++} END {for (g in t) printf "USO_SCHEDA scheda %s uso medio %.0f%% su %d letture col modello, %d senza\n", g, (n[g]?u[g]/n[g]:0), n[g], t[g]-n[g]}' $O/uso.csv | sort
+elif [ "${NGPU:-1}" -gt 2 ]; then
   # più schede A100 IN CONTEMPORANEA (un solo caricamento, costa meno): l'ultima scheda lavora da sola (riferimento
   # 1 scheda), le altre N-1 insieme con torchrun. nvidia-smi registra ogni 3 s uso e memoria di ogni scheda.
   N=$((NGPU - 1)); UNA=$N; INSIEME=$(seq -s, 0 $((N - 1)))
