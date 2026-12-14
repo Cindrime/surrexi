@@ -53,7 +53,8 @@ if [ "${NGPU:-1}" -gt 1 ]; then
     echo FASE_MULTI_${N}_FATTA $(date -u +%T) $?
     kill $SMI
     # uso medio per scheda nei momenti di lavoro (memoria > 20 GB = modello caricato)
-    awk -F', ' '$3>20000 {u[$1]+=$2; n[$1]++} END {for (g in u) printf "USO_SCHEDA %s schede: scheda %s uso medio %.0f%% su %d letture\n", "'$N'", g, u[g]/n[g], n[g]}' $O/uso-$N.csv | sort
+    # per ogni scheda: uso medio mentre aveva il modello caricato (memoria > 20 GB), e quante letture a vuoto
+    awk -F', ' '{t[$1]++} $3>20000 {u[$1]+=$2; n[$1]++} END {for (g in t) printf "USO_SCHEDA %s schede: scheda %s uso medio %.0f%% su %d letture col modello, %d letture senza\n", "'$N'", g, (n[g]?u[g]/n[g]:0), n[g], t[g]-n[g]}' $O/uso-$N.csv | sort
   done
 else
 # 1) stesso metodo della A100 (patch FP8): lotto come la A100 Thunder (4096x2) e novità lotto grande (8192x1)

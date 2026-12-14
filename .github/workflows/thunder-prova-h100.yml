@@ -98,6 +98,19 @@ jobs:
           echo "===== RISULTATI ====="
           ssh $o -p "$porta" ubuntu@"$ip" "cat /workspace/r/prova-h100/gpu.txt /workspace/r/prova-h100/versioni.txt; for f in /workspace/r/prova-h100/patch.json /workspace/r/prova-h100/nativo.json /workspace/r/prova-h100/una.json; do [ -f \$f ] && jq -c '{gpu, nativo_fp8, caricamento_s, memoria_dopo_caricamento_gb, configurazioni: [.configurazioni[] | del(.passi)]}' \$f; done; cat /workspace/r/prova-h100/multi-*.json 2>/dev/null; for l in /workspace/r/prova-h100/*.log; do echo == \$l; tail -n 12 \$l; done" 2>&1 || true
           grep -q LOTTI_OK fasi.txt && echo "lotti=ok" >> $GITHUB_OUTPUT || true
+          # copia dei risultati fuori dalla macchina PRIMA di cancellarla, poi riletti
+          mkdir -p risultati
+          for t in 1 2 3; do scp $o -P "$porta" -r ubuntu@"$ip":/workspace/r/prova-h100/. risultati/ && break; sleep 10; done
+          echo "===== FILE COPIATI ====="; ls -la risultati
+          for f in risultati/*.json; do echo "== $f"; python3 -c "import json,sys; d=json.load(open(sys.argv[1])); [c.pop('passi',None) for c in d.get('configurazioni',[])]; print(json.dumps(d))" "$f"; done
+          for f in risultati/uso-*.csv; do [ -f "$f" ] && echo "== $f righe $(wc -l < $f)"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: risultati-${{ github.run_id }}
+          path: risultati/
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Snapshot (solo modo snapshot)
         if: always() && steps.crea.outputs.modo == 'snapshot' && steps.lavoro.outputs.lotti == 'ok'
         env:
