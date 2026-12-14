@@ -17,11 +17,11 @@ jobs:
         with: { channel: stable }
       - name: Cervello (surrexi_core)
         working-directory: packages/surrexi_core
-        run: dart pub get && dart analyze && dart test test/naviga_test.dart test/fonti_web_test.dart
+        run: dart pub get && dart analyze && dart test
       - name: App Lab
         working-directory: apps/lab
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tail -n 60
           flutter analyze --no-fatal-infos --no-fatal-warnings > /dev/null
-          flutter test test/lavori_attesa_test.dart test/documenti_chat_test.dart
+          flutter test

@@ -13,6 +13,8 @@ class _App {
   final Archivio archivio;
   _App(this.archivio) {
     final client = MockClient((req) async {
+      // Decisione «cercare sul web?» chiesta dal telefono: qui non si cerca mai.
+      if (req.url.path.endsWith('/cerca-qwen4')) return http.Response('{"query":null}', 200);
       final dati = jsonDecode(req.body) as Map<String, dynamic>;
       richieste.add(dati);
       return http.Response(
