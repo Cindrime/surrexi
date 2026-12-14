@@ -43,13 +43,14 @@ if [ "${NGPU:-1}" -gt 1 ]; then
   # più schede A100 IN CONTEMPORANEA (un solo caricamento, costa meno): l'ultima scheda lavora da sola (riferimento
   # 1 scheda), le altre N-1 insieme con torchrun. nvidia-smi registra ogni 3 s uso e memoria di ogni scheda.
   N=$((NGPU - 1)); UNA=$N; INSIEME=$(seq -s, 0 $((N - 1)))
+  resto=$(( SCADENZA - $(date +%s) )); [ $resto -lt 300 ] && resto=300
   nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader,nounits -l 3 > $O/uso.csv 2>/dev/null &
   SMI=$!
   CUDA_VISIBLE_DEVICES=$UNA CONFIG="una-scheda:4096:4096:2" SECONDI=60 PASSI_MIN=10 USCITA_JSON=$O/una.json \
-    timeout 900 venv/bin/python codice/misura.py > $O/una.log 2>&1 &
+    timeout $resto venv/bin/python codice/misura.py > $O/una.log 2>&1 &
   P1=$!
   CUDA_VISIBLE_DEVICES=$INSIEME LOTTO_TOKEN=4096 ACC=2 PASSI_MAX=12 USCITA_JSON=$O/multi-$N.json NCCL_DEBUG=WARN \
-    timeout 900 venv/bin/torchrun --standalone --nproc_per_node $N codice/misura_ddp.py > $O/multi-$N.log 2>&1
+    timeout $resto venv/bin/torchrun --standalone --nproc_per_node $N codice/misura_ddp.py > $O/multi-$N.log 2>&1
   echo FASE_MULTI_${N}_FATTA $(date -u +%T) $?
   wait $P1; echo FASE_UNA_FATTA $(date -u +%T) $?
   kill $SMI
