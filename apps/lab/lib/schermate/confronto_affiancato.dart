@@ -87,7 +87,11 @@ class _SchermataConfrontoState extends State<SchermataConfronto> {
           IconButton(
             tooltip: 'Scambia A e B',
             icon: const Icon(Icons.swap_vert_rounded),
-            onPressed: () => setState(() => (_a, _b) = (_b, _a)),
+            onPressed: () => setState(() {
+              final a = _a;
+              _a = _b;
+              _b = a;
+            }),
           ),
         ],
       ),
