@@ -9,7 +9,11 @@ sys.path.insert(0, "/workspace/r/codice")
 import torch, torch.distributed as dist
 import addestra_mira as A
 
-dist.init_process_group("nccl", device_id=torch.device("cuda:0"))
+if os.environ.get("BACKEND") == "gloo":   # solo per la prova a secco su CPU
+    dist.init_process_group("gloo")
+else:
+    dist.init_process_group("nccl", device_id=torch.device("cuda:0"))
+DEV = "cpu" if os.environ.get("BACKEND") == "gloo" else "cuda:0"
 ACC = int(os.environ.get("ACC", "2")); PASSI_MAX = int(os.environ.get("PASSI_MAX", "12"))
 A.MAX_TOKEN = int(os.environ.get("MAX_TOKEN", "4096"))
 t0 = time.time(); p = A.carica(); caricamento = time.time() - t0
@@ -35,12 +39,12 @@ for i, (ids, lab) in enumerate(mio):
     if len(passi) >= PASSI_MAX:
         break
 # tutti i processi si fermano allo stesso numero di passi (il più corto)
-n = torch.tensor([len(passi)], device="cuda:0"); dist.all_reduce(n, op=dist.ReduceOp.MIN); n = int(n)
+n = torch.tensor([len(passi)], device=DEV); dist.all_reduce(n, op=dist.ReduceOp.MIN); n = int(n)
 ps = passi[1:n]
-sec = torch.tensor([sum(x["s"] for x in ps)], device="cuda:0", dtype=torch.float64)
-dt = torch.tensor([ps[-1]["token"] - passi[0]["token"], ps[-1]["veri"] - passi[0]["veri"]], device="cuda:0", dtype=torch.float64)
+sec = torch.tensor([sum(x["s"] for x in ps)], device=DEV, dtype=torch.float64)
+dt = torch.tensor([ps[-1]["token"] - passi[0]["token"], ps[-1]["veri"] - passi[0]["veri"]], device=DEV, dtype=torch.float64)
 dist.all_reduce(dt); dist.all_reduce(sec, op=dist.ReduceOp.MAX)
-picco = torch.tensor([torch.cuda.max_memory_allocated() / 2**30], device="cuda:0"); dist.all_reduce(picco, op=dist.ReduceOp.MAX)
+picco = torch.tensor([torch.cuda.max_memory_allocated() / 2**30], device=DEV); dist.all_reduce(picco, op=dist.ReduceOp.MAX)
 if rank == 0:
     s = float(sec)
     r = {"schede": mondo, "lotto_token": int(os.environ.get("LOTTO_TOKEN", "4096")), "accumulo_per_scheda": ACC,

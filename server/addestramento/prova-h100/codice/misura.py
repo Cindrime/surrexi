@@ -12,7 +12,8 @@ import torch
 import addestra_mira as A
 
 USCITA = os.environ["USCITA_JSON"]
-SECONDI = float(os.environ.get("SECONDI", "240"))
+SECONDI = float(os.environ.get("SECONDI", "45"))
+PASSI_MIN = int(os.environ.get("PASSI_MIN", "8"))   # passi misurati minimi dopo il primo
 risultati = {"gpu": torch.cuda.get_device_name(0), "nativo_fp8": NATIVO, "configurazioni": []}
 
 def scrivi():
@@ -48,7 +49,7 @@ for voce in os.environ["CONFIG"].split(","):
                 continue
             if passo == 0:   # il gradiente arriva fino al primo strato? (se no, l'addestramento sarebbe sbagliato)
                 g = {n: x.grad for n, x in zip(nomi, par)}
-                primo = [v for n, v in g.items() if ".layers.0." in n]
+                primo = [v for n, v in g.items() if ".layers.0." in n and "lora_B" in n]   # lora_A ha gradiente 0 al via
                 r["grad_primo_strato"] = bool(primo) and all(v is not None and float(v.abs().sum()) > 0 for v in primo)
             torch.nn.utils.clip_grad_norm_(par, 1.0)
             opt.step(); opt.zero_grad(set_to_none=True); passo += 1
@@ -57,7 +58,9 @@ for voce in os.environ["CONFIG"].split(","):
                                "esempi": esempi, "perdita": round(sum(perdite[-acc:]) / acc, 4)})
             print(nome, r["passi"][-1], flush=True)
             t_passo = ora
-            if ora - inizio > SECONDI:
+            if passo == 1:
+                inizio = ora   # il 1° passo (preparazione esempi + compilazione) non conta
+            elif passo >= PASSI_MIN + 1 and ora - inizio > SECONDI:
                 break
         r["esito"] = "ok"
     except torch.cuda.OutOfMemoryError:

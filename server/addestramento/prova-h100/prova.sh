@@ -40,34 +40,33 @@ if [ "${PREPARA_SOLO:-0}" = 1 ]; then
 fi
 export MODELLO=/workspace/fp8 DATI=$R/dati.jsonl PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True RANGO=16
 if [ "${NGPU:-1}" -gt 1 ]; then
-  # più schede A100: prima 1 scheda (riferimento nello stesso test), poi N schede insieme con torchrun.
-  # Durante ogni misura nvidia-smi registra ogni 3 s uso e memoria di ogni scheda (per vedere se lavorano tutte).
-  CUDA_VISIBLE_DEVICES=0 CONFIG="una-scheda:4096:4096:2" SECONDI=75 USCITA_JSON=$O/una.json \
-    timeout 480 venv/bin/python codice/misura.py > $O/una.log 2>&1
-  echo FASE_UNA_FATTA $(date -u +%T) $?
-  for N in ${MULTI:-$NGPU}; do
-    nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader,nounits -l 3 > $O/uso-$N.csv 2>/dev/null &
-    SMI=$!
-    LOTTO_TOKEN=4096 ACC=2 PASSI_MAX=10 USCITA_JSON=$O/multi-$N.json NCCL_DEBUG=WARN \
-      timeout 600 venv/bin/torchrun --standalone --nproc_per_node $N codice/misura_ddp.py > $O/multi-$N.log 2>&1
-    echo FASE_MULTI_${N}_FATTA $(date -u +%T) $?
-    kill $SMI
-    # uso medio per scheda nei momenti di lavoro (memoria > 20 GB = modello caricato)
-    # per ogni scheda: uso medio mentre aveva il modello caricato (memoria > 20 GB), e quante letture a vuoto
-    awk -F', ' '{t[$1]++} $3>20000 {u[$1]+=$2; n[$1]++} END {for (g in t) printf "USO_SCHEDA %s schede: scheda %s uso medio %.0f%% su %d letture col modello, %d letture senza\n", "'$N'", g, (n[g]?u[g]/n[g]:0), n[g], t[g]-n[g]}' $O/uso-$N.csv | sort
-  done
+  # più schede A100 IN CONTEMPORANEA (un solo caricamento, costa meno): l'ultima scheda lavora da sola (riferimento
+  # 1 scheda), le altre N-1 insieme con torchrun. nvidia-smi registra ogni 3 s uso e memoria di ogni scheda.
+  N=$((NGPU - 1)); UNA=$N; INSIEME=$(seq -s, 0 $((N - 1)))
+  nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader,nounits -l 3 > $O/uso.csv 2>/dev/null &
+  SMI=$!
+  CUDA_VISIBLE_DEVICES=$UNA CONFIG="una-scheda:4096:4096:2" SECONDI=60 PASSI_MIN=10 USCITA_JSON=$O/una.json \
+    timeout 900 venv/bin/python codice/misura.py > $O/una.log 2>&1 &
+  P1=$!
+  CUDA_VISIBLE_DEVICES=$INSIEME LOTTO_TOKEN=4096 ACC=2 PASSI_MAX=12 USCITA_JSON=$O/multi-$N.json NCCL_DEBUG=WARN \
+    timeout 900 venv/bin/torchrun --standalone --nproc_per_node $N codice/misura_ddp.py > $O/multi-$N.log 2>&1
+  echo FASE_MULTI_${N}_FATTA $(date -u +%T) $?
+  wait $P1; echo FASE_UNA_FATTA $(date -u +%T) $?
+  kill $SMI
+  # per ogni scheda: uso medio mentre aveva il modello caricato (memoria > 20 GB), e quante letture senza modello
+  awk -F', ' '{t[$1]++} $3>20000 {u[$1]+=$2; n[$1]++} END {for (g in t) printf "USO_SCHEDA scheda %s uso medio %.0f%% su %d letture col modello, %d senza\n", g, (n[g]?u[g]/n[g]:0), n[g], t[g]-n[g]}' $O/uso.csv | sort
 else
 # 1) stesso metodo della A100 (patch FP8): lotto come la A100 Thunder (4096x2) e novità lotto grande (8192x1)
 resto=$(( SCADENZA - $(date +%s) )); [ $resto -lt 300 ] && resto=300
-CONFIG="come-a100:4096:4096:2,lotto-grande:4096:8192:1" SECONDI=60 USCITA_JSON=$O/patch.json \
+CONFIG="come-a100:4096:4096:2" SECONDI=40 PASSI_MIN=8 USCITA_JSON=$O/patch.json \
   timeout $resto venv/bin/python codice/misura.py > $O/patch.log 2>&1
 echo FASE_PATCH_FATTA $(date -u +%T) $?
 nvidia-smi --query-gpu=memory.used --format=csv >> $O/gpu.txt
 # 2) novità: FP8 nativo di Hopper (nessuna de-quantizzazione nostra), solo se resta tempo
 resto=$(( SCADENZA - $(date +%s) ))
 if [ $resto -gt 240 ]; then
-  CONFIG="fp8-nativo:4096:4096:2" SECONDI=60 NATIVO=1 USCITA_JSON=$O/nativo.json \
-    timeout $(( resto < 480 ? resto : 480 )) venv/bin/python codice/misura.py > $O/nativo.log 2>&1
+  CONFIG="fp8-nativo:4096:4096:2" SECONDI=40 PASSI_MIN=8 NATIVO=1 USCITA_JSON=$O/nativo.json \
+    timeout $(( resto < 540 ? resto : 540 )) venv/bin/python codice/misura.py > $O/nativo.log 2>&1
   echo FASE_NATIVO_FATTA $(date -u +%T) $?
 else
   echo "FP8 nativo saltato: tempo finito" > $O/nativo.log
