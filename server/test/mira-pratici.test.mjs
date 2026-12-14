@@ -75,3 +75,9 @@ test('senza città chiede quale', async t => {
   finto(t);
   assert.match((await datiPratici('che tempo fa?')).risposta, /Per quale città/);
 });
+
+test('meteo: «farà» e «pioverà» (lettere accentate a fine parola)', async () => {
+  const {domandaMeteo} = await import('../surrexi/pratici.js');
+  assert.equal(domandaMeteo('Che tempo farà domani a Milano?'), 'Milano');
+  assert.equal(domandaMeteo('pioverà domani a Roma?'), 'Roma');
+});

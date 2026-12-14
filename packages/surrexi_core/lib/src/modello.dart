@@ -13,6 +13,7 @@ import 'memoria_personale.dart';
 import 'memoria_significato.dart';
 import 'quaderno.dart';
 import 'server.dart';
+import 'naviga.dart';
 
 /// Un turno della conversazione.
 class Turno {
@@ -203,6 +204,44 @@ class Modello {
   List<FonteWeb> ultimeFonti = const [];
   void interrompi() => _interrotta = true;
 
+  /// Mira naviga con la connessione del telefono (14/12/2026): avvisa la chat
+  /// di cosa sta facendo («cerca sul web…», «legge 3 pagine…»). null = nessuno.
+  void Function(String stato)? onRicerca;
+  NavigatoreWeb navigatore = NavigatoreWeb();
+
+  /// Interruttore in Strumenti di Mira: acceso di default.
+  static const kRicercaTelefono = 'ricerca-telefono';
+  bool get ricercaDalTelefono => (_archivio.leggi(kRicercaTelefono) ?? '1') != '0';
+
+  /// Chiede al server se cercare e cosa, poi cerca e apre le pagine dal telefono.
+  /// null = nessun aiuto dal telefono (server vecchio, rete giù): il server fa da solo.
+  Future<Map<String, dynamic>?> _ricercaDalTelefono(List<Map<String, dynamic>> messaggi) async {
+    try {
+      final r = await _http
+          .post(Uri.parse('$serverBase/api/surrexi/cerca-qwen4'), headers: _intestazioniAutomatiche,
+              body: jsonEncode({'messages': messaggi}))
+          .timeout(const Duration(seconds: 8));
+      if (r.statusCode != 200) return null;
+      final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+      final link = j['link'], query = j['query'];
+      if (link is String) {
+        onRicerca?.call('Mira apre il link…');
+        try {
+          final p = await navigatore.apri(link).timeout(const Duration(seconds: 15));
+          return {'query': null, 'pagine': [p.toJson()]};
+        } catch (_) {
+          return null;  // ci prova il server
+        }
+      }
+      if (query is! String || query.trim().isEmpty) return {'query': null};
+      onRicerca?.call('Mira cerca sul web: «$query»…');
+      final pagine = await navigatore.naviga(query, stato: onRicerca).timeout(const Duration(seconds: 25));
+      return {'query': query, if (pagine.isNotEmpty) 'pagine': [for (final p in pagine) p.toJson()]};
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Vero solo se l'ultimo controllo di salute ha detto che la voce del pod è pronta.
   bool voceDisponibile = false;
 
@@ -381,6 +420,17 @@ class Modello {
       if (personalita == 'surrexi2' && Stile(_archivio).datiStileMira != null) 'stileMira': Stile(_archivio).datiStileMira,
       if (personalita == 'surrexi2') 'chiarimenti': Stile(_archivio).chiarimenti,
     };
+    final ultimo = storia.isNotEmpty ? storia.last : null;
+    if (personalita == 'surrexi2' && conversazione != null && extraMira == null && ultimo != null && ultimo.io && ultimo.foto.isEmpty &&
+        !ultimo.testo.contains('Considera questo estratto del file') &&
+        _archivio.leggi('ricerca-web') != '0' && ricercaDalTelefono) {
+      final messaggi = [
+        for (final m in (corpo['messages'] as List).cast<Map<String, dynamic>>())
+          if (m['role'] != 'system' && m['content'] is String) {'role': m['role'], 'content': m['content']},
+      ];
+      final ricerca = await _ricercaDalTelefono(messaggi);
+      if (ricerca != null) corpo['ricercaTelefono'] = ricerca;
+    }
     if (manuale && personalita == 'surrexi') {
       try {
         final r = await _http

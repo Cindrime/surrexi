@@ -274,6 +274,18 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
         ),
         sezione('Telefono'),
         SwitchListTile(
+          secondary: const Icon(Icons.travel_explore),
+          title: const Text('Naviga con la mia connessione'),
+          subtitle: const Text('Quando serve cercare sul web, il telefono cerca e apre le pagine con la tua connessione '
+              'e a Mira passa solo il loro testo (niente cookie, niente accessi). Spento: cerca solo il server, '
+              'che dai motori di ricerca viene spesso bloccato.'),
+          value: (_a.leggi(Modello.kRicercaTelefono) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Modello.kRicercaTelefono, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.event_outlined),
           title: const Text('Il mio calendario'),
           subtitle: const Text('Alle domande come «cosa ho domani?» Mira legge gli eventi del periodo chiesto. '

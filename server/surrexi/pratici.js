@@ -10,8 +10,9 @@ const FONTE_BCE = 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/eur
 // --- Meteo -------------------------------------------------------------------
 
 // Parole sicure: bastano da sole. Le altre (piove, temperatura…) contano solo con una città.
-const METEO_FORTE = /\b(?:meteo|che tempo (?:fa|farà|fara|ha fatto)|previsioni (?:del tempo|meteo))\b/i;
-const METEO_DEBOLE = /\b(?:piover[àa]|piove|nevica|nevicher[àa]|temperatura|quanti gradi|fa (?:caldo|freddo))\b/i;
+// Dopo «farà» o «pioverà» \b non vale (la à non è una lettera per \b): fine parola esplicita.
+const METEO_FORTE = /\b(?:meteo|che tempo (?:fa|farà|fara|ha fatto)|previsioni (?:del tempo|meteo))(?![\wàèéìòù])/i;
+const METEO_DEBOLE = /\b(?:piover[àa]|piove|nevica|nevicher[àa]|temperatura|quanti gradi|fa (?:caldo|freddo))(?![\wàèéìòù])/i;
 const QUANDO = /\b(?:oggi|stasera|stanotte|domani|dopodomani|adesso|ora|questa settimana|nel weekend|nel fine settimana|nei prossimi giorni)\b/i;
 
 /** Città chiesta nella domanda sul meteo, o '' se manca. null se non è una domanda sul meteo. */
