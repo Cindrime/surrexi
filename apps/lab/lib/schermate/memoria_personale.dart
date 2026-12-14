@@ -7,8 +7,9 @@ class PaginaMemoriaPersonale extends StatefulWidget {
   final MemoriaPersonale memoria;
   final MemoriaSignificato? significato;
   final Quaderno? quaderno;
+  final LavoriInCorso? lavori;
   final Archivio? archivio;
-  const PaginaMemoriaPersonale(this.memoria, {this.significato, this.quaderno, this.archivio, super.key});
+  const PaginaMemoriaPersonale(this.memoria, {this.significato, this.quaderno, this.lavori, this.archivio, super.key});
   @override
   State<PaginaMemoriaPersonale> createState() => _PaginaMemoriaPersonaleState();
 }
@@ -75,6 +76,33 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
                   await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaQuaderno(q)));
                   if (mounted) setState(() {});
                 }),
+          if (widget.lavori case final lv?) ...[
+            SwitchListTile(
+                secondary: const Icon(Icons.pending_actions_outlined),
+                title: const Text('Ricorda i lavori in corso'),
+                subtitle: const Text(
+                    'Quando apri una chat nuova Mira ti ricorda cosa era rimasto a metà («l’altra volta stavamo… vuoi riprendere?»), '
+                    'senza imporlo. Restano solo su questo telefono.'),
+                value: lv.attivo,
+                onChanged: (v) async {
+                  await lv.impostaAttivo(v);
+                  if (mounted) setState(() {});
+                }),
+            if (lv.attivo)
+              for (final l in lv.lavori..sort((a, b) => b.aggiornata.compareTo(a.aggiornata)))
+                ListTile(
+                    contentPadding: const EdgeInsets.only(left: 72, right: 16),
+                    title: Text(l.richiesta),
+                    subtitle: Text([if (l.stato.isNotEmpty) l.stato, if (l.prossimoPasso.isNotEmpty) 'Poi: ${l.prossimoPasso}'].join('\n')),
+                    isThreeLine: l.stato.isNotEmpty && l.prossimoPasso.isNotEmpty,
+                    trailing: IconButton(
+                        tooltip: 'Cancella lavoro',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          await lv.cancella(l.argomento);
+                          if (mounted) setState(() {});
+                        })),
+          ],
           if (widget.significato case final sig?)
             SwitchListTile(
                 title: const Text('Ritrova le chat passate'),
@@ -119,11 +147,11 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
                       await memoria.cancella(voce.id);
                       if (mounted) setState(() {});
                     })),
-          if (attiva && voci != null && voci.isNotEmpty || (widget.quaderno?.note.isNotEmpty ?? false))
+          if (attiva && voci != null && voci.isNotEmpty || (widget.quaderno?.note.isNotEmpty ?? false) || (widget.lavori?.lavori.isNotEmpty ?? false))
             ListTile(
                 leading: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent),
                 title: const Text('Cancella tutta la memoria', style: TextStyle(color: Colors.redAccent)),
-                subtitle: const Text('Voci personali, quaderno e ricordi delle chat passate. Le chat restano.'),
+                subtitle: const Text('Voci personali, quaderno, lavori in corso e ricordi delle chat passate. Le chat restano.'),
                 onTap: _cancellaTutto),
         ]));
   }
@@ -133,7 +161,7 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
         context: context,
         builder: (ctx) => AlertDialog(
               title: const Text('Cancellare tutta la memoria?'),
-              content: const Text('Mira dimentica le voci personali, le note del quaderno e i ricordi per significato. Non si può annullare.'),
+              content: const Text('Mira dimentica le voci personali, le note del quaderno, i lavori in corso e i ricordi per significato. Non si può annullare.'),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
                 FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Cancella tutto')),
@@ -142,6 +170,7 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
     if (ok != true) return;
     await widget.memoria.cancellaTutte();
     await widget.quaderno?.cancellaTutto();
+    await widget.lavori?.cancellaTutto();
     widget.significato?.eliminaTutto();
     if (!mounted) return;
     setState(() {});

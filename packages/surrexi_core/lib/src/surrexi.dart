@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:async';
 import 'nota_contesto.dart';
 import 'quaderno.dart';
+import 'lavori_in_corso.dart';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'archivio.dart';
@@ -70,6 +71,8 @@ class Surrexi {
   late final personale = MemoriaPersonale(archivio);
   /// Quaderno di Mira: note per argomento che Mira scrive e rilegge (vedi quaderno.dart).
   late final quaderno = Quaderno(archivio);
+  /// Lavori rimasti a metà, riproposti da Mira nelle chat nuove (vedi lavori_in_corso.dart).
+  late final lavori = LavoriInCorso(archivio);
   /// Chiamata quando Mira cambia il quaderno (titoli delle note), per un avviso in chat.
   void Function(List<String> titoli)? onQuaderno;
   final _quadernoInCorso = <String>{};
@@ -115,7 +118,7 @@ class Surrexi {
   /// memoria personale accesa, e solo per messaggi che possono contenere qualcosa
   /// da ricordare (la GPU serve una richiesta alla volta).
   Future<void> _scriviQuaderno(String chat, String domanda, String risposta) async {
-    if (!personale.attiva || !quaderno.attivo || risposta.trim().isEmpty) return;
+    if (!personale.attiva || (!quaderno.attivo && !lavori.attivo) || risposta.trim().isEmpty) return;
     if (domanda.contains('Considera questo estratto del file')) return;
     if (domanda.trim().length < 40 && !_annota.hasMatch(domanda)) return;
     if (!_quadernoInCorso.add(chat)) return;
@@ -124,7 +127,10 @@ class Surrexi {
       final aperte = quaderno.pertinentiPerParole('$domanda $risposta', MemoriaPersonale.paroleChiave);
       String corto(String t, int n) => t.length > n ? '${t.substring(0, n)}…' : t;
       final azioni = await modello.aggiornaQuaderno(corto(domanda, 2000), corto(risposta, 2500), quaderno.indice,
-          {for (final n in aperte) n.argomento: n.testo});
+          {for (final n in aperte) n.argomento: n.testo},
+          lavoriAperti: lavori.attivo ? lavori.perAggiornamento : null);
+      if (lavori.attivo) await lavori.applica(azioni, chat);
+      if (!quaderno.attivo) return;
       if (note.length != quaderno.note.length) return; // cambiato nel frattempo dall'utente
       final cambiate = await quaderno.applica(azioni);
       if (cambiate.isNotEmpty) onQuaderno?.call(cambiate);
@@ -152,6 +158,7 @@ class Surrexi {
     final sig = MemoriaSignificato(File('${cartella.path}/mira/significato.sqlite'), archivio, a.modello.vettoriTesti);
     a.modello.significato = sig;
     a.modello.quaderno = a.quaderno;
+    a.modello.lavori = a.lavori;
     a.conversazioni.significato = sig;
     // Le chat salvate prima di questa funzione ricevono i vettori in sottofondo.
     unawaited(Future.delayed(const Duration(seconds: 20), a.recuperaSignificato).catchError((Object _) {}));

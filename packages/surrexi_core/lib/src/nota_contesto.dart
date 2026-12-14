@@ -14,6 +14,10 @@ class NotaContesto {
   static const _ricevuto = 'Contesto ricevuto.';
   static const _etichettaQuaderno =
       'Il quaderno di Mira contiene note che hai scritto tu nelle chat precedenti: l’indice di tutti gli argomenti e il testo di quelli aperti. ';
+  static const _etichettaLavori =
+      'I lavori in corso sono cose rimaste a metà in chat precedenti. Se la domanda non li riguarda, accennane uno solo, '
+      'in breve e a fine risposta («l’altra volta stavamo… vuoi riprendere?»), senza imporlo; se la domanda li riguarda già, usali; '
+      'se l’utente non vuole riprenderli, non riproporli. ';
   static const _etichettaRicordi =
       'I ricordi dalle chat passate sono scambi di altre conversazioni, con data e titolo: usali solo se servono alla domanda. ';
   static const _etichetta =
@@ -440,6 +444,7 @@ class NotaContesto {
           : _etichetta +
               (passati.isEmpty ? '' : _etichettaRicordi) +
               (appunti == null ? '' : _etichettaQuaderno) +
+              (appunti?.containsKey('lavori_in_corso') ?? false ? _etichettaLavori : '') +
               jsonEncode({
                 'citazioni_utente': visibili.values.toList(),
                 if (selezionate.isNotEmpty) 'voci_personali': selezionate,
