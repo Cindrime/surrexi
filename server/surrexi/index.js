@@ -1,5 +1,5 @@
 import {datiPratici} from './pratici.js';
-import {cercaDuck, cercaNotizie, fontiDalTelefono, fontiNumerate, istruzioniFonti, passaggiRilevanti} from './naviga.js';
+import {cercaDuck, cercaNotizie, fontiDalTelefono, fontiNumerate, istruzioniFonti, passaggiRilevanti, queryNotizie, titoloPertinente} from './naviga.js';
 
 // Il dominio precedente serve ancora i client installati e lo stesso archivio.
 const origine = 'aehtra.cindrime.eu';
@@ -181,7 +181,19 @@ const regoleDecisione = 'Sei un filtro, non rispondere alla domanda. Decidi se p
   'e quando l\'utente chiede di verificare o cercare. Non serve per saluti, chiacchiere, opinioni, consigli generali, scrittura, traduzioni, codice, calcoli o conoscenze stabili. ' +
   'Rispondi solo con JSON su una riga: {"cerca":false} oppure {"cerca":true,"query":"…"} con una query breve per un motore di ricerca, nella lingua dell\'utente, ' +
   'che risolva i riferimenti alla conversazione e non contenga dati personali. Oggi è ';
+// Chi chiede esplicitamente di cercare (anche in fondo alla frase) viene accontentato
+// anche se il filtro del modello dice di no (14/12: «… Cerca la documentazione» non cercava).
+const chiedeDiCercare = /\b(?:cerca(?:mi|re|la|lo)?|search|look\s+up|google)\b|\b(?:sul web|online|su internet|documentazione|fonti)\b/i;
+function queryEsplicita(testo) {
+  const q = testo.replace(/\b(?:cerca(?:mi|re|la|lo)?|search(?: for)?|look\s+up|google)\b(?:\s+(?:la|le|il|lo|i|gli|the))?(?:\s+(?:documentazione|fonti|online|sul web|su internet))?/gi,' ')
+    .replace(/\b(?:sul web|online|su internet)\b/gi,' ').replace(/\s+/g,' ').replace(/^[\s.,;:?!-]+|[\s.,;:!-]+$/g,'').trim();
+  return q.length >= 3 && !vietatoCercare.test(q) ? q.slice(0,200) : null;
+}
 async function decidiRicerca(testo, messages, chiamaPod) {
+  const q = await decidiRicercaModello(testo, messages, chiamaPod);
+  return q || (chiedeDiCercare.test(testo) ? queryEsplicita(testo) : null);
+}
+async function decidiRicercaModello(testo, messages, chiamaPod) {
   const contesto = contestoPerDecisione(messages);
   const contenuto = regoleDecisione + new Date().toISOString().slice(0,10) + '.\n' +
     JSON.stringify({conversazione_precedente: contesto, ultimo_messaggio: testo});
@@ -199,9 +211,9 @@ async function decidiRicerca(testo, messages, chiamaPod) {
   return q;
 }
 
-async function ricercaPubblica(q) {
+async function ricercaPubblica(q, lingua='it') {
   const query = q.replace(/^(?:cerca(?:mi)?|trova(?:mi)?|verifica)(?:\s+(?:online|sul web|su internet))?(?:\s+(?:chi|cosa|dove|quando|qual è))?\s*[:,-]?\s*/i,'').trim() || q;
-  const url = new URL('https://it.wikipedia.org/w/api.php');
+  const url = new URL('https://'+(lingua==='en'?'en':'it')+'.wikipedia.org/w/api.php');
   url.search = new URLSearchParams({action:'query',generator:'search',gsrsearch:query,gsrnamespace:'0',gsrlimit:'3',prop:'extracts|info',exintro:'1',explaintext:'1',exchars:'520',inprop:'url',format:'json',formatversion:'2'});
   const r = await fetch(url,{headers:{'user-agent':'Surrexi/1.0 (ricerca web, mira.cindrime.eu)'},signal:AbortSignal.timeout(6000)});
   if (!r.ok) throw new Error(String(r.status));
@@ -250,21 +262,25 @@ async function provaFonte(chiamata, senzaTesto=false) {
     return {fonti:[],esito};
   }
 }
-async function ricercaChat(q, env) {
+async function ricercaChat(q, env, testoUtente='') {
   const chiave = typeof env.TAVILY_API_KEY === 'string' ? env.TAVILY_API_KEY.trim() : '';
   const riserva = typeof env.EXA_API_KEY === 'string' ? env.EXA_API_KEY.trim() : '';
   const nonConfigurato={fonti:[],esito:'non configurato'};
-  const inglese = !/[àèéìòù]|\b(?:il|lo|la|di|che|oggi|quanto|quando|come|dove|perch[eé]|prezzo|notizie)\b/i.test(q);
+  // La lingua la dice chi scrive, non la query (che può essere fatta di soli nomi).
+  const inglese = !/[àèéìòù]|\b(?:il|lo|la|di|che|oggi|quanto|quando|come|dove|perch[eé]|prezzo|notizie|cosa|sono|domani|cerca)\b/i.test(testoUtente||q);
+  const lingua = inglese ? 'en' : 'it';
   // Tutte insieme: il tempo è quello della più lenta, non la somma.
-  const [tavily, duck, notizie, pubblico] = await Promise.all([
+  const [tavily, duck, notizie, wiki] = await Promise.all([
     chiave ? provaFonte(()=>ricercaTavily(q,chiave)) : nonConfigurato,
     provaFonte(()=>cercaDuck(q), true),
-    provaFonte(()=>cercaNotizie(q, inglese?'en':'it')),
-    provaFonte(()=>ricercaPubblica(q)),
+    provaFonte(()=>cercaNotizie(queryNotizie(q), lingua)),
+    provaFonte(()=>ricercaPubblica(q, lingua)),
   ]);
   const exa = tavily.fonti.length||duck.fonti.length ? {fonti:[],esito:'non necessario'} :
     riserva ? await provaFonte(()=>ricercaExa(q,riserva)) : nonConfigurato;
   const esteso=[...tavily.fonti,...exa.fonti,...duck.fonti];
+  // Le voci di Wikipedia fuori tema (la ricerca interna trova sempre qualcosa) si scartano.
+  const pubblico={...wiki, fonti:wiki.fonti.filter(f=>titoloPertinente(f.titolo,q))};
   // Come farebbe una persona: apre davvero le prime pagine e ne legge il testo.
   const daAprire=[...esteso.slice(0,3), ...(esteso.length<2 ? pubblico.fonti.slice(0,1) : [])];
   const aperte=await Promise.all(daAprire.map(async f=>{
@@ -273,13 +289,14 @@ async function ricercaChat(q, env) {
       return {titolo:p.titolo||f.titolo,url:f.url,testo:passaggiRilevanti(p.testo,q,6000),aperta:true};
     } catch { return f; }
   }));
+  const aperteWeb=aperte.slice(0,Math.min(3,esteso.length)), aperteWiki=aperte.slice(Math.min(3,esteso.length));
   const visti = new Set();
-  const fonti = [...aperte,...notizie.fonti.slice(0,3),...esteso.slice(3),...pubblico.fonti].filter(f=>{
+  const fonti = [...aperteWeb,...notizie.fonti.slice(0,4),...esteso.slice(3),...aperteWiki,...pubblico.fonti].filter(f=>{
     if (visti.has(f.url)) return false;
     visti.add(f.url); return true;
   });
   return {fonti:fonti.slice(0,6), soloWikipedia:!esteso.length&&!notizie.fonti.length, chiaveConfigurata:!!(chiave||riserva),
-    esiti:'Web: '+(duck.esito==='errore 202'?'motore bloccato dal server':duck.esito)+'; notizie: '+notizie.esito+'; Wikipedia: '+pubblico.esito+'; pagine lette: '+aperte.filter(f=>f.aperta).length+'.'};
+    esiti:'Web: '+(duck.esito==='errore 202'?'motore bloccato dal server':duck.esito)+'; notizie: '+notizie.esito+'; Wikipedia: '+wiki.esito+'; pagine lette: '+aperte.filter(f=>f.aperta).length+'.'};
 }
 function fontiPerModello(fonti, senzaTesto=false) {
   return (Array.isArray(fonti) ? fonti : []).slice(0, 6).flatMap(f => {
@@ -525,7 +542,7 @@ export default {
           }
           try {
             if(query) {
-              const {fonti,soloWikipedia,esiti}=await ricercaChat(query,env);
+              const {fonti,soloWikipedia,esiti}=await ricercaChat(query,env,testo);
               if(esplicitaWeb&&!fonti.length)
                 return rispostaRicerca('Non ho trovato fonti utilizzabili. '+esiti,domanda.stream===true);
               const limite = soloWikipedia ? 'Dal server la ricerca generale è bloccata: le fonti sono solo da Wikipedia. Dillo se per rispondere servirebbe altro.' : '';

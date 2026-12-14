@@ -123,3 +123,30 @@ test('decisione per il telefono: query, link, dati pratici', async t => {
   const c = await (await chiama('/api/surrexi/cerca-qwen4', {messages:[{role:'user',content:'ciao come stai'}]})).json();
   assert.equal(c.query, null);
 });
+
+test('le voci di Wikipedia fuori tema non diventano fonti', async t => {
+  const [log, f] = rete({decisione:'{"cerca":true,"query":"meteo Milano domani"}', pagine:{
+    'it.wikipedia.org': () => Response.json({query:{pages:[{title:'TG2',fullurl:'https://it.wikipedia.org/wiki/TG2',extract:'Testata giornalistica della Rai'}]}}),
+  }});
+  t.mock.method(globalThis,'fetch',f);
+  await chiama('/api/surrexi/chat-qwen4', {personalita:'surrexi2',stream:true, messages:[{role:'user',content:'cosa dicono le notizie sul traffico a Milano?'}]});
+  assert.doesNotMatch(log.pod[0].ricercaServer || '', /TG2/);
+  assert.ok(!log.altro.includes('https://it.wikipedia.org/wiki/TG2'));
+});
+
+test('le notizie si cercano senza date e nella lingua di chi scrive', async t => {
+  const {queryNotizie} = await import('../surrexi/naviga.js');
+  assert.equal(queryNotizie('ultime notizie governo italiano oggi 14 dicembre 2026'), 'notizie governo italiano');
+  const [log, f] = rete({decisione:'{"cerca":true,"query":"Artemis NASA announcement December 2026"}'});
+  t.mock.method(globalThis,'fetch',f);
+  await chiama('/api/surrexi/chat-qwen4', {personalita:'surrexi2',stream:true, messages:[{role:'user',content:'What did NASA announce this week about Artemis?'}]});
+  const news = log.altro.find(u => u.includes('news.google.com'));
+  assert.match(news, /q=Artemis\+NASA\+announcement\+December&hl=en-US/);
+});
+
+test('se chi scrive chiede di cercare, si cerca anche se il filtro dice no', async t => {
+  const [, f] = rete({decisione:'{"cerca":false}'});
+  t.mock.method(globalThis,'fetch',f);
+  const q = await (await chiama('/api/surrexi/cerca-qwen4', {messages:[{role:'user',content:'Come si usa AbortSignal.timeout in JavaScript? Cerca la documentazione'}]})).json();
+  assert.equal(q.query, 'Come si usa AbortSignal.timeout in JavaScript?');
+});

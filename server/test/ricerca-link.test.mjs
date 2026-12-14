@@ -28,7 +28,8 @@ function rete({decisione='{"cerca":false}', dns={}, pagine={}}={}) {
     }
     if (url.host === 'it.wikipedia.org') {
       log.wiki.push(url.searchParams.get('gsrsearch'));
-      return Response.json({query:{pages:[{title:'Voce',fullurl:'https://it.wikipedia.org/wiki/Voce',extract:'Testo della voce di prova'}]}});
+      // La voce ha nel titolo le parole cercate: quelle fuori tema vengono scartate.
+      return Response.json({query:{pages:[{title:'Voce '+url.searchParams.get('gsrsearch'),fullurl:'https://it.wikipedia.org/wiki/Voce',extract:'Testo della voce di prova'}]}});
     }
     new Headers(opt.headers);  // come la fetch vera: intestazioni solo ASCII
     log.pagine.push(url.href);
@@ -97,7 +98,7 @@ test('il modello decide di cercare e la query passa al motore di ricerca', async
   assert.equal(log.decisioni[0].max_tokens,48);
   assert.deepEqual(log.wiki.filter(Boolean),['prezzo iPhone 18 Pro Italia']);
   assert.match(log.pod[0].ricercaServer,/Testo della voce/);
-  assert.match(await r.text(),/^data: \{"fonti":\[\{"titolo":"Voce","url":"https:\/\/it.wikipedia.org\/wiki\/Voce"\}\]\}/);
+  assert.match(await r.text(),/^data: \{"fonti":\[\{"titolo":"Voce prezzo iPhone 18 Pro Italia","url":"https:\/\/it.wikipedia.org\/wiki\/Voce"\}\]\}/);
 });
 
 test('se il modello dice di non cercare, nessuna ricerca', async t => {
@@ -137,5 +138,5 @@ test('le app vecchie ricevono ancora le fonti come testo', async t => {
   t.mock.method(globalThis,'fetch',g);
   const n = await (await chiedi('qual è la classifica della serie A oggi?',{stream:false})).json();
   assert.equal(n.choices[0].message.content,'Ciao');
-  assert.deepEqual(n.fonti,[{titolo:'Voce',url:'https://it.wikipedia.org/wiki/Voce'}]);
+  assert.deepEqual(n.fonti,[{titolo:'Voce campionato vincitore',url:'https://it.wikipedia.org/wiki/Voce'}]);
 });

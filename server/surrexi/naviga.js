@@ -128,6 +128,22 @@ export function passaggiRilevanti(testo, query, max = 2500) {
   return out.trim().slice(0, max + 200);
 }
 
+/** Query per le notizie: senza date e parole di tempo, che nei titoli non ci sono. */
+export function queryNotizie(q) {
+  const mesi = 'gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december';
+  const pulita = String(q || '').replace(new RegExp('\\b\\d{1,2}\\s+(?:' + mesi + ')(?:\\s+\\d{4})?\\b', 'gi'), ' ')
+    .replace(/\b(?:19|20)\d{2}\b/g, ' ')
+    .replace(/\b(?:oggi|ieri|stamattina|stasera|adesso|ultime|ultim[oaie]|today|latest|this week|questa settimana)\b/gi, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return pulita.length >= 3 ? pulita : String(q || '');
+}
+
+/** Vero se il titolo ha almeno una parola chiave della domanda. */
+export function titoloPertinente(titolo, q) {
+  const t = String(titolo || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return paroleChiave(q).some(w => t.includes(w));
+}
+
 /** Pagine lette dal telefono: si tengono solo link http(s) e testo, con limiti. */
 export function fontiDalTelefono(ricerca) {
   if (!ricerca || typeof ricerca !== 'object' || Array.isArray(ricerca)) return null;
