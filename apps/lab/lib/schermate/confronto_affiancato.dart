@@ -59,7 +59,13 @@ class _SchermataConfrontoState extends State<SchermataConfronto> {
       ),
     );
     if (scelto == null || !mounted) return;
-    setState(() => primo ? _a = scelto : _b = scelto);
+    setState(() {
+      if (primo) {
+        _a = scelto;
+      } else {
+        _b = scelto;
+      }
+    });
   }
 
   void _chiedi() {
