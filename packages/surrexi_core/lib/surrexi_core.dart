@@ -9,6 +9,7 @@ export 'src/aiuti_chat.dart';
 export 'src/surrexi.dart';
 export 'src/archivio.dart';
 export 'src/contenuti.dart';
+export 'src/controllo_prodotti.dart';
 export 'src/conversazioni.dart';
 export 'src/documento_lungo.dart';
 export 'src/feedback.dart';
