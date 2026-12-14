@@ -7,7 +7,8 @@ class PaginaMemoriaPersonale extends StatefulWidget {
   final MemoriaPersonale memoria;
   final MemoriaSignificato? significato;
   final Quaderno? quaderno;
-  const PaginaMemoriaPersonale(this.memoria, {this.significato, this.quaderno, super.key});
+  final Archivio? archivio;
+  const PaginaMemoriaPersonale(this.memoria, {this.significato, this.quaderno, this.archivio, super.key});
   @override
   State<PaginaMemoriaPersonale> createState() => _PaginaMemoriaPersonaleState();
 }
@@ -86,6 +87,17 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
                   if (!v) sig.eliminaTutto();
                   if (mounted) setState(() {});
                 }),
+          if (widget.archivio case final arc?)
+            SwitchListTile(
+                title: const Text('Dimmi quando uso un ricordo'),
+                subtitle: const Text(
+                    'Sotto la risposta compare «Ho usato dei ricordi» con l’elenco, e Mira dice «mi avevi detto che…» invece di '
+                    'mescolare il ricordo con il resto.'),
+                value: arc.leggi(Modello.kDichiaraRicordi) != '0',
+                onChanged: (v) async {
+                  await arc.scrivi(Modello.kDichiaraRicordi, v ? '1' : '0');
+                  if (mounted) setState(() {});
+                }),
           if (voci == null)
             const ListTile(
                 title: Text(
@@ -107,6 +119,32 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
                       await memoria.cancella(voce.id);
                       if (mounted) setState(() {});
                     })),
+          if (attiva && voci != null && voci.isNotEmpty || (widget.quaderno?.note.isNotEmpty ?? false))
+            ListTile(
+                leading: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent),
+                title: const Text('Cancella tutta la memoria', style: TextStyle(color: Colors.redAccent)),
+                subtitle: const Text('Voci personali, quaderno e ricordi delle chat passate. Le chat restano.'),
+                onTap: _cancellaTutto),
         ]));
+  }
+
+  Future<void> _cancellaTutto() async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              title: const Text('Cancellare tutta la memoria?'),
+              content: const Text('Mira dimentica le voci personali, le note del quaderno e i ricordi per significato. Non si può annullare.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Cancella tutto')),
+              ],
+            ));
+    if (ok != true) return;
+    await widget.memoria.cancellaTutte();
+    await widget.quaderno?.cancellaTutto();
+    widget.significato?.eliminaTutto();
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Memoria cancellata')));
   }
 }

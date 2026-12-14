@@ -34,6 +34,8 @@ class Msg {
   final String? documento;
   /// Pagine web usate per la risposta: si vedono come link sotto la bolla.
   final List<FonteWeb> fonti;
+  /// Ricordi che Mira ha usato per rispondere (voci, note, chat passate).
+  final List<String> ricordi;
   List<int> partiPersonali;
   /// Domande di approfondimento proposte da Mira sotto la risposta (6/12/2026).
   List<String> seguito = const [];
@@ -48,7 +50,7 @@ class Msg {
       this.fermata = false,
       this.riprova = false,
       this.voto,
-      this.fotoSalvate = 0, this.partiPersonali = const [], this.documento, this.fonti = const []});
+      this.fotoSalvate = 0, this.partiPersonali = const [], this.documento, this.fonti = const [], this.ricordi = const []});
 
   /// Messaggio di Surrexi con la nota giusta secondo da dove arriva la risposta.
   /// 2/12/2026: perché la risposta arriva dalla memoria o dalla piccola rete (pod spento,
@@ -63,6 +65,7 @@ class Msg {
         fermata: r.fermata,
         riprova: r.fonte != Fonte.modello,
         fonti: r.fonti,
+        ricordi: r.ricordi,
         nota: switch (r.fonte) {
           Fonte.memoria => admin ? '📴 $perche\nIntanto ti dico ciò che ricordo:' : null,
           Fonte.rete => admin ? '📴 $perche\nIntanto una frase della mia piccola rete:' : null,
@@ -72,9 +75,9 @@ class Msg {
   }
 
   MessaggioSalvato salvato() =>
-      MessaggioSalvato(io, testo, partiPersonali:partiPersonali, domanda: domanda, ms: ms, foto: foto.isNotEmpty ? foto.length : fotoSalvate, documento: documento, fonti: fonti, msPrima: msPrima);
+      MessaggioSalvato(io, testo, partiPersonali:partiPersonali, domanda: domanda, ms: ms, foto: foto.isNotEmpty ? foto.length : fotoSalvate, documento: documento, fonti: fonti, ricordi: ricordi, msPrima: msPrima);
 
-  static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, fotoSalvate: m.foto, documento: m.documento, fonti: m.fonti, msPrima: m.msPrima);
+  static Msg daSalvato(MessaggioSalvato m) => Msg(m.io, m.testo, partiPersonali:m.partiPersonali, domanda: m.domanda, ms: m.ms, fotoSalvate: m.foto, documento: m.documento, fonti: m.fonti, ricordi: m.ricordi, msPrima: m.msPrima);
 }
 
 /// Riga dei tempi sotto la risposta: prima parola visibile e risposta completa,
@@ -249,9 +252,11 @@ class Bolla extends StatelessWidget {
   final VoidCallback? onAscolta;
   /// Questa risposta si sta leggendo: il tasto diventa «ferma».
   final bool inLettura;
+  /// Apre la pagina Memoria dal segno «Ho usato dei ricordi».
+  final VoidCallback? onApriMemoria;
   const Bolla(this.msg,
       {super.key, this.onTieniPremuto, this.azioni, this.onRipetiFoto, this.scala = 1.0, this.mostraTempo = false,
-      this.onAscolta, this.inLettura = false});
+      this.onAscolta, this.inLettura = false, this.onApriMemoria});
 
   Widget _testo(BuildContext context, Tinte t) {
     final x = msg;
@@ -324,6 +329,7 @@ class Bolla extends StatelessWidget {
         ),
       _testo(context, t),
       if (!x.io && x.fonti.isNotEmpty) _Fonti(x.fonti, scala: scala),
+      if (!x.io && x.ricordi.isNotEmpty) _RicordiUsati(x.ricordi, scala: scala, onApri: onApriMemoria),
       if ((mostraTempo && x.ms != null) || (!x.io && onAscolta != null))
         Row(mainAxisSize: MainAxisSize.min, children: [
           if (!x.io && onAscolta != null)
@@ -384,6 +390,55 @@ class Bolla extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [contenuto, if (azioni != null) azioni!]),
       ),
     ));
+  }
+}
+
+/// «Ho usato dei ricordi» (14/12/2026): sotto la risposta Mira dichiara quali voci,
+/// note o chat passate ha usato; un tocco li elenca e porta alla pagina Memoria
+/// dove si cancellano.
+class _RicordiUsati extends StatefulWidget {
+  final List<String> ricordi;
+  final double scala;
+  final VoidCallback? onApri;
+  const _RicordiUsati(this.ricordi, {this.scala = 1.0, this.onApri});
+  @override
+  State<_RicordiUsati> createState() => _RicordiUsatiState();
+}
+
+class _RicordiUsatiState extends State<_RicordiUsati> {
+  bool _aperto = false;
+  @override
+  Widget build(BuildContext context) {
+    final t = Tinte.di(context);
+    final n = widget.ricordi.length;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() => _aperto = !_aperto),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.psychology_alt_outlined, size: 15 * widget.scala, color: t.testo3),
+              const SizedBox(width: 6),
+              Text(n == 1 ? 'Ho usato 1 ricordo' : 'Ho usato $n ricordi',
+                  style: TextStyle(fontSize: 12.5 * widget.scala, color: t.testo3)),
+              Icon(_aperto ? Icons.expand_less : Icons.expand_more, size: 16 * widget.scala, color: t.testo3),
+            ]),
+          ),
+        ),
+        if (_aperto) ...[
+          for (final r in widget.ricordi)
+            Padding(
+              padding: const EdgeInsets.only(left: 21, bottom: 3),
+              child: Text(r, style: TextStyle(fontSize: 12.5 * widget.scala, color: t.testo3)),
+            ),
+          if (widget.onApri != null)
+            TextButton(onPressed: widget.onApri, child: const Text('Vedi e cancella la memoria')),
+        ],
+      ]),
+    );
   }
 }
 

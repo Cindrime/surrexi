@@ -54,6 +54,8 @@ class MessaggioSalvato {
   final int foto;
   final String? documento;
   final List<FonteWeb> fonti;
+  /// Ricordi usati da Mira per questa risposta (voci, note, chat passate).
+  final List<String> ricordi;
   // Intervalli nel testo visibile che provengono dal profilo. In questo modo
   // spegnere o cancellare il profilo funziona anche per una chat già aperta.
   final List<int> partiPersonali;
@@ -67,7 +69,7 @@ class MessaggioSalvato {
     }
     return risultato;
   }
-  const MessaggioSalvato(this.io, this.testo, {this.domanda, this.ms, this.msPrima, this.foto = 0, this.documento, this.partiPersonali = const [], this.fonti = const []});
+  const MessaggioSalvato(this.io, this.testo, {this.domanda, this.ms, this.msPrima, this.foto = 0, this.documento, this.partiPersonali = const [], this.fonti = const [], this.ricordi = const []});
 
   Map<String, dynamic> toJson() => {
         'io': io,
@@ -79,11 +81,12 @@ class MessaggioSalvato {
         if (foto > 0) 'f': foto,
         if (documento != null) 'doc': documento,
         if (fonti.isNotEmpty) 'fonti': fonti.map((f) => f.toJson()).toList(),
+        if (ricordi.isNotEmpty) 'ru': ricordi,
       };
 
   static MessaggioSalvato daJson(Map j) => MessaggioSalvato(j['io'] == true, (j['t'] as String?) ?? '',
       partiPersonali: (j['partiPersonali'] as List?)?.whereType<int>().toList() ?? const [],
-      domanda: j['d'] as String?, ms: (j['ms'] as num?)?.toInt(), msPrima: (j['mp'] as num?)?.toInt(), foto: (j['f'] as num?)?.toInt() ?? 0, documento: j['doc'] is String ? j['doc'] as String : null, fonti: FonteWeb.lista(j['fonti']));
+      domanda: j['d'] as String?, ms: (j['ms'] as num?)?.toInt(), msPrima: (j['mp'] as num?)?.toInt(), foto: (j['f'] as num?)?.toInt() ?? 0, documento: j['doc'] is String ? j['doc'] as String : null, fonti: FonteWeb.lista(j['fonti']), ricordi: (j['ru'] as List?)?.whereType<String>().toList() ?? const []);
 }
 
 /// Una conversazione: titolo (la prima domanda), date e messaggi.
