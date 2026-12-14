@@ -1,6 +1,12 @@
 #!/bin/bash
 # Avvio automatico di Surrexi: da mettere nel "Container Start Command" del pod RunPod.
 # Scarica sempre l'ultima versione degli script dal server, poi parte.
+# Pod di lavoro di Mira per gli enigmi di Allusive (lavoro-affinita-mira, 14/12/2026): lì non gira Surrexi, ma il servizio
+# degli enigmi (Cindrime/Affinity strumenti/mira/mira_enigmi_servizio.sh), che avvia Mira e la produzione da solo.
+if [ -f /workspace/enigmi_mira/mira_enigmi_servizio.sh ]; then
+  setsid -f bash /workspace/enigmi_mira/mira_enigmi_servizio.sh
+  exit 0
+fi
 mkdir -p /workspace/aehtra/script
 cd /workspace/aehtra/script || exit 1
 S=${AFFINITY_URL:-https://aehtra.cindrime.eu}
