@@ -158,16 +158,11 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
                           if (mounted) setState(() {});
                         })),
           ],
-          if (attiva && voci != null && voci.isNotEmpty || (widget.quaderno?.note.isNotEmpty ?? false) || (widget.surrexi?.lavori?.lavori.isNotEmpty ?? false))
+          if (attiva && voci != null && voci.isNotEmpty || (widget.quaderno?.note.isNotEmpty ?? false) || (widget.surrexi?.diario.pagine.isNotEmpty ?? false) || (widget.surrexi?.lavori.lavori.isNotEmpty ?? false))
             ListTile(
                 leading: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent),
                 title: const Text('Cancella tutta la memoria', style: TextStyle(color: Colors.redAccent)),
-                subtitle: const Text('Voci personali, quaderno, lavori in corso e ricordi delle chat passate. Le chat restano.'),
-          if (attiva && voci != null && voci.isNotEmpty || (widget.quaderno?.note.isNotEmpty ?? false) || (widget.surrexi?.diario.pagine.isNotEmpty ?? false))
-            ListTile(
-                leading: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent),
-                title: const Text('Cancella tutta la memoria', style: TextStyle(color: Colors.redAccent)),
-                subtitle: const Text('Voci personali, quaderno, diario e ricordi delle chat passate. Le chat restano.'),
+                subtitle: const Text('Voci personali, quaderno, lavori in corso, diario e ricordi delle chat passate. Le chat restano.'),
                 onTap: _cancellaTutto),
         ]));
   }
@@ -186,7 +181,7 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
     if (ok != true) return;
     await widget.memoria.cancellaTutte();
     await widget.quaderno?.cancellaTutto();
-    await widget.surrexi?.lavori?.cancellaTutto();
+    await widget.surrexi?.lavori.cancellaTutto();
     await widget.surrexi?.diario.cancellaTutte();
     widget.significato?.eliminaTutto();
     if (!mounted) return;
