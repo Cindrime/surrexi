@@ -529,7 +529,7 @@ class _ChatPageState extends State<ChatPage> {
       _ultimaVoce = null;
       _avviso('Voce personale cancellata.');
     } else {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(memoria, significato: _surrexi?.modello.significato, quaderno: _surrexi?.quaderno, archivio: _surrexi?.archivio)));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(memoria, significato: _surrexi?.modello.significato, quaderno: _surrexi?.quaderno, archivio: _surrexi?.archivio, surrexi: _surrexi)));
     }
     return true;
   }
@@ -2303,7 +2303,7 @@ class _ChatPageState extends State<ChatPage> {
                     mostraTempo: _admin,
                     anteprimaFonti: (_surrexi?.archivio.leggi(Modello.kFontePassi) ?? '1') != '0',
                     inLettura: identical(_inLettura, x),
-                    onApriMemoria: _surrexi == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(_surrexi!.personale, significato: _surrexi!.modello.significato, quaderno: _surrexi!.quaderno, archivio: _surrexi!.archivio))),
+                    onApriMemoria: _surrexi == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(_surrexi!.personale, significato: _surrexi!.modello.significato, quaderno: _surrexi!.quaderno, archivio: _surrexi!.archivio, surrexi: _surrexi))),
                     onAscolta: x.io || x.pensa || x.inDiretta || x.documento != null || x.testo.trim().isEmpty ? null : () => _ascoltaRisposta(x),
                     onTieniPremuto: (x.io && !x.pensa) || x.domanda != null ? () => _alternaAzioni(x) : null,
                     onRipetiFoto: x.io && x.foto.isNotEmpty ? () => _ripetiFoto(x) : null,

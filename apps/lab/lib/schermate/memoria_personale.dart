@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:surrexi_core/surrexi_core.dart';
 
+import 'diario_mira.dart';
 import 'quaderno_mira.dart';
 
 class PaginaMemoriaPersonale extends StatefulWidget {
@@ -8,7 +9,8 @@ class PaginaMemoriaPersonale extends StatefulWidget {
   final MemoriaSignificato? significato;
   final Quaderno? quaderno;
   final Archivio? archivio;
-  const PaginaMemoriaPersonale(this.memoria, {this.significato, this.quaderno, this.archivio, super.key});
+  final Surrexi? surrexi;
+  const PaginaMemoriaPersonale(this.memoria, {this.significato, this.quaderno, this.archivio, this.surrexi, super.key});
   @override
   State<PaginaMemoriaPersonale> createState() => _PaginaMemoriaPersonaleState();
 }
@@ -73,6 +75,16 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {
                   await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaQuaderno(q)));
+                  if (mounted) setState(() {});
+                }),
+          if (widget.surrexi case final s?)
+            ListTile(
+                leading: const Icon(Icons.auto_stories_outlined),
+                title: const Text('Diario di Mira'),
+                subtitle: Text(s.diario.attivo ? '${s.diario.pagine.length} pagine' : 'Spento'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SchermataDiarioMira(s)));
                   if (mounted) setState(() {});
                 }),
           if (widget.significato case final sig?)
