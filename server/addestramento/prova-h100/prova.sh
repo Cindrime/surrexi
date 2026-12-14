@@ -20,7 +20,7 @@ python3 -m venv venv && venv/bin/pip install -q -U pip "huggingface_hub[hf_xet]"
 H=venv/bin/hf
 # pesi FP8 (60 GB) in parallelo all'installazione di PyTorch
 ( $H download Qwen/Qwen4-35B-A3B-FP8 --local-dir /workspace/fp8 --max-workers 16 >$O/scarica.log 2>&1; echo $? > $O/scarica.fatto ) &
-venv/bin/pip install -q torch "transformers==5.26.0" "peft==0.22.0" accelerate safetensors sentencepiece tiktoken numpy kernels > $O/pip.log 2>&1
+venv/bin/pip install -q torch "transformers==5.26.0" "peft==0.22.0" accelerate safetensors sentencepiece tiktoken numpy kernels torchvision pillow regex jinja2 > $O/pip.log 2>&1
 cp /tmp/codice/*.py $R/codice/
 $H download HuggingFaceTB/smoltalk --repo-type dataset --include "data/numina-cot-100k/test-*" --local-dir /workspace/pubblici >/dev/null
 venv/bin/pip install -q pyarrow && venv/bin/python /tmp/codice/prepara_dati.py /workspace/pubblici/data/numina-cot-100k/test-00000-of-00001.parquet $R/dati.jsonl | tee $O/dati.txt

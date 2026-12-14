@@ -45,12 +45,13 @@ random.seed(int(E("SEME", "7")))
 
 try:
     tok = AutoTokenizer.from_pretrained(MODELLO, trust_remote_code=True)
-except Exception:
+except Exception as e0:
+    print("tokenizer Qwen4 non caricato:", repr(e0)[:400], flush=True)
     try:
         tok = AutoProcessor.from_pretrained(MODELLO, trust_remote_code=True).tokenizer
-    except Exception as e:   # codice remoto del tokenizer non caricabile: tokenizer nativo di transformers
-        print("tokenizer remoto non disponibile:", e, flush=True)
-        tok = AutoTokenizer.from_pretrained(MODELLO)
+    except Exception as e:   # prova di velocità: tokenizer compatibile con il modello Jinja (stessi token)
+        print("processore non caricato:", repr(e)[:200], "-> uso tokenizer-compat", flush=True)
+        tok = AutoTokenizer.from_pretrained(MODELLO, subfolder="tokenizer-compat")
 
 
 try:
