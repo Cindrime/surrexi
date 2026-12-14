@@ -11,7 +11,7 @@ nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv | tee $O/gp
 echo FASE_PREPARA $(date -u +%T)
 if [ -f $R/PRONTO ]; then
   # macchina nata dallo snapshot: pesi, venv ed esempi ci sono già; controllo che nessun file sia vuoto o diverso
-  cd / && find workspace/fp8 workspace/r/dati.jsonl -type f -printf '%s %p\n' | sort -k2 > /tmp/dimensioni.txt; cd $R
+  cd / && find workspace/fp8 workspace/r/dati.jsonl -type f -not -path '*/.cache/*' -printf '%s %p\n' | sort -k2 > /tmp/dimensioni.txt; cd $R
   if diff -q $R/dimensioni.txt /tmp/dimensioni.txt >/dev/null; then echo "snapshot: file uguali al manifesto ($(wc -l < /tmp/dimensioni.txt) file)"; else echo "SNAPSHOT DIVERSO DAL MANIFESTO"; diff $R/dimensioni.txt /tmp/dimensioni.txt | head; fi
   cp /tmp/codice/*.py $R/codice/
 else
@@ -31,8 +31,9 @@ fi
 echo FASE_PREPARATO $(date -u +%T)
 if [ "${PREPARA_SOLO:-0}" = 1 ]; then
   # macchina economica per lo snapshot: prova che il codice parta, manifesto delle dimensioni, scrittura su disco
-  MODELLO=/workspace/fp8 DATI=$R/dati.jsonl MAX_TOKEN=4096 LOTTO_TOKEN=4096 venv/bin/python -c "import sys; sys.path.insert(0,'$R/codice'); import addestra_mira as A; print('lotti di prova:', sum(1 for _ in A.lotti()))" 2>&1 | grep -v -i token | tail -3
-  cd / && find workspace/fp8 workspace/r/dati.jsonl -type f -printf '%s %p\n' | sort -k2 > $R/dimensioni.txt; cd $R
+  MODELLO=/workspace/fp8 DATI=$R/dati.jsonl MAX_TOKEN=4096 LOTTO_TOKEN=4096 venv/bin/python -c "import sys; sys.path.insert(0,'$R/codice'); import addestra_mira as A; print('lotti di prova:', sum(1 for _ in A.lotti())); print('LOTTI_OK')" > $O/lotti.log 2>&1
+  sed 's/^/PROVA_LOTTI: /' $O/lotti.log | grep -v -i 'hf_' | tail -25
+  cd / && find workspace/fp8 workspace/r/dati.jsonl -type f -not -path '*/.cache/*' -printf '%s %p\n' | sort -k2 > $R/dimensioni.txt; cd $R
   echo "manifesto: $(wc -l < $R/dimensioni.txt) file, zero byte: $(awk '$1==0' $R/dimensioni.txt | wc -l)"
   touch $R/PRONTO; sync; sleep 5; sync
   echo FASE_FINE $(date -u +%T); exit 0

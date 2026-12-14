@@ -89,14 +89,15 @@ jobs:
           visti=0
           while [ $(date +%s) -lt $FINE ]; do
             sleep 30
-            ssh $o -p "$porta" ubuntu@"$ip" "grep -a -E '^(FASE_|scaricamento|esempi |lotti di prova|manifesto|snapshot:|SNAPSHOT|RISULTATO|torch |.*Error)' /tmp/prova.log /workspace/r/prova-h100/*.log 2>/dev/null | grep -v -i token" > fasi.txt 2>/dev/null || continue
+            ssh $o -p "$porta" ubuntu@"$ip" "grep -a -E '^(FASE_|scaricamento|esempi |PROVA_LOTTI|manifesto|snapshot:|SNAPSHOT|RISULTATO|torch |.*Error)' /tmp/prova.log /workspace/r/prova-h100/*.log 2>/dev/null | grep -v -i token" > fasi.txt 2>/dev/null || continue
             n=$(wc -l < fasi.txt); [ $n -gt $visti ] && tail -n +$((visti+1)) fasi.txt; visti=$n
             grep -q FASE_FINE fasi.txt && break
           done
           echo "===== RISULTATI ====="
-          ssh $o -p "$porta" ubuntu@"$ip" "cat /workspace/r/prova-h100/gpu.txt /workspace/r/prova-h100/versioni.txt; for f in /workspace/r/prova-h100/patch.json /workspace/r/prova-h100/nativo.json /workspace/r/prova-h100/una.json; do [ -f \$f ] && jq -c '{gpu, nativo_fp8, caricamento_s, memoria_dopo_caricamento_gb, configurazioni: [.configurazioni[] | del(.passi)]}' \$f; done; cat /workspace/r/prova-h100/multi-*.json 2>/dev/null; tail -5 /workspace/r/prova-h100/*.log" 2>&1 | grep -v -i token
+          ssh $o -p "$porta" ubuntu@"$ip" "cat /workspace/r/prova-h100/gpu.txt /workspace/r/prova-h100/versioni.txt; for f in /workspace/r/prova-h100/patch.json /workspace/r/prova-h100/nativo.json /workspace/r/prova-h100/una.json; do [ -f \$f ] && jq -c '{gpu, nativo_fp8, caricamento_s, memoria_dopo_caricamento_gb, configurazioni: [.configurazioni[] | del(.passi)]}' \$f; done; cat /workspace/r/prova-h100/multi-*.json 2>/dev/null; for l in /workspace/r/prova-h100/*.log; do echo == \$l; tail -n 12 \$l; done" 2>&1 | grep -v -i token || true
+          grep -q LOTTI_OK fasi.txt && echo "lotti=ok" >> $GITHUB_OUTPUT || true
       - name: Snapshot (solo modo snapshot)
-        if: steps.crea.outputs.modo == 'snapshot' && steps.crea.outputs.uuid != ''
+        if: always() && steps.crea.outputs.modo == 'snapshot' && steps.lavoro.outputs.lotti == 'ok'
         env:
           UUID: ${{ steps.crea.outputs.uuid }}
         run: |
