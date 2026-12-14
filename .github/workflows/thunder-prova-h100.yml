@@ -23,7 +23,7 @@ jobs:
         id: crea
         run: |
           set -euo pipefail
-          read -r MINUTI GPU NGPU TETTO MODO _ < server/addestramento/prova-h100/avvia.txt || true
+          read -r MINUTI GPU NGPU TETTO MODO MULTI _ < server/addestramento/prova-h100/avvia.txt || true
           MINUTI=$(echo "${MINUTI:-36}" | tr -dc '0-9'); GPU=$(echo "${GPU:-H100}" | tr -dc 'A-Za-z0-9'); NGPU=$(echo "${NGPU:-1}" | tr -dc '0-9')
           TETTO=$(echo "${TETTO:-3.0}" | tr -dc '0-9.'); echo "tetto: $TETTO \$"
           MODO=$(echo "${MODO:-prova}" | tr -dc 'a-z'); echo "modo=$MODO" >> $GITHUB_OUTPUT
@@ -38,6 +38,7 @@ jobs:
             TEMPLATE=$SNAP; m=$(echo "$SNAPS" | jq -r --arg n "$SNAP" '[.[] | select(.name==$n)][0].minimumDiskSizeGb // 0'); if [ "$m" -gt $DISCO ]; then DISCO=$m; fi
           fi
           echo "template: $TEMPLATE, disco $DISCO GB"
+          echo "multi=$(echo "${MULTI:-$NGPU}" | tr ',' ' ' | tr -dc '0-9 ')" >> $GITHUB_OUTPUT
           echo "gpu=$GPU" >> $GITHUB_OUTPUT; echo "ngpu=$NGPU" >> $GITHUB_OUTPUT
           [ "$MINUTI" -le 45 ] || MINUTI=45
           echo "minuti=$MINUTI" >> $GITHUB_OUTPUT
@@ -72,6 +73,7 @@ jobs:
           MINUTI: ${{ steps.crea.outputs.minuti }}
           NGPU: ${{ steps.crea.outputs.ngpu }}
           SOLO: ${{ steps.crea.outputs.modo == 'snapshot' && '1' || '0' }}
+          MULTI: ${{ steps.crea.outputs.multi }}
         run: |
           set -uo pipefail
           for i in $(seq 1 60); do
@@ -84,12 +86,12 @@ jobs:
           done
           o="-i $HOME/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15"
           scp $o -P "$porta" -r server/addestramento/prova-h100/prova.sh server/addestramento/prova-h100/codice ubuntu@"$ip":/tmp/ || exit 1
-          ssh $o -p "$porta" ubuntu@"$ip" "MINUTI=$MINUTI NGPU=$NGPU PREPARA_SOLO=$SOLO nohup setsid bash -c 'bash /tmp/prova.sh > /tmp/prova.log 2>&1' >/dev/null 2>&1 < /dev/null & echo avviato"
+          ssh $o -p "$porta" ubuntu@"$ip" "MINUTI=$MINUTI NGPU=$NGPU MULTI='$MULTI' PREPARA_SOLO=$SOLO nohup setsid bash -c 'bash /tmp/prova.sh > /tmp/prova.log 2>&1' >/dev/null 2>&1 < /dev/null & echo avviato"
           FINE=$(( $(date +%s) + (MINUTI + 8) * 60 ))
           visti=0
           while [ $(date +%s) -lt $FINE ]; do
             sleep 30
-            ssh $o -p "$porta" ubuntu@"$ip" "grep -a -E '^(FASE_|scaricamento|esempi |PROVA_LOTTI|manifesto|snapshot:|SNAPSHOT|RISULTATO|torch |.*Error)' /tmp/prova.log /workspace/r/prova-h100/*.log 2>/dev/null | grep -v -i token" > fasi.txt 2>/dev/null || continue
+            ssh $o -p "$porta" ubuntu@"$ip" "grep -a -E '^(FASE_|USO_SCHEDA|scaricamento|esempi |PROVA_LOTTI|manifesto|snapshot:|SNAPSHOT|RISULTATO|torch |.*Error)' /tmp/prova.log /workspace/r/prova-h100/*.log 2>/dev/null | grep -v -i token" > fasi.txt 2>/dev/null || continue
             n=$(wc -l < fasi.txt); [ $n -gt $visti ] && tail -n +$((visti+1)) fasi.txt; visti=$n
             grep -q FASE_FINE fasi.txt && break
           done

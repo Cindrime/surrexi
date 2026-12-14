@@ -40,15 +40,21 @@ if [ "${PREPARA_SOLO:-0}" = 1 ]; then
 fi
 export MODELLO=/workspace/fp8 DATI=$R/dati.jsonl PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True RANGO=16
 if [ "${NGPU:-1}" -gt 1 ]; then
-  # più schede A100: prima 1 scheda (riferimento nello stesso test), poi tutte insieme con torchrun
-  CUDA_VISIBLE_DEVICES=0 CONFIG="una-scheda:4096:4096:2" SECONDI=90 USCITA_JSON=$O/una.json \
-    timeout 600 venv/bin/python codice/misura.py > $O/una.log 2>&1
+  # più schede A100: prima 1 scheda (riferimento nello stesso test), poi N schede insieme con torchrun.
+  # Durante ogni misura nvidia-smi registra ogni 3 s uso e memoria di ogni scheda (per vedere se lavorano tutte).
+  CUDA_VISIBLE_DEVICES=0 CONFIG="una-scheda:4096:4096:2" SECONDI=75 USCITA_JSON=$O/una.json \
+    timeout 480 venv/bin/python codice/misura.py > $O/una.log 2>&1
   echo FASE_UNA_FATTA $(date -u +%T) $?
-  true
-  LOTTO_TOKEN=4096 ACC=2 PASSI_MAX=12 USCITA_JSON=$O/multi-$NGPU.json NCCL_DEBUG=WARN \
-    timeout 900 venv/bin/torchrun --standalone --nproc_per_node $NGPU codice/misura_ddp.py > $O/multi.log 2>&1
-  echo FASE_MULTI_FATTA $(date -u +%T) $?
-  nvidia-smi --query-gpu=index,memory.used --format=csv >> $O/gpu.txt
+  for N in ${MULTI:-$NGPU}; do
+    nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader,nounits -l 3 > $O/uso-$N.csv 2>/dev/null &
+    SMI=$!
+    LOTTO_TOKEN=4096 ACC=2 PASSI_MAX=10 USCITA_JSON=$O/multi-$N.json NCCL_DEBUG=WARN \
+      timeout 600 venv/bin/torchrun --standalone --nproc_per_node $N codice/misura_ddp.py > $O/multi-$N.log 2>&1
+    echo FASE_MULTI_${N}_FATTA $(date -u +%T) $?
+    kill $SMI
+    # uso medio per scheda nei momenti di lavoro (memoria > 20 GB = modello caricato)
+    awk -F', ' '$3>20000 {u[$1]+=$2; n[$1]++} END {for (g in u) printf "USO_SCHEDA %s schede: scheda %s uso medio %.0f%% su %d letture\n", "'$N'", g, u[g]/n[g], n[g]}' $O/uso-$N.csv | sort
+  done
 else
 # 1) stesso metodo della A100 (patch FP8): lotto come la A100 Thunder (4096x2) e novità lotto grande (8192x1)
 resto=$(( SCADENZA - $(date +%s) )); [ $resto -lt 300 ] && resto=300
