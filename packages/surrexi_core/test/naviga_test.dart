@@ -44,7 +44,7 @@ void main() {
       expect(rq.headers.keys.map((k) => k.toLowerCase()), isNot(contains('cookie')));
       return switch (rq.url.path) {
         '/vai' => http.Response('', 302, headers: {'location': '/pagina'}),
-        '/privato' => http.Response('', 302, headers: {'location': 'http://127.0.0.1:8086/'}),
+        '/privato' => http.Response('', 302, headers: {'location': 'http://127.0.0.1/'}),
         _ => http.Response(html, 200, headers: {'content-type': 'text/html; charset=utf-8'}),
       };
     }))..risolvi = (h) async => [InternetAddress('93.184.215.14')];
@@ -54,7 +54,7 @@ void main() {
     expect(p.url, 'https://esempio.it/pagina');
     expect(p.testo, contains('1.299 euro'));
     await expectLater(nav.apri('https://esempio.it/privato'), throwsA('indirizzo privato'));
-    expect(chiesti, isNot(contains('http://127.0.0.1:8086/')));
+    expect(chiesti, isNot(contains('http://127.0.0.1/')));
   });
 
   test('un nome che risolve a un indirizzo privato non si apre', () async {
@@ -66,7 +66,7 @@ void main() {
   test('naviga: cerca, apre le prime pagine, tiene gli estratti delle altre', () async {
     final html = '<html><head><title>Letta</title></head><body>${'<p>Testo lungo della pagina letta davvero dal telefono, con dati utili.</p>' * 10}</body></html>';
     final nav = NavigatoreWeb(MockClient((rq) async {
-      if (rq.url.host == 'html.duckduckgo.com') return http.Response(duck, 200);
+      if (rq.url.host == 'html.duckduckgo.com') return http.Response(duck, 200, headers: {'content-type': 'text/html; charset=utf-8'});
       if (rq.url.host == 'altro.it') return http.Response('', 403);
       return http.Response(html, 200, headers: {'content-type': 'text/html'});
     }))..risolvi = (h) async => [InternetAddress('93.184.215.14')];
