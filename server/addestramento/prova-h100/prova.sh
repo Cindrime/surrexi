@@ -58,14 +58,14 @@ if [ "${NGPU:-1}" -gt 1 ]; then
 else
 # 1) stesso metodo della A100 (patch FP8): lotto come la A100 Thunder (4096x2) e novità lotto grande (8192x1)
 resto=$(( SCADENZA - $(date +%s) )); [ $resto -lt 300 ] && resto=300
-CONFIG="come-a100:4096:4096:2,lotto-grande:4096:8192:1" SECONDI=100 USCITA_JSON=$O/patch.json \
+CONFIG="come-a100:4096:4096:2,lotto-grande:4096:8192:1" SECONDI=60 USCITA_JSON=$O/patch.json \
   timeout $resto venv/bin/python codice/misura.py > $O/patch.log 2>&1
 echo FASE_PATCH_FATTA $(date -u +%T) $?
 nvidia-smi --query-gpu=memory.used --format=csv >> $O/gpu.txt
 # 2) novità: FP8 nativo di Hopper (nessuna de-quantizzazione nostra), solo se resta tempo
 resto=$(( SCADENZA - $(date +%s) ))
 if [ $resto -gt 240 ]; then
-  CONFIG="fp8-nativo:4096:4096:2" SECONDI=90 NATIVO=1 USCITA_JSON=$O/nativo.json \
+  CONFIG="fp8-nativo:4096:4096:2" SECONDI=60 NATIVO=1 USCITA_JSON=$O/nativo.json \
     timeout $(( resto < 480 ? resto : 480 )) venv/bin/python codice/misura.py > $O/nativo.log 2>&1
   echo FASE_NATIVO_FATTA $(date -u +%T) $?
 else
