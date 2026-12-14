@@ -18,7 +18,8 @@ class RapportoDocumento {
 /// Mira riapre il file che ha creato prima di dire «fatto» (14/12/2026).
 /// Niente rete: si prova senza il pod.
 abstract final class ControlloDocumento {
-  static const _saltate = {'formato', 'nome'};
+  // Il titolo di una tabella è solo il nome del file: non compare nel contenuto.
+  static const _saltate = {'formato', 'nome', 'titolo'};
 
   /// Testo di tutti i valori di [dati] (i nomi dei campi tecnici sono esclusi).
   static List<String> stringhe(Object? v, [bool radice = true]) {
