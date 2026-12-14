@@ -500,6 +500,14 @@ class MemoriaPersonale {
     if (cambiato) await _scrivi(s.voci, s.versione + 1);
   }
 
+  /// Cancella tutte le voci in un colpo solo («Cancella tutta la memoria»).
+  Future<void> cancellaTutte() async {
+    if (!attiva) return;
+    final s = _leggi();
+    if (s == null) return;
+    if (s.voci.isNotEmpty) await _scrivi(s.voci..clear(), s.versione + 1);
+  }
+
   Future<void> cancella(String id) async {
     if (!attiva) return;
     final s = _leggi();

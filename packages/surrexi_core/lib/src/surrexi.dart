@@ -46,7 +46,9 @@ class Risposta {
   final String? motivo;
   /// Pagine web usate per la risposta (ricerca o link incollato): l'app le mostra come link.
   final List<FonteWeb> fonti;
-  const Risposta(this.testo, this.fonte, {this.ms, this.fermata = false, this.motivo, this.fonti = const []});
+  /// Ricordi (voci, note, chat passate) che Mira ha usato: l'app li mostra sotto la risposta.
+  final List<String> ricordi;
+  const Risposta(this.testo, this.fonte, {this.ms, this.fermata = false, this.motivo, this.fonti = const [], this.ricordi = const []});
 }
 
 /// Surrexi, la IA centrale: è l'unico punto da cui le app passano.
@@ -260,7 +262,7 @@ class Surrexi {
         // le foto non restano nella cronologia: si riattaccano solo all'ultima domanda
         _togliFoto();
         _ricordaTurno(Turno(false, a));
-        if (prova || personalita != 'surrexi') return Risposta(a, Fonte.modello, ms: cronometro.elapsedMilliseconds, fermata: fermata, fonti: modello.ultimeFonti);
+        if (prova || personalita != 'surrexi') return Risposta(a, Fonte.modello, ms: cronometro.elapsedMilliseconds, fermata: fermata, fonti: modello.ultimeFonti, ricordi: modello.ultimiRicordi);
         if (!fermata) await memoria.impara(q, a);
         // Qualche scambio precedente (idea "replay conversazione intera"): dà
         // un minimo di contesto al pannello admin oltre alla domanda/risposta
@@ -275,7 +277,7 @@ class Surrexi {
           if (cronologia.isNotEmpty) 'cronologia': cronologia.map((t) => {'io': t.io, 'testo': senzaNome(t.testo)}).toList(),
           if (fotoDaMandare.isNotEmpty) 'foto': fotoDaMandare.length,
         });
-        return Risposta(a, Fonte.modello, ms: cronometro.elapsedMilliseconds, fermata: fermata, fonti: modello.ultimeFonti);
+        return Risposta(a, Fonte.modello, ms: cronometro.elapsedMilliseconds, fermata: fermata, fonti: modello.ultimeFonti, ricordi: modello.ultimiRicordi);
       } catch (e) {
         if (sessione != _sessioneChat) return const Risposta('', Fonte.nessuna);
         _togliFoto();
