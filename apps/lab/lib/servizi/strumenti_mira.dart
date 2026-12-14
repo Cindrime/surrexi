@@ -335,6 +335,7 @@ class UsoFunzioni {
     'traduci-foto': 'Traduci da foto',
     'confronto': 'Confronti tra risposte',
     'condividi': 'Condividi con Mira',
+    'affianca': 'Confronti affiancati',
     'voce': 'Conversazioni a voce',
   };
 
