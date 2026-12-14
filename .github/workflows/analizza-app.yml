@@ -17,7 +17,7 @@ jobs:
         with: { channel: stable }
       - name: Cervello (surrexi_core)
         working-directory: packages/surrexi_core
-        run: dart pub get && dart analyze
+        run: dart pub get && dart analyze && dart test test/naviga_test.dart test/fonti_web_test.dart
       - name: App Lab
         working-directory: apps/lab
         run: |

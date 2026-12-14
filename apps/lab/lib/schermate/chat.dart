@@ -698,6 +698,14 @@ class _ChatPageState extends State<ChatPage> {
     }
     if (!mounted || sessione != _sessione) return;
     a.modello.extraMira = _modo == 'surrexi2' ? _modoMira.corpo : null;
+    // Mira naviga dal telefono (14/12/2026): la bolla dice cosa sta cercando e leggendo.
+    a.modello.onRicerca = (stato) {
+      if (!mounted || sessione != _sessione) return;
+      setState(() {
+        final i = _msgs.lastIndexWhere((x) => x.pensa);
+        if (i >= 0) _msgs[i] = Msg(false, stato, pensa: true);
+      });
+    };
     final Risposta r;
     try {
       r = await a.rispondi(domandaModello,
@@ -713,6 +721,7 @@ class _ChatPageState extends State<ChatPage> {
           });
     } finally {
       a.modello.extraMira = null;
+      a.modello.onRicerca = null;
     }
     if (sessione != _sessione) return;
     // La rete è caduta mentre partiva: il messaggio torna in coda invece dell'errore.
