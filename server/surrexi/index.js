@@ -1,5 +1,5 @@
 import {datiPratici} from './pratici.js';
-import {cercaDuck, cercaNotizie, fontiDalTelefono, fontiNumerate, istruzioniFonti, passaggiRilevanti, queryNotizie, titoloPertinente} from './naviga.js';
+import {cercaDuck, cercaNotizie, diarioPerPasso, fontiDalTelefono, fontiNumerate, istruzioniFonti, leggiPasso, passaggiRilevanti, queryNotizie, regolePasso, titoloPertinente} from './naviga.js';
 
 // Il dominio precedente serve ancora i client installati e lo stesso archivio.
 const origine = 'aehtra.cindrime.eu';
@@ -441,6 +441,52 @@ export default {
       }catch{ query=domandaWeb(testo); }
       return query?Response.json({query},{headers:{'cache-control':'no-store'}}):no('non serve');
     }
+    // Navigazione autonoma (14/12/2026): un giro alla volta. Il telefono manda il diario
+    // (ricerche, risultati, pagine lette e i loro link) e Mira sceglie il passo successivo:
+    // aprire pagine, cercare ancora con altre parole o fermarsi. Nessuna pagina passa da qui.
+    if (url.pathname === '/api/surrexi/naviga-qwen4') {
+      const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
+      if(request.method!=='POST')return errore('Metodo non consentito.',405);
+      const admin=request.headers.get('x-surrexi-admin')||'';
+      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare Surrexi 2.0.',403);
+      try{
+        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Surrexi 2.0 è in prova per l’amministratore.',403);
+      }catch(e){return errore('Impossibile verificare l’accesso admin a Surrexi 2.0.',503);}
+      const corpo=await request.text();
+      if(corpo.length>512*1024)return errore('Troppo testo.',413);
+      let dati;
+      try { dati=JSON.parse(corpo); } catch { return errore('Richiesta non valida.',400); }
+      const messages=Array.isArray(dati?.messages)?dati.messages:[];
+      const ultimo=messages.at(-1);
+      const testo=ultimo?.role==='user'&&typeof ultimo.content==='string'?ultimo.content.trim().slice(0,1500):'';
+      const diario=Array.isArray(dati?.diario)?dati.diario:[];
+      if(!testo||!diario.length)return errore('Manca la domanda o il diario.',400);
+      const giriRimasti=Number.isInteger(dati?.giriRimasti)?dati.giriRimasti:0;
+      const ok=(passo)=>Response.json(passo,{headers:{'cache-control':'no-store'}});
+      const ricerche=diario.filter(v=>v?.tipo==='ricerca').map(v=>String(v.query||'')).join(' ');
+      const contenuto=regolePasso(giriRimasti,new Date().toISOString().slice(0,10))+'\n\n'+
+        JSON.stringify({conversazione_precedente:contestoPerDecisione(messages),ultimo_messaggio:testo})+
+        '\n\nDiario della ricerca finora:\n'+diarioPerPasso(diario,testo+' '+ricerche);
+      try{
+        const pod = await env.CHAT_POD.attuale();
+        const thunder = pod?.provider === 'thunder' && /^[a-z0-9](?:[a-z0-9-]{4,38}[a-z0-9])$/i.test(pod.id);
+        if (!pod || (!thunder && !/^[a-z0-9]{1,40}$/.test(pod.id))) return errore('Le chatbot sono in preparazione.',503);
+        const host = thunder ? pod.id+'-8000.thundercompute.net' : pod.id+'-'+(pod.legacy?8888:8000)+'.proxy.runpod.net';
+        const token = pod.legacy ? env.SURREXI2_TOKEN : pod.token;
+        if (!token) return errore('Manca la configurazione del modello.',503);
+        const res=await fetch('https://'+host+'/v1/surrexi2/completions',{
+          method:'POST',redirect:'manual',
+          body:JSON.stringify({personalita:'surrexi2',model:'surrexi',stream:false,max_tokens:90,temperature:0,
+            messages:[{role:'user',content:contenuto}]}),
+          headers:{'content-type':'application/json','x-surrexi2-token':token},signal:AbortSignal.timeout(12000)});
+        if(!res.ok)return errore('Mira non risponde sul pod.',503);
+        const j=await res.json();
+        const passo=leggiPasso(j?.choices?.[0]?.message?.content,diario);
+        if(!passo)return errore('Scelta di Mira non leggibile.',502);
+        // All'ultimo giro una ricerca nuova non avrebbe il tempo di essere letta.
+        return ok(passo.azione==='cerca'&&giriRimasti<=0?{azione:'basta'}:passo);
+      }catch{ return errore('Connessione tra il server e il pod Qwen4 non riuscita.',503); }
+    }
     if (url.pathname === '/api/surrexi/chat-qwen4') {
       const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
       if(request.method!=='POST')return errore('Metodo non consentito.',405);
@@ -531,7 +577,10 @@ export default {
           }
           let query=null;
           if(!pratico&&telefono?.pagine.length) {
-            usaFonti(telefono.pagine,telefono.query,'Le pagine sono state cercate e aperte dal telefono di chi scrive.');
+            const lette=telefono.pagine.filter(p=>p.aperta).length;
+            usaFonti(telefono.pagine,telefono.query,telefono.ricerche.length>1
+              ? 'Hai navigato in autonomia dal telefono di chi scrive: ricerche fatte '+telefono.ricerche.map(q=>'«'+q+'»').join(', ')+'; pagine lette '+lette+'.'
+              : 'Le pagine sono state cercate e aperte dal telefono di chi scrive.');
           } else if(!pratico&&telefono?.nessuna) {
             // Il telefono ha già chiesto a Mira se cercare e la risposta era no.
           } else if(!pratico&&telefono?.query) query=telefono.query;

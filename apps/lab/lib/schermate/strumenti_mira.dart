@@ -286,6 +286,19 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           },
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.explore_outlined),
+          title: const Text('Navigazione autonoma'),
+          subtitle: const Text('Mira decide da sola quali pagine aprire, segue i link, cerca di nuovo con altre parole se non trova '
+              'e si ferma quando ha abbastanza (al massimo 6 giri e un minuto). Spenta: legge solo i primi risultati di una ricerca.'),
+          value: (_a.leggi(Modello.kNavigaAutonoma) ?? '1') != '0',
+          onChanged: (_a.leggi(Modello.kRicercaTelefono) ?? '1') == '0'
+              ? null
+              : (v) async {
+                  await _a.scrivi(Modello.kNavigaAutonoma, v ? '1' : '0');
+                  if (mounted) setState(() {});
+                },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.event_outlined),
           title: const Text('Il mio calendario'),
           subtitle: const Text('Alle domande come «cosa ho domani?» Mira legge gli eventi del periodo chiesto. '
