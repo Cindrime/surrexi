@@ -23,24 +23,29 @@ jobs:
         id: crea
         run: |
           set -euo pipefail
-          MINUTI=$(head -1 server/addestramento/prova-h100/avvia.txt | tr -dc '0-9'); MINUTI=${MINUTI:-36}
+          read -r MINUTI GPU NGPU TETTO _ < server/addestramento/prova-h100/avvia.txt || true
+          MINUTI=$(echo "${MINUTI:-36}" | tr -dc '0-9'); GPU=$(echo "${GPU:-H100}" | tr -dc 'A-Za-z0-9'); NGPU=$(echo "${NGPU:-1}" | tr -dc '0-9')
+          TETTO=$(echo "${TETTO:-3.0}" | tr -dc '0-9.'); echo "tetto: $TETTO \$"
+          echo "gpu=$GPU" >> $GITHUB_OUTPUT; echo "ngpu=$NGPU" >> $GITHUB_OUTPUT
           [ "$MINUTI" -le 45 ] || MINUTI=45
           echo "minuti=$MINUTI" >> $GITHUB_OUTPUT
           h() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API$1"; }
           echo "macchine già presenti: $(h /v1/instances/list | jq -c '[to_entries[] | {i:.key, uuid:.value.uuid, gpu:.value.gpuType, stato:.value.status}]')"
           h /v2/specs > specs.json; h /v2/pricing > prezzi.json; h /v2/status > stato.json
-          jq -c '.specs | to_entries[] | select(.value.displayName|test("H100";"i")) | {k:.key, nome:.value.displayName, n:.value.gpuCount, vram:.value.vramGB, cpu:.value.vcpuOptions, ram:.value.ramPerVCPUGiB}' specs.json
-          K=$(jq -r --slurpfile s stato.json '.specs | to_entries[] | select((.value.displayName|test("H100";"i")) and .value.gpuCount==1) | select($s[0].specs[.key]=="available") | .key' specs.json | head -1)
-          [ -n "$K" ] || { echo "NESSUNA H100 DISPONIBILE: non creo nulla"; jq -c . stato.json | head -c 800; exit 1; }
+          jq -c --arg g "$GPU" '.specs | to_entries[] | select(.value.displayName|test($g;"i")) | {k:.key, nome:.value.displayName, n:.value.gpuCount, vram:.value.vramGB, cpu:.value.vcpuOptions, ram:.value.ramPerVCPUGiB}' specs.json
+          K=$(jq -r --arg g "$GPU" --argjson n "$NGPU" --slurpfile s stato.json '.specs | to_entries[] | select((.value.displayName|test($g;"i")) and .value.gpuCount==$n) | select($s[0].specs[.key]=="available") | .key' specs.json | head -1)
+          [ -n "$K" ] || { echo "NESSUNA $NGPU x $GPU DISPONIBILE: non creo nulla"; jq -c . stato.json | head -c 800; exit 1; }
           CPU=$(jq -r --arg k "$K" '.specs[$k] as $s | [$s.vcpuOptions[] | select(. * $s.ramPerVCPUGiB >= 64)] | min // $s.vcpuOptions[0]' specs.json)
           BASE=$(jq -r --arg k "$K" '.specs[$k].vcpuOptions | min' specs.json)
-          PREZZO=$(jq -r --arg k "$K" --argjson c "$CPU" --argjson b "$BASE" '.pricing as $p | ($p[$k] + ($c-$b)*($p.additional_vcpus // 0.04) + 50*($p.disk_gb // 0))' prezzi.json)
+          echo "prezzi: $(jq -c . prezzi.json | head -c 600)"
+          K1=$(jq -r --arg g "$GPU" '.specs | to_entries[] | select((.value.displayName|test($g;"i")) and .value.gpuCount==1) | .key' specs.json | head -1)
+          PREZZO=$(jq -r --arg k "$K" --arg k1 "$K1" --argjson n "$NGPU" --argjson c "$CPU" --argjson b "$BASE" '.pricing as $p | (if $n > 1 and ($p[$k] < 1.5*($p[$k1] // 0)) then $n*$p[$k] else $p[$k] end) + ($c-$b)*($p.additional_vcpus // 0.04) + 50*($p.disk_gb // 0)' prezzi.json)
           echo "scelta: $K, $CPU vCPU, 150 GB, prezzo stimato $PREZZO \$/h; tetto lavoro $MINUTI min"
-          awk -v p="$PREZZO" -v m="$MINUTI" 'BEGIN{ if (p*(m+12)/60 > 3.0) { print "SUPERA IL TETTO DI 3 $: non creo"; exit 1 } }'
+          awk -v p="$PREZZO" -v m="$MINUTI" -v t="$TETTO" 'BEGIN{ if (p*(m+12)/60 > t) { print "SUPERA IL TETTO: non creo"; exit 1 } }'
           echo "prezzo=$PREZZO" >> $GITHUB_OUTPUT
           ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/e
           R=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
-            -d "$(jq -n --arg g "${K%%_*}" --argjson c "$CPU" --arg k "$(cat ~/.ssh/e.pub)" '{gpu_type:$g,num_gpus:1,cpu_cores:$c,disk_size_gb:150,template:"base",public_key:$k}')" \
+            -d "$(jq -n --arg g "${K%%_*}" --argjson c "$CPU" --arg k "$(cat ~/.ssh/e.pub)" --argjson n "$NGPU" '{gpu_type:$g,num_gpus:$n,cpu_cores:$c,disk_size_gb:150,template:"base",public_key:$k}')" \
             "$API/v1/instances/create")
           echo "risposta creazione: $(echo "$R" | jq -c '{uuid, identifier}')"
           UUID=$(echo "$R" | jq -r .uuid); [ -n "$UUID" ] && [ "$UUID" != null ] || exit 1
@@ -52,6 +57,8 @@ jobs:
         env:
           UUID: ${{ steps.crea.outputs.uuid }}
           MINUTI: ${{ steps.crea.outputs.minuti }}
+          NGPU: ${{ steps.crea.outputs.ngpu }}
+          NOME: ${{ steps.crea.outputs.gpu }}-${{ steps.crea.outputs.ngpu }}
         run: |
           set -uo pipefail
           for i in $(seq 1 60); do
@@ -63,8 +70,8 @@ jobs:
             sleep 15
           done
           o="-i $HOME/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15"
-          scp $o -P "$porta" server/addestramento/prova-h100/prova.sh server/addestramento/prova-h100/misura.py ubuntu@"$ip":/tmp/ || exit 1
-          printf '%s\n' "$HF_TOKEN" | ssh $o -p "$porta" ubuntu@"$ip" "cat > /tmp/.t && chmod 600 /tmp/.t && MINUTI=$MINUTI nohup setsid bash -c 'bash /tmp/prova.sh < /tmp/.t > /tmp/prova.log 2>&1; rm -f /tmp/.t' >/dev/null 2>&1 < /dev/null & echo avviato"
+          scp $o -P "$porta" server/addestramento/prova-h100/prova.sh server/addestramento/prova-h100/misura.py server/addestramento/prova-h100/misura_ddp.py ubuntu@"$ip":/tmp/ || exit 1
+          printf '%s\n' "$HF_TOKEN" | ssh $o -p "$porta" ubuntu@"$ip" "cat > /tmp/.t && chmod 600 /tmp/.t && MINUTI=$MINUTI NGPU=$NGPU NOME_PROVA=$NOME nohup setsid bash -c 'bash /tmp/prova.sh < /tmp/.t > /tmp/prova.log 2>&1; rm -f /tmp/.t' >/dev/null 2>&1 < /dev/null & echo avviato"
           FINE=$(( $(date +%s) + (MINUTI + 8) * 60 ))
           visti=0
           while [ $(date +%s) -lt $FINE ]; do
@@ -74,7 +81,7 @@ jobs:
             grep -q FASE_FINE fasi.txt && break
           done
           echo "===== RISULTATI ====="
-          ssh $o -p "$porta" ubuntu@"$ip" "cat /workspace/r/prova-h100/gpu.txt /workspace/r/prova-h100/versioni.txt; for f in /workspace/r/prova-h100/patch.json /workspace/r/prova-h100/nativo.json; do [ -f \$f ] && jq -c '{gpu, nativo_fp8, caricamento_s, memoria_dopo_caricamento_gb, configurazioni: [.configurazioni[] | del(.passi)]}' \$f; done; tail -5 /workspace/r/prova-h100/nativo.log; tail -8 /workspace/r/prova-h100/patch.log" 2>&1 | grep -v -i token
+          ssh $o -p "$porta" ubuntu@"$ip" "cat /workspace/r/prova-h100/gpu.txt /workspace/r/prova-h100/versioni.txt; for f in /workspace/r/prova-h100/patch.json /workspace/r/prova-h100/nativo.json /workspace/r/prova-h100/una.json; do [ -f \$f ] && jq -c '{gpu, nativo_fp8, caricamento_s, memoria_dopo_caricamento_gb, configurazioni: [.configurazioni[] | del(.passi)]}' \$f; done; cat /workspace/r/prova-h100/multi-*.json 2>/dev/null; tail -5 /workspace/r/prova-h100/*.log" 2>&1 | grep -v -i token
       - name: Cancella SEMPRE la macchina
         if: always() && steps.crea.outputs.uuid != ''
         env:

@@ -23,6 +23,17 @@ wait
 echo "scaricamento: $(cat $O/scarica.fatto) $(du -sh /workspace/fp8 | cut -f1)"
 echo FASE_PREPARATO $(date -u +%T)
 export MODELLO=/workspace/fp8 DATI=$R/dati.jsonl PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True RANGO=16
+if [ "${NGPU:-1}" -gt 1 ]; then
+  # più schede A100: prima 1 scheda (riferimento nello stesso test), poi tutte insieme con torchrun
+  CUDA_VISIBLE_DEVICES=0 CONFIG="una-scheda:4096:4096:2" SECONDI=90 USCITA_JSON=$O/una.json \
+    timeout 600 venv/bin/python codice/misura.py > $O/una.log 2>&1
+  echo FASE_UNA_FATTA $(date -u +%T) $?
+  cp /tmp/misura_ddp.py $R/codice/
+  LOTTO_TOKEN=4096 ACC=2 PASSI_MAX=12 USCITA_JSON=$O/multi-$NGPU.json NCCL_DEBUG=WARN \
+    timeout 900 venv/bin/torchrun --standalone --nproc_per_node $NGPU codice/misura_ddp.py > $O/multi.log 2>&1
+  echo FASE_MULTI_FATTA $(date -u +%T) $?
+  nvidia-smi --query-gpu=index,memory.used --format=csv >> $O/gpu.txt
+else
 # 1) stesso metodo della A100 (patch FP8): lotto come la A100 Thunder (4096x2) e novità lotto grande (8192x1)
 resto=$(( SCADENZA - $(date +%s) )); [ $resto -lt 300 ] && resto=300
 CONFIG="come-a100:4096:4096:2,lotto-grande:4096:8192:1" SECONDI=100 USCITA_JSON=$O/patch.json \
@@ -37,6 +48,7 @@ if [ $resto -gt 240 ]; then
   echo FASE_NATIVO_FATTA $(date -u +%T) $?
 else
   echo "FP8 nativo saltato: tempo finito" > $O/nativo.log
+fi
 fi
 # 3) salvataggio su Hugging Face con riscaricamento e confronto impronte
 cat > $R/salva.py <<'PY'
@@ -56,5 +68,5 @@ for d, _, fs in os.walk(loc):
 print('BACKUP_VERIFICATO' if ok else 'BACKUP_ERRATO')
 PY
 grep -v -i token $O/pip.log > $O/pip.txt 2>/dev/null; rm -f $O/pip.log
-venv/bin/python $R/salva.py $O mira-addestramento/prova-h100-20261214 2>&1 | tail -20
+venv/bin/python $R/salva.py $O mira-addestramento/prova-velocita-20261214/${NOME_PROVA:-h100} 2>&1 | tail -20
 echo FASE_FINE $(date -u +%T)
