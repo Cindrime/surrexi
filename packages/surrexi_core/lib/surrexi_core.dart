@@ -14,6 +14,7 @@ export 'src/documento_lungo.dart';
 export 'src/feedback.dart';
 export 'src/memoria.dart';
 export 'src/modello.dart';
+export 'src/esplora.dart';
 export 'src/naviga.dart';
 export 'src/nlm.dart';
 export 'src/personaggi.dart';

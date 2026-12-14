@@ -10,9 +10,18 @@ class PaginaWeb {
   final String url;
   final String testo;
   final bool aperta;
-  const PaginaWeb(this.titolo, this.url, this.testo, {this.aperta = false});
+  /// Link trovati nel contenuto della pagina (solo per le pagine aperte): Mira li può seguire.
+  final List<LinkWeb> link;
+  const PaginaWeb(this.titolo, this.url, this.testo, {this.aperta = false, this.link = const []});
 
   Map<String, dynamic> toJson() => {'titolo': titolo, 'url': url, 'testo': testo, 'aperta': aperta};
+}
+
+/// Un link dentro una pagina letta: testo visibile e indirizzo assoluto.
+class LinkWeb {
+  final String testo;
+  final String url;
+  const LinkWeb(this.testo, this.url);
 }
 
 /// Mira naviga con la connessione del telefono (14/12/2026).
@@ -35,15 +44,7 @@ class NavigatoreWeb {
   /// Cerca, apre fino a [daAprire] pagine in parallelo e restituisce prima quelle
   /// lette e poi gli estratti delle altre (al massimo 6).
   Future<List<PaginaWeb>> naviga(String query, {int daAprire = 4, void Function(String stato)? stato}) async {
-    var risultati = <PaginaWeb>[];
-    try {
-      risultati = await cercaDuck(query);
-    } catch (_) {}
-    if (risultati.isEmpty) {
-      try {
-        risultati = await cercaBing(query);
-      } catch (_) {}
-    }
+    final risultati = await cerca(query);
     if (risultati.isEmpty) return const [];
     final scelti = <PaginaWeb>[];
     final host = <String>{};
@@ -67,6 +68,19 @@ class NavigatoreWeb {
       ...lette.where((p) => !p.aperta && p.testo.length >= 20),
       ...risultati.where((r) => !usati.contains(r.url) && r.testo.length >= 20),
     ].take(6).toList();
+  }
+
+  /// Risultati di un motore di ricerca: DuckDuckGo, se non risponde Bing. Vuoto se nessuno risponde.
+  Future<List<PaginaWeb>> cerca(String query) async {
+    try {
+      final r = await cercaDuck(query);
+      if (r.isNotEmpty) return r;
+    } catch (_) {}
+    try {
+      return await cercaBing(query);
+    } catch (_) {
+      return const [];
+    }
   }
 
   Future<List<PaginaWeb>> cercaDuck(String q) async {
@@ -133,9 +147,11 @@ class NavigatoreWeb {
               (!tipo.contains('charset') && latin.hasMatch(latin1.decode(byte.sublist(0, byte.length.clamp(0, 4096)))))
           ? latin1.decode(byte)
           : utf8.decode(byte, allowMalformed: true);
-      final p = tipo.contains('text/plain') ? (titolo: '', testo: testoGrezzo.trim()) : testoDaHtml(testoGrezzo);
+      final html = !tipo.contains('text/plain');
+      final p = html ? testoDaHtml(testoGrezzo) : (titolo: '', testo: testoGrezzo.trim());
       if (p.testo.length < 40) throw 'la pagina non ha testo leggibile';
-      return PaginaWeb(p.titolo.isNotEmpty ? p.titolo : u.host, u.toString(), p.testo.length > 20000 ? p.testo.substring(0, 20000) : p.testo, aperta: true);
+      return PaginaWeb(p.titolo.isNotEmpty ? p.titolo : u.host, u.toString(), p.testo.length > 20000 ? p.testo.substring(0, 20000) : p.testo,
+          aperta: true, link: html ? linkDaHtml(testoGrezzo, u) : const []);
     }
     throw 'troppi reindirizzamenti';
   }
@@ -228,6 +244,40 @@ class NavigatoreWeb {
         .replaceAll(RegExp(r' *\n\s*'), '\n')
         .trim();
     return (titolo: _tronca(titolo, 140), testo: conDescrizione(testo));
+  }
+
+  /// Link del contenuto di una pagina (niente menu, piè di pagina, accessi, condivisioni,
+  /// file da scaricare), assoluti, senza doppioni e senza la pagina stessa.
+  static List<LinkWeb> linkDaHtml(String html, Uri base, {int max = 25}) {
+    var corpo = html.replaceAll(RegExp(r'<!--[\s\S]*?-->'), ' ');
+    for (final tag in ['script', 'style', 'noscript', 'svg', 'template', 'head', 'nav', 'header', 'footer', 'form', 'aside']) {
+      corpo = corpo.replaceAll(RegExp('<$tag\\b[\\s\\S]*?</$tag\\s*>', caseSensitive: false), ' ');
+    }
+    final out = <LinkWeb>[];
+    final visti = <String>{base.removeFragment().toString()};
+    for (final m in RegExp(r'''<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)</a\s*>''', caseSensitive: false).allMatches(corpo)) {
+      final testo = _senzaTag(m[2]!);
+      if (testo.length < 4 || testo.length > 120) continue;
+      final href = _entita(m[1]!).trim();
+      if (href.startsWith('#') || RegExp(r'^(?:javascript|mailto|tel|data):', caseSensitive: false).hasMatch(href)) continue;
+      Uri u;
+      try {
+        u = base.resolve(href).removeFragment();
+      } catch (_) {
+        continue;
+      }
+      if (motivoVietato(u) != null) continue;
+      final s = u.toString();
+      if (s.length > 400 || !visti.add(s)) continue;
+      if (RegExp(r'\.(?:pdf|zip|jpe?g|png|gif|webp|mp[34]|docx?|xlsx?|pptx?)$', caseSensitive: false).hasMatch(u.path)) continue;
+      final servizio = RegExp(r'(?:^|[/._-])(?:login|signin|sign-in|accedi|registrati|register|account|cart|carrello|checkout|share|condividi|privacy|cookie)(?:$|[/._-])',
+          caseSensitive: false);
+      if (servizio.hasMatch(u.path)) continue;
+      if (RegExp(r'(?:^|\.)(?:facebook|twitter|x|instagram|linkedin|pinterest|whatsapp|t)\.(?:com|me)$').hasMatch(u.host)) continue;
+      out.add(LinkWeb(testo, s));
+      if (out.length >= max) break;
+    }
+    return out;
   }
 
   static String _tronca(String s, int n) => s.length > n ? s.substring(0, n) : s;

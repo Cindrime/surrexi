@@ -13,6 +13,7 @@ import 'memoria_personale.dart';
 import 'memoria_significato.dart';
 import 'quaderno.dart';
 import 'server.dart';
+import 'esplora.dart';
 import 'naviga.dart';
 
 /// Un turno della conversazione.
@@ -213,6 +214,22 @@ class Modello {
   static const kRicercaTelefono = 'ricerca-telefono';
   bool get ricercaDalTelefono => (_archivio.leggi(kRicercaTelefono) ?? '1') != '0';
 
+  /// Navigazione autonoma (14/12/2026): Mira sceglie a ogni giro cosa aprire, se
+  /// seguire un link o cercare ancora, e quando fermarsi. Acceso di default.
+  static const kNavigaAutonoma = 'naviga-autonoma';
+  bool get navigaAutonoma => (_archivio.leggi(kNavigaAutonoma) ?? '1') != '0';
+
+  /// Un giro della navigazione autonoma: Mira legge il diario e sceglie il passo.
+  Future<Map<String, dynamic>> _passoNavigazione(
+      List<Map<String, dynamic>> messaggi, List<Map<String, dynamic>> diario, int giriRimasti) async {
+    final r = await _http
+        .post(Uri.parse('$serverBase/api/surrexi/naviga-qwen4'), headers: _intestazioniAutomatiche,
+            body: jsonEncode({'messages': messaggi, 'diario': diario, 'giriRimasti': giriRimasti}))
+        .timeout(const Duration(seconds: 15));
+    if (r.statusCode != 200) throw 'passo ${r.statusCode}';
+    return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+  }
+
   /// Chiede al server se cercare e cosa, poi cerca e apre le pagine dal telefono.
   /// null = nessun aiuto dal telefono (server vecchio, rete giù): il server fa da solo.
   Future<Map<String, dynamic>?> _ricercaDalTelefono(List<Map<String, dynamic>> messaggi) async {
@@ -234,6 +251,16 @@ class Modello {
         }
       }
       if (query is! String || query.trim().isEmpty) return {'query': null};
+      if (navigaAutonoma) {
+        final esito = await EsploraWeb(navigatore, (diario, giri) => _passoNavigazione(messaggi, diario, giri))
+            .esplora(query, stato: onRicerca, fermata: () => _interrotta)
+            .timeout(const Duration(seconds: 75));
+        return {
+          'query': query,
+          'ricerche': esito.ricerche,
+          if (esito.pagine.isNotEmpty) 'pagine': [for (final p in esito.pagine) p.toJson()],
+        };
+      }
       onRicerca?.call('Mira cerca sul web: «$query»…');
       final pagine = await navigatore.naviga(query, stato: onRicerca).timeout(const Duration(seconds: 25));
       return {'query': query, if (pagine.isNotEmpty) 'pagine': [for (final p in pagine) p.toJson()]};
