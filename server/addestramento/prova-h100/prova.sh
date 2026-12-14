@@ -4,7 +4,7 @@
 # Scrive FASE_* nel registro; i numeri stanno in /workspace/r/prova-h100/*.json e li stampa il workflow.
 unset HF_TOKEN   # nessuna chiave: tutto quello che si scarica è pubblico
 set -x
-SCADENZA=$(( $(date +%s) + ${MINUTI:-36} * 60 ))   # oltre questa ora si salta alle misure/salvataggio
+SCADENZA=${SCADENZA:-$(( $(date +%s) + ${MINUTI:-36} * 60 ))}   # oltre questa ora si salta alle misure/salvataggio
 sudo mkdir -p /workspace && sudo chown "$USER" /workspace
 R=/workspace/r; O=$R/prova-h100; mkdir -p $R/codice $O; cd $R
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv | tee $O/gpu.txt
@@ -63,7 +63,7 @@ elif [ "${NGPU:-1}" -gt 2 ]; then
   CUDA_VISIBLE_DEVICES=$UNA CONFIG="una-scheda:4096:4096:2" SECONDI=60 PASSI_MIN=10 USCITA_JSON=$O/una.json \
     timeout $resto venv/bin/python codice/misura.py > $O/una.log 2>&1 &
   P1=$!
-  CUDA_VISIBLE_DEVICES=$INSIEME LOTTO_TOKEN=4096 ACC=2 PASSI_MAX=12 USCITA_JSON=$O/multi-$N.json NCCL_DEBUG=WARN \
+  CUDA_VISIBLE_DEVICES=$INSIEME LOTTO_TOKEN=4096 ACC=2 PASSI_MAX=10 USCITA_JSON=$O/multi-$N.json NCCL_DEBUG=WARN \
     timeout $resto venv/bin/torchrun --standalone --nproc_per_node $N codice/misura_ddp.py > $O/multi-$N.log 2>&1
   echo FASE_MULTI_${N}_FATTA $(date -u +%T) $?
   wait $P1; echo FASE_UNA_FATTA $(date -u +%T) $?

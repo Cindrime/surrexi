@@ -4,7 +4,7 @@ name: thunder-prova-h100
 # anche se qualcosa va storto. Avvio: push di server/addestramento/prova-h100/avvia.txt (prima riga = minuti di lavoro).
 on:
   push:
-    branches: [claude/project-thread-s2rbp6]
+    branches: [claude/project-thread-s2rbp6, claude/project-thread-7bafsn]
     paths: ['server/addestramento/prova-h100/avvia.txt']
 permissions:
   contents: read
@@ -43,7 +43,9 @@ jobs:
           [ "$MINUTI" -le 45 ] || MINUTI=45
           echo "minuti=$MINUTI" >> $GITHUB_OUTPUT
           h() { curl -fsS -H "Authorization: Bearer $TOKEN" "$API$1"; }
-          echo "macchine già presenti: $(h /v1/instances/list | jq -c '[to_entries[] | {i:.key, uuid:.value.uuid, gpu:.value.gpuType, stato:.value.status}]')"
+          GIA=$(h /v1/instances/list | jq -c '[to_entries[] | {i:.key, uuid:.value.uuid, gpu:.value.gpuType, stato:.value.status}]')
+          echo "macchine già presenti: $GIA"
+          [ "$(echo "$GIA" | jq length)" = 0 ] || { echo "ELENCO NON VUOTO: non creo nulla"; exit 1; }
           h /v2/specs > specs.json; h /v2/pricing > prezzi.json; h /v2/status > stato.json
           jq -c --arg g "$GPU" '.specs | to_entries[] | select(.value.displayName|test($g;"i")) | {k:.key, nome:.value.displayName, n:.value.gpuCount, vram:.value.vramGB, cpu:.value.vcpuOptions, ram:.value.ramPerVCPUGiB}' specs.json
           K=$(jq -r --arg g "$GPU" --argjson n "$NGPU" --slurpfile s stato.json '.specs | to_entries[] | select((.value.displayName|test($g;"i")) and .value.gpuCount==$n) | select($s[0].specs[.key]=="available") | .key' specs.json | head -1)
@@ -55,7 +57,8 @@ jobs:
           PREZZO=$(jq -r --arg k "$K" --arg k1 "$K1" --argjson n "$NGPU" --argjson c "$CPU" --argjson b "$BASE" '.pricing as $p | (if $n > 1 and ($p[$k] < 1.5*($p[$k1] // 0)) then $n*$p[$k] else $p[$k] end) + ($c-$b)*($p.additional_vcpus // 0.04) + 50*($p.disk_gb // 0)' prezzi.json)
           if [ "$MODO" = snapshot ]; then MINUTI=20; fi
           echo "scelta: $K, $CPU vCPU, 150 GB, prezzo stimato $PREZZO \$/h; tetto lavoro $MINUTI min"
-          awk -v p="$PREZZO" -v m="$MINUTI" -v t="$TETTO" 'BEGIN{ if (p*(m+12)/60 > t) { print "SUPERA IL TETTO: non creo"; exit 1 } }'
+          # tetto duro: la macchina vive al massimo 15 minuti (poi viene cancellata comunque)
+          awk -v p="$PREZZO" -v t="$TETTO" 'BEGIN{ if (p*15/60 > t) { print "SUPERA IL TETTO: non creo"; exit 1 } }'
           echo "prezzo=$PREZZO" >> $GITHUB_OUTPUT
           ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/e
           R=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
@@ -74,27 +77,32 @@ jobs:
           NGPU: ${{ steps.crea.outputs.ngpu }}
           SOLO: ${{ steps.crea.outputs.modo == 'snapshot' && '1' || '0' }}
           MULTI: ${{ steps.crea.outputs.multi }}
+          CREATA: ${{ steps.crea.outputs.creata }}
         run: |
           set -uo pipefail
-          for i in $(seq 1 60); do
+          LIMITE=$(( CREATA + 810 ))   # 13,5 min dalla creazione: poi copia risultati e cancellazione (max ~15 min)
+          pronta=0
+          while [ $(date +%s) -lt $(( CREATA + 660 )) ]; do
             lista=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/instances/list")
             r=$(echo "$lista" | jq -c --arg u "$UUID" 'to_entries[] | select(.value.uuid==$u) | {i:.key, ip:.value.ip, porta:.value.port, stato:.value.status}')
             echo "$(date -u +%T) $r"
             ip=$(echo "$r" | jq -r .ip); porta=$(echo "$r" | jq -r .porta)
-            if [ -n "$ip" ] && [ "$ip" != null ] && ssh -i ~/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=10 -p "$porta" ubuntu@"$ip" true 2>/dev/null; then break; fi
+            if [ -n "$ip" ] && [ "$ip" != null ] && ssh -i ~/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=10 -p "$porta" ubuntu@"$ip" true 2>/dev/null; then pronta=1; break; fi
             sleep 15
           done
+          [ $pronta = 1 ] || { echo "MACCHINA NON PRONTA ENTRO 11 MIN: cancello"; exit 1; }
           o="-i $HOME/.ssh/e -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15"
           scp $o -P "$porta" -r server/addestramento/prova-h100/prova.sh server/addestramento/prova-h100/codice ubuntu@"$ip":/tmp/ || exit 1
-          ssh $o -p "$porta" ubuntu@"$ip" "MINUTI=$MINUTI NGPU=$NGPU MULTI='$MULTI' PREPARA_SOLO=$SOLO nohup setsid bash -c 'bash /tmp/prova.sh > /tmp/prova.log 2>&1' >/dev/null 2>&1 < /dev/null & echo avviato"
-          FINE=$(( $(date +%s) + (MINUTI + 8) * 60 ))
+          ssh $o -p "$porta" ubuntu@"$ip" "SCADENZA=$(( LIMITE - 20 )) MINUTI=$MINUTI NGPU=$NGPU MULTI='$MULTI' PREPARA_SOLO=$SOLO nohup setsid bash -c 'bash /tmp/prova.sh > /tmp/prova.log 2>&1' >/dev/null 2>&1 < /dev/null & echo avviato"
+          FINE=$LIMITE
           visti=0
           while [ $(date +%s) -lt $FINE ]; do
-            sleep 30
+            sleep 20
             ssh $o -p "$porta" ubuntu@"$ip" "grep -a -E '^(FASE_|USO_SCHEDA|come-|lotto-|fp8-|una-|scaricamento|esempi |PROVA_LOTTI|manifesto|snapshot:|SNAPSHOT|RISULTATO|torch |.*Error)' /tmp/prova.log /workspace/r/prova-h100/*.log 2>/dev/null" > fasi.txt 2>/dev/null || continue
             n=$(wc -l < fasi.txt); [ $n -gt $visti ] && tail -n +$((visti+1)) fasi.txt; visti=$n
             grep -q FASE_FINE fasi.txt && break
           done
+          {
           echo "===== RISULTATI ====="
           ssh $o -p "$porta" ubuntu@"$ip" "cat /workspace/r/prova-h100/gpu.txt /workspace/r/prova-h100/versioni.txt; for f in /workspace/r/prova-h100/patch.json /workspace/r/prova-h100/nativo.json /workspace/r/prova-h100/una.json; do [ -f \$f ] && jq -c '{gpu, nativo_fp8, caricamento_s, memoria_dopo_caricamento_gb, configurazioni: [.configurazioni[] | del(.passi)]}' \$f; done; cat /workspace/r/prova-h100/multi-*.json 2>/dev/null; for l in /workspace/r/prova-h100/*.log; do echo == \$l; tail -n 12 \$l; done" 2>&1 || true
           grep -q LOTTI_OK fasi.txt && echo "lotti=ok" >> $GITHUB_OUTPUT || true
@@ -103,7 +111,8 @@ jobs:
           for t in 1 2 3; do scp $o -P "$porta" -r ubuntu@"$ip":/workspace/r/prova-h100/. risultati/ && break; sleep 10; done
           echo "===== FILE COPIATI ====="; ls -la risultati
           for f in risultati/*.json; do echo "== $f"; python3 -c "import json,sys; d=json.load(open(sys.argv[1])); [c.pop('passi',None) for c in d.get('configurazioni',[])]; print(json.dumps(d))" "$f"; done
-          for f in risultati/uso-*.csv; do [ -f "$f" ] && echo "== $f righe $(wc -l < $f)"; done
+          for f in risultati/uso*.csv; do [ -f "$f" ] && { echo "== $f righe $(wc -l < $f) (scheda, uso %, MiB)"; tr '\n' ' ' < "$f"; echo; }; done
+          } 2>&1 | sed 's/[Tt][Oo][Kk][Ee][Nn]/tk/g'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
