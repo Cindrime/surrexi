@@ -310,6 +310,18 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           },
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.fact_check_outlined),
+          title: const Text('Ricontrolla ciò che crea'),
+          subtitle: const Text('Prima di dire «fatto» Mira guarda l’immagine che ha disegnato e riapre il file che ha creato '
+              '(Word, PDF, Excel…): se manca qualcosa, per esempio la neve, o una tabella è storta, lo corregge una volta oppure te lo dice. '
+              'Ci mette qualche secondo in più. Spento: consegna subito.'),
+          value: (_a.leggi(Modello.kControllaProdotti) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Modello.kControllaProdotti, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.event_outlined),
           title: const Text('Il mio calendario'),
           subtitle: const Text('Alle domande come «cosa ho domani?» Mira legge gli eventi del periodo chiesto. '
