@@ -3,6 +3,7 @@ import 'dart:async';
 import 'nota_contesto.dart';
 import 'quaderno.dart';
 import 'lavori_in_corso.dart';
+import 'diario_mira.dart';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'archivio.dart';
@@ -73,6 +74,20 @@ class Surrexi {
   late final quaderno = Quaderno(archivio);
   /// Lavori rimasti a metà, riproposti da Mira nelle chat nuove (vedi lavori_in_corso.dart).
   late final lavori = LavoriInCorso(archivio);
+  /// Diario di Mira: una pagina per giorno, a richiesta dell'utente (vedi diario_mira.dart).
+  late final diario = DiarioMira(archivio);
+
+  /// «Cosa ho imparato oggi su di te?»: Mira scrive la pagina di oggi. Restituisce null se il
+  /// diario è spento o la pagina non è utilizzabile; gli errori di rete risalgono a chi chiama.
+  Future<PaginaDiarioMira?> scriviDiario({DateTime? oggi}) async {
+    if (!diario.attivo) return null;
+    final giorno = oggi ?? DateTime.now();
+    final dati = DiarioMira.raccogli(conversazioni.elenco(), giorno);
+    final g = DiarioMira.giornoDi(giorno);
+    final testo = await modello.chiediMira(DiarioMira.richiesta(dati.messaggi, dati.ricordi, g),
+        maxToken: 400, temperatura: 0.5, attesa: const Duration(seconds: 60));
+    return diario.aggiungi(g, testo, dati.ricordi);
+  }
   /// Chiamata quando Mira cambia il quaderno (titoli delle note), per un avviso in chat.
   void Function(List<String> titoli)? onQuaderno;
   final _quadernoInCorso = <String>{};

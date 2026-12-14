@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'archivio.dart';
 import 'archivio_fatti.dart';
+import 'controllo_prodotti.dart';
 import 'personaggi.dart';
 import 'conversazioni.dart';
 import 'nota_contesto.dart';
@@ -209,6 +210,11 @@ class Modello {
   /// lo mostra sotto la risposta (14/12/2026).
   static const kDichiaraRicordi = 'mira-dichiara-ricordi';
   bool get dichiaraRicordi => _archivio.leggi(kDichiaraRicordi) != '0';
+
+  /// Mira riapre ciò che ha prodotto (immagine, documento) e lo controlla prima di dire «fatto»
+  /// (14/12/2026). Interruttore in Strumenti di Mira, acceso di default.
+  static const kControllaProdotti = 'mira-controlla-prodotti';
+  bool get controllaProdotti => _archivio.leggi(kControllaProdotti) != '0';
 
   /// Ricordi usati per l'ultima risposta di [chiedi]: voci personali, note del quaderno
   /// e scambi di chat passate, già in forma leggibile («Ricordo: …», «Nota: …», «Chat: …»).
@@ -609,6 +615,35 @@ class Modello {
         .timeout(attesa);
     _verificaPersonalita('surrexi2', r);
     return _leggiChat(r);
+  }
+
+  /// Mira guarda l'immagine appena creata e dice se corrisponde alla richiesta («manca la neve»).
+  /// Null se il controllo non è riuscito (pod occupato, risposta illeggibile): non si dice «verificato».
+  Future<EsitoControllo?> controllaImmagine(String richiesta, String descrizione, Uint8List jpeg) async {
+    try {
+      final r = await _http.post(Uri.parse('$serverBase${_rottaChat("surrexi2")}'),
+        headers: {..._intestazioniChat('surrexi2'), 'x-surrexi-ricerca':'0'},
+        body: jsonEncode({'personalita':'surrexi2','model':'surrexi','stream':false,'max_tokens':250,'temperature':0,
+          'messages':[{'role':'user','content':[
+            {'type':'text','text':ControlloProdotti.domandaImmagine(richiesta, descrizione)},
+            {'type':'image_url','image_url':{'url':'data:image/jpeg;base64,${base64Encode(jpeg)}'}},
+          ]}]}))
+        .timeout(const Duration(seconds: 60));
+      _verificaPersonalita('surrexi2', r);
+      return ControlloProdotti.leggi(_leggiChat(r));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Mira rilegge il testo estratto dal file creato e lo confronta con la richiesta.
+  Future<EsitoControllo?> controllaTesto(String richiesta, String testo, {required String tipo}) async {
+    try {
+      return ControlloProdotti.leggi(await chiediMira(ControlloProdotti.domandaTesto(richiesta, testo, tipo: tipo),
+          maxToken: 250, temperatura: 0, attesa: const Duration(seconds: 45)));
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Immagine di Mira (FLUX.1 schnell sul pod, 6/12/2026). Se la GPU è occupata il pod

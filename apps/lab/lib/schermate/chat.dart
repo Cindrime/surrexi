@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import '../main.dart' show surrexiGlobale;
 import '../servizi/avvio.dart';
 import '../servizi/allegati_surrexi2.dart';
+import '../servizi/controllo_documento.dart';
 import '../servizi/documenti_chat.dart';
 import '../servizi/esporta_chat.dart';
 import '../servizi/modi_mira.dart';
@@ -36,6 +37,7 @@ import 'foto_ritaglio.dart';
 import 'grafico.dart';
 import 'pagina_verbale.dart';
 import 'menu_chat.dart';
+import 'diario_mira.dart';
 import 'memoria_personale.dart';
 import 'piano.dart';
 import 'pod.dart';
@@ -518,10 +520,19 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<bool> _comandoPersonale(MemoriaPersonale memoria, String q) async {
     final comando = q.trim().toLowerCase().replaceFirst(RegExp(r'[.?!]$'), '');
-    if (!MemoriaPersonale.richiedeElenco(q) && comando != 'dimentica questo') return false;
+    final diario = DiarioMira.richiedeDiario(q) && _surrexi != null;
+    if (!diario && !MemoriaPersonale.richiedeElenco(q) && comando != 'dimentica questo') return false;
     _ctl.clear();
     await _imp?.salvaBozza('');
     if (!mounted) return true;
+    if (diario) {
+      if (!_surrexi!.diario.attivo) {
+        _avviso('Il Diario di Mira è spento.');
+      } else {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SchermataDiarioMira(_surrexi!, scriviSubito: true)));
+      }
+      return true;
+    }
     if (!memoria.attiva) {
       _avviso('La memoria personale è spenta.');
     } else if (comando == 'dimentica questo' && memoria.voci.any((v) => v.id == _ultimaVoce)) {
@@ -529,7 +540,7 @@ class _ChatPageState extends State<ChatPage> {
       _ultimaVoce = null;
       _avviso('Voce personale cancellata.');
     } else {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(memoria, significato: _surrexi?.modello.significato, quaderno: _surrexi?.quaderno, lavori: _surrexi?.lavori, archivio: _surrexi?.archivio)));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(memoria, significato: _surrexi?.modello.significato, quaderno: _surrexi?.quaderno, archivio: _surrexi?.archivio, surrexi: _surrexi)));
     }
     return true;
   }
@@ -908,11 +919,52 @@ class _ChatPageState extends State<ChatPage> {
       jpeg = r.jpeg;
       descrizione = r.prompt;
       if (sessione == _sessione) _ultimaImmagine = (richiesta ?? domanda).length > 1200 ? domanda : (richiesta ?? domanda);
+      var nota = '';
+      var img = r.jpeg;
+      // Mira guarda l'immagine appena fatta prima di dire «ecco» (14/12/2026): se manca
+      // qualcosa la rifà una volta, altrimenti lo dice.
+      if (a.modello.controllaProdotti) {
+        void stato(String t) {
+          if (!mounted || sessione != _sessione) return;
+          setState(() {
+            final i = _msgs.lastIndexWhere((m) => m.pensa);
+            if (i >= 0) _msgs[i] = Msg(false, t, pensa: true);
+          });
+        }
+        stato('$_nomeModo ricontrolla l’immagine…');
+        final base = richiesta ?? domanda;
+        final e1 = await a.modello.controllaImmagine(domanda, descrizione ?? '', img);
+        if (e1 == null) {
+          nota = '';
+        } else if (e1.ok) {
+          nota = '\nL’ho ricontrollata: corrisponde a ciò che hai chiesto.';
+        } else {
+          stato('Nell’immagine non va tutto (${e1.problemi.first}): la rifaccio…');
+          try {
+            final r2 = await a.modello.immagineMira('$base\nModifica richiesta: ${ControlloProdotti.correzioneImmagine(e1.problemi)}');
+            final e2 = await a.modello.controllaImmagine(domanda, r2.prompt, r2.jpeg);
+            if (e2 != null && e2.ok) {
+              img = r2.jpeg;
+              descrizione = r2.prompt;
+              nota = '\nAll’inizio non andava tutto (${e1.problemi.take(2).join('; ')}): l’ho rifatta e ora l’ho ricontrollata.';
+            } else if (e2 == null || e2.problemi.length <= e1.problemi.length) {
+              img = r2.jpeg;
+              descrizione = r2.prompt;
+              nota = '\n${ControlloProdotti.dichiara(e2?.problemi ?? e1.problemi, immagine: true)}';
+            } else {
+              nota = '\n${ControlloProdotti.dichiara(e1.problemi, immagine: true)}';
+            }
+          } catch (_) {
+            nota = '\n${ControlloProdotti.dichiara(e1.problemi, immagine: true)}';
+          }
+        }
+      }
+      jpeg = img;
       final ora = DateTime.now();
       String due(int v) => v.toString().padLeft(2, '0');
       allegato = await DocumentiChat.salva(DocumentoGenerato(
-          'Immagine Mira ${ora.year}-${due(ora.month)}-${due(ora.day)} ${due(ora.hour)}.${due(ora.minute)}.jpg', r.jpeg));
-      esito = 'Ecco l’immagine. Tocca per ingrandirla.';
+          'Immagine Mira ${ora.year}-${due(ora.month)}-${due(ora.day)} ${due(ora.hour)}.${due(ora.minute)}.jpg', jpeg));
+      esito = 'Ecco l’immagine. Tocca per ingrandirla.$nota';
     } catch (e) {
       esito = e is String ? e : 'Non sono riuscita a creare l’immagine. Riprova tra poco.';
     }
@@ -1007,6 +1059,23 @@ class _ChatPageState extends State<ChatPage> {
     _giu();
   }
 
+  /// Riapre il file creato e lo confronta con la richiesta: difetti certi (file, tabelle, testo perso)
+  /// più la rilettura di Mira. [verificato] è falso se Mira non ha potuto rileggere.
+  Future<({List<String> problemi, bool verificato})> _controllaFile(
+      Surrexi a, String richiesta, DocumentoGenerato file, Map<String, dynamic> dati) async {
+    final rapporto = await ControlloDocumento.riapri(file, dati);
+    final problemi = [...rapporto.problemi];
+    var verificato = false;
+    if (rapporto.testo.trim().isNotEmpty) {
+      final e = await a.modello.controllaTesto(richiesta, rapporto.testo, tipo: file.formato?.nomeFile ?? 'file');
+      if (e != null) {
+        verificato = true;
+        problemi.addAll(e.problemi);
+      }
+    }
+    return (problemi: problemi, verificato: verificato);
+  }
+
   Future<void> _creaDocumento(Surrexi a, String domanda, FormatoDocumento formato) async {
     final richiesta = domanda.replaceFirst(RegExp(r'^/\S+(?:\s+|$)'), '').trim();
     if (richiesta.isEmpty) {
@@ -1067,13 +1136,59 @@ class _ChatPageState extends State<ChatPage> {
       if (chiarimento != null) {
         esito = chiarimento;
       } else {
-        final file = await DocumentiChat.genera(formato, dati);
+        var file = await DocumentiChat.genera(formato, dati);
         if (!attiva()) return;
+        var nota = '';
+        // Mira riapre il file e lo controlla prima di dire «fatto» (14/12/2026): tabelle storte,
+        // testo perso, parti della richiesta mancanti. Se trova difetti lo rifà una volta o li dichiara.
+        if (a.modello.controllaProdotti && modo == 'surrexi2') {
+          void stato(String t) {
+            if (!attiva()) return;
+            setState(() {
+              final i = _msgs.lastIndexWhere((m) => m.pensa);
+              if (i >= 0) _msgs[i] = Msg(false, t, pensa: true);
+            });
+          }
+          stato('Riapro e ricontrollo il ${formato.nomeFile}…');
+          final c1 = await _controllaFile(a, richiesta, file, dati);
+          if (!attiva()) return;
+          if (c1.problemi.isNotEmpty) {
+            stato('Nel ${formato.nomeFile} non va tutto (${c1.problemi.first}): lo correggo…');
+            try {
+              final r2 = await a.modello.chiedi(
+                [...recenti, Turno(true, DocumentiChat.istruzione(formato, '$richiesta\n${ControlloDocumento.correzione(c1.problemi)}'))],
+                maxToken: 3500, personalita: modo, conversazione: a.prova ? null : _conv,
+                personale: a.prova ? null : a.personale, domandaPersonale: richiesta);
+              if (!attiva()) return;
+              final dati2 = DocumentiChat.leggiPer(formato, r2);
+              if (DocumentiChat.chiarimento(dati2) == null) {
+                final file2 = await DocumentiChat.genera(formato, dati2);
+                final c2 = await _controllaFile(a, richiesta, file2, dati2);
+                if (!attiva()) return;
+                if (c2.problemi.isEmpty) {
+                  file = file2;
+                  nota = '\nAll’inizio non andava tutto (${c1.problemi.take(2).join('; ')}): l’ho rifatto e ora l’ho riaperto e ricontrollato.';
+                } else if (c2.problemi.length <= c1.problemi.length) {
+                  file = file2;
+                  nota = '\n${ControlloProdotti.dichiara(c2.problemi, immagine: false)}';
+                } else {
+                  nota = '\n${ControlloProdotti.dichiara(c1.problemi, immagine: false)}';
+                }
+              } else {
+                nota = '\n${ControlloProdotti.dichiara(c1.problemi, immagine: false)}';
+              }
+            } catch (_) {
+              nota = '\n${ControlloProdotti.dichiara(c1.problemi, immagine: false)}';
+            }
+          } else if (c1.verificato) {
+            nota = '\nL’ho riaperto e ricontrollato: contenuto e impaginazione a posto.';
+          }
+        }
         allegato = await DocumentiChat.salva(file);
         nomeFile = file.nome;
         esito = dati['_troncato'] == true
-            ? '${file.nome}\nEra troppo lungo: ho tenuto solo la parte completa. Chiedimi il resto se ti serve.'
-            : file.nome;
+            ? '${file.nome}\nEra troppo lungo: ho tenuto solo la parte completa. Chiedimi il resto se ti serve.$nota'
+            : '${file.nome}$nota';
       }
     } on FormatException {
       esito = 'Non ho ricevuto i dati in un formato valido. Prova con un file più corto o indicami meglio cosa metterci.';
@@ -2303,7 +2418,7 @@ class _ChatPageState extends State<ChatPage> {
                     mostraTempo: _admin,
                     anteprimaFonti: (_surrexi?.archivio.leggi(Modello.kFontePassi) ?? '1') != '0',
                     inLettura: identical(_inLettura, x),
-                    onApriMemoria: _surrexi == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(_surrexi!.personale, significato: _surrexi!.modello.significato, quaderno: _surrexi!.quaderno, lavori: _surrexi!.lavori, archivio: _surrexi!.archivio))),
+                    onApriMemoria: _surrexi == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(_surrexi!.personale, significato: _surrexi!.modello.significato, quaderno: _surrexi!.quaderno, archivio: _surrexi!.archivio, surrexi: _surrexi))),
                     onAscolta: x.io || x.pensa || x.inDiretta || x.documento != null || x.testo.trim().isEmpty ? null : () => _ascoltaRisposta(x),
                     onTieniPremuto: (x.io && !x.pensa) || x.domanda != null ? () => _alternaAzioni(x) : null,
                     onRipetiFoto: x.io && x.foto.isNotEmpty ? () => _ripetiFoto(x) : null,

@@ -412,7 +412,7 @@ Future<void> apriMenuChat(
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaStrumentiMira(surrexi: surrexi)));
       cambiato();
     case 'personale':
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(surrexi.personale, significato: surrexi.modello.significato, quaderno: surrexi.quaderno, lavori: surrexi.lavori, archivio: surrexi.archivio)));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(surrexi.personale, significato: surrexi.modello.significato, quaderno: surrexi.quaderno, archivio: surrexi.archivio, surrexi: surrexi)));
     case 'istruzioni':
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaIstruzioniPersonali(surrexi.modello)));
     case 'promemoria':
