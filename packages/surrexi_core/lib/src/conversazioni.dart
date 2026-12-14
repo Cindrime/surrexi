@@ -23,9 +23,18 @@ String nomePersonalitaChat(String modo) => switch (modo) {
 class FonteWeb {
   final String titolo;
   final String url;
-  const FonteWeb(this.titolo, this.url);
+  /// Il passo della pagina usato per la risposta (14/12/2026), dal testo già letto.
+  final String? passo;
+  /// Parole della domanda trovate nel passo, da mettere in evidenza.
+  final List<String> parole;
+  const FonteWeb(this.titolo, this.url, {this.passo, this.parole = const []});
 
-  Map<String, dynamic> toJson() => {'t': titolo, 'u': url};
+  Map<String, dynamic> toJson() => {
+        't': titolo,
+        'u': url,
+        if (passo != null) 'p': passo,
+        if (parole.isNotEmpty) 'w': parole,
+      };
 
   /// null se l'indirizzo non è un link http(s) valido.
   static FonteWeb? daJson(Object? j) {
@@ -35,7 +44,11 @@ class FonteWeb {
     if (url is! String) return null;
     final u = Uri.tryParse(url);
     if (u == null || !(u.scheme == 'https' || u.scheme == 'http') || u.host.isEmpty) return null;
-    return FonteWeb(titolo is String && titolo.trim().isNotEmpty ? titolo.trim() : u.host, url);
+    final p = j['p'] ?? j['passo'];
+    final w = j['w'] ?? j['parole'];
+    final passo = p is String && p.trim().isNotEmpty ? (p.length > 700 ? p.substring(0, 700) : p.trim()) : null;
+    return FonteWeb(titolo is String && titolo.trim().isNotEmpty ? titolo.trim() : u.host, url,
+        passo: passo, parole: passo == null || w is! List ? const [] : w.whereType<String>().take(8).toList());
   }
 
   static List<FonteWeb> lista(Object? j) =>

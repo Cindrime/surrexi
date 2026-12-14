@@ -128,6 +128,35 @@ export function passaggiRilevanti(testo, query, max = 2500) {
   return out.trim().slice(0, max + 200);
 }
 
+/**
+ * Il passo di una pagina che sostiene la risposta (14/12/2026): le frasi più vicine alla
+ * domanda, al massimo [max] caratteri, con le parole chiave trovate. L'app lo mostra
+ * evidenziato accanto alla risposta. Testo già letto: nessun nuovo accesso alla pagina.
+ */
+export function passoUsato(testo, query, max = 420) {
+  const t = String(testo || '').replace(/\s+/g, ' ').trim();
+  if (t.length < 20) return null;
+  const parole = paroleChiave(query);
+  const frasi = (t.match(/[^.!?\n]{15,}[.!?]*/g) || [t]).map(f => f.trim());
+  const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const punti = frasi.map((f, i) => {
+    const b = norm(f);
+    let p = 0;
+    for (const w of parole) if (b.includes(w)) p += 2;
+    if (/\d/.test(f)) p += 0.3;
+    return {i, p};
+  });
+  const migliore = [...punti].sort((a, b) => b.p - a.p || a.i - b.i)[0];
+  let i = migliore.p >= 2 ? migliore.i : 0;
+  let passo = frasi[i];
+  // Aggiunge la frase seguente se c'è posto, per dare contesto.
+  if (passo.length < max * 0.5 && frasi[i + 1]) passo += ' ' + frasi[i + 1];
+  if (passo.length > max) passo = passo.slice(0, max - 1).replace(/\s+\S*$/, '') + '…';
+  const b = norm(passo);
+  const trovate = parole.filter(w => b.includes(w)).slice(0, 6);
+  return {passo, parole: trovate, esatto: trovate.length > 0 && migliore.p >= 2};
+}
+
 /** Query per le notizie: senza date e parole di tempo, che nei titoli non ci sono. */
 export function queryNotizie(q) {
   const mesi = 'gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december';

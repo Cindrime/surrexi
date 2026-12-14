@@ -299,6 +299,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
                 },
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.format_quote_outlined),
+          title: const Text('Mostra il passo della fonte'),
+          subtitle: const Text('Tocca [1], [2]… nella risposta (o la fonte sotto) e vedi il passo della pagina usato da Mira, '
+              'evidenziato, con il link per aprirla. È il testo già letto: niente copia fuori dall\'app. Spento: il tocco apre subito la pagina.'),
+          value: (_a.leggi(Modello.kFontePassi) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Modello.kFontePassi, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.event_outlined),
           title: const Text('Il mio calendario'),
           subtitle: const Text('Alle domande come «cosa ho domani?» Mira legge gli eventi del periodo chiesto. '

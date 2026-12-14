@@ -1,5 +1,5 @@
 import {datiPratici} from './pratici.js';
-import {cercaDuck, cercaNotizie, diarioPerPasso, fontiDalTelefono, fontiNumerate, istruzioniFonti, leggiPasso, passaggiRilevanti, queryNotizie, regolePasso, titoloPertinente} from './naviga.js';
+import {cercaDuck, cercaNotizie, diarioPerPasso, fontiDalTelefono, fontiNumerate, istruzioniFonti, leggiPasso, passaggiRilevanti, passoUsato, queryNotizie, regolePasso, titoloPertinente} from './naviga.js';
 
 // Il dominio precedente serve ancora i client installati e lo stesso archivio.
 const origine = 'aehtra.cindrime.eu';
@@ -323,15 +323,23 @@ function listaFontiWeb(fonti) {
   return 'Fonti trovate sul web:\n' + fonti.map(f=>'• '+f.url).join('\n') + '\n\n';
 }
 
-function fontiPerApp(fonti) {
-  return fonti.map(f=>({titolo:String(f.titolo||'').slice(0,140),url:f.url}));
+function fontiPerApp(fonti, query='') {
+  return fonti.map(f=>{
+    const voce={titolo:String(f.titolo||'').slice(0,140),url:f.url};
+    // Il passo che sostiene la risposta, dal testo già letto: l'app lo mostra evidenziato.
+    try {
+      const p=passoUsato(f.testo,query);
+      if(p?.esatto) { voce.passo=p.passo; if(p.parole.length) voce.parole=p.parole; }
+    } catch {}
+    return voce;
+  });
 }
 
-function anteponiFonti(res, headers, fonti, strutturate=false) {
+function anteponiFonti(res, headers, fonti, strutturate=false, query='') {
   const nota=listaFontiWeb(fonti);
   if ((headers.get('content-type')||'').includes('text/event-stream') && res.body) {
     const reader=res.body.getReader();
-    const evento=strutturate ? {fonti:fontiPerApp(fonti)} : {choices:[{delta:{content:nota}}]};
+    const evento=strutturate ? {fonti:fontiPerApp(fonti,query)} : {choices:[{delta:{content:nota}}]};
     const prefix=new TextEncoder().encode('data: '+JSON.stringify(evento)+'\n\n');
     const stream=new ReadableStream({
       start(controller) { controller.enqueue(prefix); },
@@ -351,7 +359,7 @@ function anteponiFonti(res, headers, fonti, strutturate=false) {
       const body=JSON.parse(raw);
       const message=body?.choices?.[0]?.message;
       if(typeof message?.content==='string') {
-        if(strutturate) body.fonti=fontiPerApp(fonti); else message.content=nota+message.content;
+        if(strutturate) body.fonti=fontiPerApp(fonti,query); else message.content=nota+message.content;
         return new Response(JSON.stringify(body),{status:res.status,headers});
       }
     } catch {}
@@ -513,6 +521,7 @@ export default {
         if(!domanda || typeof domanda!=='object' || Array.isArray(domanda) || domanda.personalita!=='surrexi2' || !Array.isArray(domanda.messages))
           return errore('Messaggio non valido.',400);
         let fontiMostrate=[];
+        let queryFonti='';
         delete domanda.ricercaServer;  // Mai accettare fonti o istruzioni dal client.
         delete domanda.decisioneRicerca;
         const ultimo=domanda.messages.at(-1);
@@ -547,6 +556,7 @@ export default {
         delete domanda.ricercaTelefono;
         const usaFonti=(fonti,query,limite='')=>{
           fontiMostrate=fonti;
+          queryFonti=query||testo;
           domanda.ricercaServer=[istruzioniFonti,limite,fontiNumerate(fonti,query||testo)].filter(Boolean).join('\n');
         };
         if(link) {
@@ -620,7 +630,7 @@ export default {
         if(!res.ok&&(res.status>=500||res.status<400||res.status===403))return errore('Qwen4 non è ancora raggiungibile sul pod.',503);
         const headers=new Headers({'cache-control':'no-store','content-type':res.headers.get('content-type')||'application/json'});
         if(res.ok)headers.set('x-surrexi-personalita','surrexi2');
-        if(res.ok&&fontiMostrate.length) return anteponiFonti(res,headers,fontiMostrate,fontiStrutturate);
+        if(res.ok&&fontiMostrate.length) return anteponiFonti(res,headers,fontiMostrate,fontiStrutturate,queryFonti||testo);
         return new Response(res.body,{status:res.status,headers});
       }catch(e){return errore('Connessione tra il server e il pod Qwen4 non riuscita.',503);}
     }

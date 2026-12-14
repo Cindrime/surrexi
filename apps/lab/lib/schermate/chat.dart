@@ -2301,6 +2301,7 @@ class _ChatPageState extends State<ChatPage> {
                     x,
                     scala: scala,
                     mostraTempo: _admin,
+                    anteprimaFonti: (_surrexi?.archivio.leggi(Modello.kFontePassi) ?? '1') != '0',
                     inLettura: identical(_inLettura, x),
                     onApriMemoria: _surrexi == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaMemoriaPersonale(_surrexi!.personale, significato: _surrexi!.modello.significato, quaderno: _surrexi!.quaderno, archivio: _surrexi!.archivio))),
                     onAscolta: x.io || x.pensa || x.inDiretta || x.documento != null || x.testo.trim().isEmpty ? null : () => _ascoltaRisposta(x),
