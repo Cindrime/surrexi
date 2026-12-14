@@ -24,4 +24,5 @@ export 'src/stile.dart';
 export 'src/memoria_personale.dart';
 export 'src/memoria_significato.dart';
 export 'src/quaderno.dart';
+export 'src/diario_mira.dart';
 export 'src/promemoria.dart';
