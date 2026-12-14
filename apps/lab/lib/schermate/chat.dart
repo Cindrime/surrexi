@@ -83,6 +83,9 @@ class _ChatPageState extends State<ChatPage> {
           AllegatiSurrexi2.preparaFile(f.nome, f.testo, byte: AllegatiSurrexi2.byteOgniFile(_file2InAttesa.length)),
       ];
   final _modoMira = ModoMira(); // ripasso o interprete (6/12/2026)
+  // Correggere Mira in corsa (14/12/2026): true mentre arriva una risposta normale di Mira
+  // (non immagini, video o file), l'unica che si può fermare e far ripartire con una correzione.
+  bool _rispostaInCorso = false;
   // Strumenti di Mira (6/12/2026): app da aprire sotto una risposta e confronto tra due risposte.
   final _azioniApp = <Msg, AzioneApp>{};
   Msg? _confronto;
@@ -718,6 +721,7 @@ class _ChatPageState extends State<ChatPage> {
       });
     };
     final Risposta r;
+    _rispostaInCorso = true;
     try {
       r = await a.rispondi(domandaModello,
           domandaPersonale: domanda,
@@ -731,6 +735,7 @@ class _ChatPageState extends State<ChatPage> {
             _onPezzo(finora, parla);
           });
     } finally {
+      _rispostaInCorso = false;
       a.modello.extraMira = null;
       a.modello.onRicerca = null;
     }
@@ -1327,6 +1332,40 @@ class _ChatPageState extends State<ChatPage> {
       _avviso('Surrexi è sveglia e pronta.',
           azione: q == null ? null : SnackBarAction(label: 'Rifai la domanda', onPressed: () => _invia(q)));
     });
+  }
+
+  /// Si può correggere Mira mentre risponde: c'è una risposta in arrivo e del testo nella casella.
+  bool get _correggibile {
+    final a = _surrexi;
+    return a != null && _occupata && _rispostaInCorso && !_documentoInCorso && _modo == 'surrexi2' &&
+        !_modoMira.attivo && _ctl.text.trim().isNotEmpty && CorrezioneInCorsa.attiva(a.archivio);
+  }
+
+  /// Ferma la risposta e la fa ripartire con la correzione scritta nella casella
+  /// (richiesta 3 di Mira, 14/12/2026). La risposta fermata resta in chat.
+  Future<void> _correggiInCorsa() async {
+    final a = _surrexi;
+    if (a == null || !_correggibile) return;
+    final correzione = _ctl.text.trim();
+    final ultima = _msgs.where((m) => m.io).lastOrNull;
+    final domanda = ultima == null ? '' : (_testoDomanda(ultima) ?? ultima.testo);
+    final parziale = _pezzoInAttesa ?? _msgs.where((m) => m.inDiretta).lastOrNull?.testo ?? '';
+    final sessione = _sessione;
+    _ctl.clear();
+    _imp?.salvaBozza('');
+    _ferma();
+    // Si aspetta che la risposta fermata sia chiusa (al massimo 15 secondi).
+    for (var i = 0; i < 150 && mounted && _occupata; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    if (!mounted || sessione != _sessione) return;
+    if (_occupata) {
+      _ctl.text = correzione;
+      _avviso('Mira non si è ancora fermata: riprova tra un attimo.');
+      return;
+    }
+    UsoFunzioni.conta(a.archivio, 'correzione');
+    await _invia(correzione, null, false, false, false, CorrezioneInCorsa.perModello(domanda, parziale, correzione));
   }
 
   /// Ferma la risposta che sta arrivando.
@@ -3176,6 +3215,9 @@ class _ChatPageState extends State<ChatPage> {
                     decoration: InputDecoration(
                       hintText: _ascolto
                           ? 'Ti ascolto…'
+                          : _occupata && _rispostaInCorso && _modo == 'surrexi2' && !_modoMira.attivo &&
+                                  _surrexi != null && CorrezioneInCorsa.attiva(_surrexi!.archivio)
+                              ? 'Scrivi una correzione: Mira si ferma e riparte'
                           : (_conversazione
                               ? 'Conversazione a voce…'
                               : (_fotoInAttesa.isNotEmpty ? 'Cosa vuoi sapere delle foto?' : (_file2InAttesa.isNotEmpty ? (_file2InAttesa.length == 1 ? 'Cosa vuoi sapere del file?' : 'Cosa vuoi sapere dei file?') : 'Scrivi a $_nomeModo'))),
@@ -3204,10 +3246,12 @@ class _ChatPageState extends State<ChatPage> {
                         backgroundColor: t.invio,
                         disabledBackgroundColor: t.bordo,
                       ),
-                      // Mentre Surrexi scrive, il tasto diventa «ferma».
-                      icon: Icon(_occupata ? Icons.stop_rounded : Icons.arrow_upward_rounded, size: 22, color: t.invioIcona),
-                      tooltip: _occupata ? 'Ferma la risposta' : 'Invia',
-                      onPressed: _occupata ? _ferma : () => _invia(),
+                      // Mentre Surrexi scrive, il tasto diventa «ferma»; con Mira, se nella casella
+                      // c'è una correzione, «ferma e correggi» (14/12/2026).
+                      icon: Icon(_correggibile ? Icons.edit_note_rounded : (_occupata ? Icons.stop_rounded : Icons.arrow_upward_rounded),
+                          size: 22, color: t.invioIcona),
+                      tooltip: _correggibile ? 'Ferma e correggi' : (_occupata ? 'Ferma la risposta' : 'Invia'),
+                      onPressed: _correggibile ? _correggiInCorsa : (_occupata ? _ferma : () => _invia()),
                     ),
                   ),
                 ),

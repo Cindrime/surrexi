@@ -340,6 +340,18 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
             if (mounted) setState(() {});
           },
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.edit_note_rounded),
+          title: const Text('Correggi Mira mentre risponde'),
+          subtitle: const Text('Mentre Mira scrive, scrivi nella casella cosa cambiare e tocca il tasto ✎: '
+              'la risposta si ferma e riparte tenendo conto della correzione. La risposta fermata resta in chat. '
+              'Spento: il tasto ferma soltanto.'),
+          value: CorrezioneInCorsa.attiva(_a),
+          onChanged: (v) async {
+            await _a.scrivi(CorrezioneInCorsa.kAttiva, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
         sezione('Backup delle chat'),
         ListTile(
           leading: const Icon(Icons.upload_file_outlined),
