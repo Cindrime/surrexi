@@ -33,15 +33,16 @@ var fileWeb embed.FS
 
 // Dal vivo (letto da Thunder e dalla macchina ogni 15 secondi).
 type Vivo struct {
-	Status     string          `json:"status"`
-	Raggiunta  bool            `json:"raggiunta"`
-	Progresso  json.RawMessage `json:"progresso"`
-	Pronto     bool            `json:"pronto"`
-	GPU        string          `json:"gpu"`
-	Disco      string          `json:"disco"`
-	Promosso   string          `json:"ultimo_promosso"`
-	Errore     string          `json:"errore"`
-	Quando     time.Time       `json:"quando"`
+	Status    string          `json:"status"`
+	Raggiunta bool            `json:"raggiunta"`
+	Progresso json.RawMessage `json:"progresso"`
+	Pronto    bool            `json:"pronto"`
+	GPU       string          `json:"gpu"`
+	Schede    int             `json:"schede"`
+	Disco     string          `json:"disco"`
+	Promosso  string          `json:"ultimo_promosso"`
+	Errore    string          `json:"errore"`
+	Quando    time.Time       `json:"quando"`
 }
 
 var (
@@ -199,11 +200,21 @@ func controlla1() {
 					Progresso json.RawMessage `json:"progresso"`
 					Pronto    bool            `json:"pronto"`
 					GPU       string          `json:"gpu"`
+					Schede    int             `json:"schede"`
 					Disco     string          `json:"disco"`
 					Promosso  string          `json:"ultimo_promosso"`
 				}
 				if json.Unmarshal([]byte(strings.TrimSpace(out)), &s) == nil {
 					nuovo.Progresso, nuovo.Pronto, nuovo.GPU, nuovo.Disco, nuovo.Promosso = s.Progresso, s.Pronto, s.GPU, s.Disco, s.Promosso
+					nuovo.Schede = s.Schede
+					if s.Schede > 0 { // le schede viste davvero sulla macchina contano più di quelle chieste a Thunder
+						muStato.Lock()
+						if stato.Macchina != nil && stato.Macchina.UUID == m.UUID && stato.Macchina.Schede != s.Schede {
+							stato.Macchina.Schede = s.Schede
+							_ = salvaStato()
+						}
+						muStato.Unlock()
+					}
 				}
 			} else {
 				nuovo.Errore = err.Error()
@@ -219,11 +230,11 @@ func controlla1() {
 }
 
 type Progresso struct {
-	Attivo   bool   `json:"attivo"`
-	Lavoro   string `json:"lavoro"`
-	Esito    string `json:"esito"`
+	Attivo    bool   `json:"attivo"`
+	Lavoro    string `json:"lavoro"`
+	Esito     string `json:"esito"`
 	Messaggio string `json:"messaggio"`
-	Quando   int64  `json:"quando"`
+	Quando    int64  `json:"quando"`
 }
 
 func dopoControllo(m *Macchina, v Vivo) {
@@ -355,7 +366,9 @@ func raccogli(v *Valutazione, p Progresso) {
 }
 
 // Le domande dell'esame di una valutazione: salvate al momento dell'avvio (file/esame-<id>.jsonl).
-func domandeDi(v *Valutazione) ([]Esempio, error) { return leggiEsempi("esame-" + strings.ReplaceAll(v.ID, "/", "-")) }
+func domandeDi(v *Valutazione) ([]Esempio, error) {
+	return leggiEsempi("esame-" + strings.ReplaceAll(v.ID, "/", "-"))
+}
 
 // ---------------- API ----------------
 
@@ -366,12 +379,12 @@ func apiStato(r *http.Request) (any, error) {
 	vv := vivo
 	muVivo.Unlock()
 	out := map[string]any{
-		"chiavi":       map[string]bool{"thunder": segreti.Thunder != "", "hf": segreti.HF != ""},
-		"spesa_totale": tondo(spesaTotale()),
-		"credito":      stato.Credito,
-		"vivo":         vv,
-		"file":         stato.File,
-		"backup":       map[string]any{"quando": stato.UltimoBackup, "dove": stato.BackupDove, "da_salvare": lavoroDaSalvare()},
+		"chiavi":         map[string]bool{"thunder": segreti.Thunder != "", "hf": segreti.HF != ""},
+		"spesa_totale":   tondo(spesaTotale()),
+		"credito":        stato.Credito,
+		"vivo":           vv,
+		"file":           stato.File,
+		"backup":         map[string]any{"quando": stato.UltimoBackup, "dove": stato.BackupDove, "da_salvare": lavoroDaSalvare()},
 		"spegni_da_sola": stato.SpegniDaSola,
 	}
 	if !stato.CreditoQuando.IsZero() {
@@ -380,7 +393,7 @@ func apiStato(r *http.Request) (any, error) {
 	}
 	if m := stato.Macchina; m != nil {
 		out["macchina"] = map[string]any{"uuid": m.UUID, "nome": m.Nome, "prezzo_ora": m.PrezzoOra, "creata": m.Creata,
-			"minuti": int(time.Since(m.Creata).Minutes()), "spesa": tondo(oreAccesa(m) * m.PrezzoOra)}
+			"minuti": int(time.Since(m.Creata).Minutes()), "spesa": tondo(oreAccesa(m) * m.PrezzoOra), "schede": max(1, m.Schede)}
 	}
 	var vals []map[string]any
 	for i := len(stato.Valutazioni) - 1; i >= 0 && len(vals) < 30; i-- {
@@ -395,9 +408,9 @@ func apiStato(r *http.Request) (any, error) {
 
 func apiChiavi(r *http.Request) (any, error) {
 	var c struct {
-		Thunder, HF   string
-		Credito       *float64
-		SpegniDaSola  *bool `json:"spegni_da_sola"`
+		Thunder, HF  string
+		Credito      *float64
+		SpegniDaSola *bool `json:"spegni_da_sola"`
 	}
 	if err := leggiJSON(r, &c); err != nil {
 		return nil, err
@@ -465,7 +478,7 @@ func apiAccendi(r *http.Request) (any, error) {
 			}
 			muStato.Lock()
 			defer muStato.Unlock()
-			stato.Macchina = &Macchina{UUID: uuid, Indice: indice, GPU: o.GPU, Nome: o.Nome, PrezzoOra: o.PrezzoOra, Creata: time.Now()}
+			stato.Macchina = &Macchina{UUID: uuid, Indice: indice, GPU: o.GPU, Nome: o.Nome, PrezzoOra: o.PrezzoOra, Schede: max(1, o.Schede), Creata: time.Now()}
 			go func() { time.Sleep(20 * time.Second); controlla1() }()
 			return map[string]any{"ok": true, "uuid": uuid}, salvaStato()
 		}
@@ -689,20 +702,33 @@ func lotto() ([]Esempio, []string, map[string]int, int, error) {
 }
 
 type Stima struct {
-	Esempi       int            `json:"esempi"`
-	SenzaPensiero int           `json:"senza_pensiero"`
-	Domande      int            `json:"domande"`
-	TolteEsame   int            `json:"tolte_esame"`
-	Lingue       map[string]int `json:"lingue"`
-	Minuti       int            `json:"minuti"`
-	Costo        float64        `json:"costo"`
-	PrezzoOra    float64        `json:"prezzo_ora"`
-	Avvisi       []string       `json:"avvisi"`
+	Esempi        int            `json:"esempi"`
+	SenzaPensiero int            `json:"senza_pensiero"`
+	Domande       int            `json:"domande"`
+	TolteEsame    int            `json:"tolte_esame"`
+	Lingue        map[string]int `json:"lingue"`
+	Minuti        int            `json:"minuti"`
+	Costo         float64        `json:"costo"`
+	PrezzoOra     float64        `json:"prezzo_ora"`
+	Schede        int            `json:"schede"`
+	Avvisi        []string       `json:"avvisi"`
+}
+
+// Resa con più schede rispetto a una (1 = raddoppio perfetto). Valori PROVVISORI per l'addestramento con una
+// copia di Mira per scheda e somma dei soli gradienti dell'adattatore (pochi MB a passo): vanno sostituiti con
+// quelli misurati sulla prova vera con più A100.
+var resaSchede = map[int]float64{1: 1, 2: 0.95, 4: 0.9, 8: 0.85}
+
+func resa(n int) float64 {
+	if r, ok := resaSchede[n]; ok {
+		return r
+	}
+	return 0.85
 }
 
 // Tempi misurati il 13/12 sulla A100 (guida, punto 10): ragionamento ~1.000 esempi in 40-60 min, addestramento
 // ~85 esempi al minuto + ~5 min di caricamento per giro, conversione ~5 min, esame ~3 min di avvio + domande.
-func stimaDi(giri int) (Stima, error) {
+func stimaDi(giri, schede int) (Stima, error) {
 	muStato.Lock()
 	defer muStato.Unlock()
 	es, _, lingue, tolte, err := lotto()
@@ -716,20 +742,31 @@ func stimaDi(giri int) (Stima, error) {
 			s.SenzaPensiero++
 		}
 	}
+	// Schede: quelle della macchina accesa (o meno, se scelte); senza macchina quelle chieste, a 1,09 $/h l'una.
+	prezzo, tutte := 1.09, 0
+	if m := stato.Macchina; m != nil {
+		prezzo, tutte = m.PrezzoOra, max(1, m.Schede)
+	}
+	if schede < 1 || (tutte > 0 && schede > tutte) {
+		schede = max(1, tutte)
+	}
+	if stato.Macchina == nil {
+		prezzo *= float64(schede)
+	}
+	s.Schede = schede
+	// Le parti che si dividono fra le schede (ragionamento, passi di addestramento, domande d'esame) vanno
+	// più veloci di circa N × resa; caricamento dei pesi e conversione restano uguali.
+	v := float64(schede) * resa(schede)
 	min := 0.0
 	if s.SenzaPensiero > 0 {
-		min += 3 + float64(s.SenzaPensiero)*0.05
+		min += 3 + float64(s.SenzaPensiero)*0.05/v
 	}
-	min += float64(giri) * (5 + float64(len(es))/85)
+	min += float64(giri) * (5 + float64(len(es))/85/v)
 	min += 5
 	if len(esame) > 0 {
-		min += 2 * (3 + math.Ceil(float64(len(esame))/4)*1.5)
+		min += 2 * (3 + math.Ceil(float64(len(esame))/(4*float64(schede)))*1.5)
 	}
 	s.Minuti = int(math.Ceil(min))
-	prezzo := 1.09
-	if m := stato.Macchina; m != nil {
-		prezzo = m.PrezzoOra
-	}
 	s.PrezzoOra = prezzo
 	s.Costo = tondo(min / 60 * prezzo)
 	if len(es) > 0 {
@@ -758,7 +795,8 @@ func apiStima(r *http.Request) (any, error) {
 	if g < 1 {
 		g = 1
 	}
-	return stimaDi(g)
+	n, _ := strconv.Atoi(r.URL.Query().Get("schede"))
+	return stimaDi(g, n)
 }
 
 func jsonl[T any](righe []T) io.Reader {
@@ -803,7 +841,7 @@ func pronta() error {
 	return nil
 }
 
-func avvia(tipo string, giri int, partenza string) (any, error) {
+func avvia(tipo string, giri int, partenza string, schede int) (any, error) {
 	if err := pronta(); err != nil {
 		return nil, err
 	}
@@ -857,12 +895,12 @@ func avvia(tipo string, giri int, partenza string) (any, error) {
 	}
 	c.Close()
 	v := &Valutazione{ID: cartellaV, Tipo: tipo, Quando: time.Now().Add(-5 * time.Second), Giri: giri, Partenza: partenza,
-		Esempi: len(es), File: ids, Stato: "in corso", PrezzoOra: prezzo}
+		Esempi: len(es), File: ids, Stato: "in corso", PrezzoOra: prezzo, Schede: schede}
 	if tipo == "esame" {
 		v.File = nomiEsame
 		err = avviaLavoro("esame", partenza, nome)
 	} else {
-		err = avviaLavoro("addestra", strconv.Itoa(giri), partenza, nome)
+		err = avviaLavoro("addestra", strconv.Itoa(giri), partenza, nome, strconv.Itoa(schede))
 	}
 	if err != nil {
 		return nil, err
@@ -887,6 +925,7 @@ func apiAddestra(r *http.Request) (any, error) {
 	var c struct {
 		Giri     int
 		Partenza string
+		Schede   int
 	}
 	if err := leggiJSON(r, &c); err != nil {
 		return nil, err
@@ -894,7 +933,16 @@ func apiAddestra(r *http.Request) (any, error) {
 	if c.Giri < 1 || c.Giri > 3 {
 		return nil, fmt.Errorf("giri: 1, 2 o 3")
 	}
-	return avvia("addestramento", c.Giri, partenzaValida(c.Partenza))
+	muStato.Lock()
+	tutte := 1
+	if stato.Macchina != nil {
+		tutte = max(1, stato.Macchina.Schede)
+	}
+	muStato.Unlock()
+	if c.Schede < 1 || c.Schede > tutte {
+		c.Schede = tutte
+	}
+	return avvia("addestramento", c.Giri, partenzaValida(c.Partenza), c.Schede)
 }
 
 func apiEsame(r *http.Request) (any, error) {
@@ -902,7 +950,7 @@ func apiEsame(r *http.Request) (any, error) {
 	if err := leggiJSON(r, &c); err != nil {
 		return nil, err
 	}
-	return avvia("esame", 0, partenzaValida(c.Adattatore))
+	return avvia("esame", 0, partenzaValida(c.Adattatore), 0)
 }
 
 func apiSalva(r *http.Request) (any, error) {

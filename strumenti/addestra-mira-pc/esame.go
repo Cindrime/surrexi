@@ -37,31 +37,32 @@ type DomandaEsito struct {
 }
 
 type Punteggio struct {
-	Giuste  int                `json:"giuste"`
-	Totale  int                `json:"totale"`
+	Giuste   int               `json:"giuste"`
+	Totale   int               `json:"totale"`
 	DaVotare int               `json:"da_votare"`
-	Materie map[string][2]int  `json:"materie"` // materia → [giuste, totale]
+	Materie  map[string][2]int `json:"materie"` // materia → [giuste, totale]
 }
 
 type Valutazione struct {
-	ID          string          `json:"id"`  // cartella sulla macchina (giri/<data> o esami/<data>)
-	Tipo        string          `json:"tipo"` // addestramento | esame
-	Quando      time.Time       `json:"quando"`
-	Finito      time.Time       `json:"finito"`
-	Giri        int             `json:"giri"`
-	Partenza    string          `json:"partenza"`
-	Esempi      int             `json:"esempi"`
-	File        []string        `json:"file"`
-	Adattatore  string          `json:"adattatore"`
-	Stato       string          `json:"stato"` // in corso | finito | errore | fermato
-	Messaggio   string          `json:"messaggio"`
-	Esito       string          `json:"esito"` // promosso | peggiorato | senza esame | esame
-	Perdita     [][2]float64    `json:"perdita"`    // [passo globale, perdita]
-	Prima       *Punteggio      `json:"prima"`
-	Dopo        *Punteggio      `json:"dopo"`
-	Domande     []*DomandaEsito `json:"domande"`
-	Promosso    bool            `json:"promosso"`
-	PrezzoOra   float64         `json:"prezzo_ora"`
+	ID         string          `json:"id"`   // cartella sulla macchina (giri/<data> o esami/<data>)
+	Tipo       string          `json:"tipo"` // addestramento | esame
+	Quando     time.Time       `json:"quando"`
+	Finito     time.Time       `json:"finito"`
+	Giri       int             `json:"giri"`
+	Partenza   string          `json:"partenza"`
+	Esempi     int             `json:"esempi"`
+	File       []string        `json:"file"`
+	Adattatore string          `json:"adattatore"`
+	Stato      string          `json:"stato"` // in corso | finito | errore | fermato
+	Messaggio  string          `json:"messaggio"`
+	Esito      string          `json:"esito"`   // promosso | peggiorato | senza esame | esame
+	Perdita    [][2]float64    `json:"perdita"` // [passo globale, perdita]
+	Prima      *Punteggio      `json:"prima"`
+	Dopo       *Punteggio      `json:"dopo"`
+	Domande    []*DomandaEsito `json:"domande"`
+	Promosso   bool            `json:"promosso"`
+	PrezzoOra  float64         `json:"prezzo_ora"`
+	Schede     int             `json:"schede"`
 }
 
 var nonAlfa = regexp.MustCompile(`[^a-z0-9]+`)

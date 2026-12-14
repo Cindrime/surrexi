@@ -3,7 +3,7 @@
 let S = null;              // ultimo /api/stato
 let scheda = 'macchina';
 let offerte = null, errOfferte = '';
-let giri = 1, partenza = 'giro1', stima = null, valAperta = null, datiVal = null;
+let giri = 1, schedeScelte = 0, partenza = 'giro1', stima = null, valAperta = null, datiVal = null;
 const $ = (q, el = document) => el.querySelector(q);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soldi = x => (x == null ? '—' : (x < 0 ? '-' : '') + '$' + Math.abs(x).toFixed(2).replace('.', ','));
@@ -102,21 +102,21 @@ function sMacchina() {
   const m = S.macchina, v = S.vivo || {};
   if (!m) {
     if (!offerte && !errOfferte && S.chiavi.thunder && !caricaOfferte.inCorso) caricaOfferte();
-    let h = `<div class="carta"><h2>Accendi la macchina</h2><p class="nota">Serve una scheda da 80 GB (Mira si addestra solo lì). Disco 250 GB. Si paga a minuti da quando la accendi a quando la spegni. Alla prima accensione il programma prepara la macchina da solo (30-45 minuti: scarica Mira e gli strumenti).</p>`;
+    let h = `<div class="carta"><h2>Accendi la macchina</h2><p class="nota">Serve una scheda da 80 GB (Mira si addestra solo lì). Con 2, 4 o 8 schede ognuna tiene una copia di Mira e si divide il lavoro: si finisce prima ma si paga di più all'ora. Disco 250 GB. Si paga a minuti da quando la accendi a quando la spegni. Alla prima accensione il programma prepara la macchina da solo (30-45 minuti: scarica Mira e gli strumenti).</p>`;
     if (!S.chiavi.thunder) h += `<p>Prima metti la chiave di Thunder in <a href="#" data-vai="impostazioni">Impostazioni</a>.</p>`;
     else if (!offerte) h += errOfferte ? `<div class="avviso">${esc(errOfferte)}</div><button class="b vuoto" id="ricOff">Riprova</button>` : '<p class="nota">Leggo i prezzi da Thunder…</p>';
     else if (!offerte.length) h += '<p class="avviso">Thunder adesso non ha schede da 80 GB.</p><button class="b vuoto" id="ricOff">Ricarica</button>';
-    else h += offerte.map(o => `<div class="offerta"><div><b>${esc(o.nome)}</b> ${o.consiglio ? '<span class="consiglio">consigliata</span>' : ''}<div class="nota" style="margin:0">${o.vram} GB · ${o.cpu} vCPU · disco ${o.disco} GB · ${o.libera ? 'disponibile' : 'non disponibile ora'}</div></div>
+    else h += offerte.map(o => `<div class="offerta"><div><b>${esc(o.nome)}</b> ${o.consiglio ? '<span class="consiglio">consigliata</span>' : ''}<div class="nota" style="margin:0">${o.schede > 1 ? `<b>${o.schede} schede</b> · ` : '1 scheda · '}${o.vram} GB · ${o.cpu} vCPU · disco ${o.disco} GB · ${o.libera ? 'disponibile' : 'non disponibile ora'}</div></div>
       <div class="riga"><b>${soldi(o.prezzo_ora)}/h</b><button class="b" data-accendi="${esc(o.chiave)}" ${o.libera ? '' : 'disabled'}>Accendi</button></div></div>`).join('') + '<button class="t" id="ricOff">Ricarica i prezzi</button>';
     return h + '</div>';
   }
   const p = prog();
   let h = cartaProgresso();
-  h += `<div class="carta"><h2>${esc(m.nome)} · ${soldi(m.prezzo_ora)}/h</h2>
+  h += `<div class="carta"><h2>${esc(m.nome)}${(m.schede || 1) > 1 ? ` · ${m.schede} schede` : ''} · ${soldi(m.prezzo_ora)}/h</h2>
     <table><tr><td>Stato su Thunder</td><td>${esc(v.status || '…')}</td></tr>
     <tr><td>Accesa dalle</td><td>${ora(m.creata)} (${durata(m.minuti)}, ${soldi(m.spesa)})</td></tr>
     <tr><td>Pronta per addestrare</td><td>${v.pronto ? '<span class="giusta">sì</span>' : 'non ancora'}</td></tr>
-    <tr><td>Scheda video</td><td>${esc(v.gpu || '—')} <span class="nota">(uso %, memoria usata, memoria totale)</span></td></tr>
+    <tr><td>${(v.schede || m.schede || 1) > 1 ? `Schede video (${v.schede || m.schede})` : 'Scheda video'}</td><td>${v.gpu ? v.gpu.split(' | ').map((g, i) => `${(v.schede || 1) > 1 ? `${i + 1}: ` : ''}${esc(g)}`).join('<br>') : '—'} <span class="nota">(uso %, memoria usata, memoria totale)</span></td></tr>
     <tr><td>Disco</td><td>${esc(v.disco || '—')}</td></tr>
     <tr><td>Codice macchina</td><td>${esc(m.uuid)}</td></tr></table>
     <div class="riga" style="margin-top:12px">
@@ -212,6 +212,7 @@ function sAddestra() {
       <div class="scelta ${partenza === 'nuovo' ? 'si' : ''}" data-part="nuovo"><b>Da zero</b><span>Adattatore nuovo sopra la Mira di oggi</span></div></div>
     <label>Quanti giri sugli stessi file</label>
     <div class="riga"><button class="b ${giri === 1 ? '' : 'vuoto'}" data-giri="1">1 giro</button><button class="b ${giri === 2 ? '' : 'vuoto'}" data-giri="2">2 giri</button></div>
+    ${htmlSchede()}
     <div id="stima" style="margin-top:12px">${htmlStima()}</div>
     <div class="riga" style="margin-top:14px"><button class="b grande" id="addestra" ${appr.length && !(p && p.attivo) ? '' : 'disabled'}>Addestra adesso</button></div></div>`;
   h += `<div class="carta"><h2>Fai solo l'esame</h2><p class="nota">Risponde alle domande dei tuoi file d'esame senza addestrare: prima senza adattatore, poi con quello che scegli. L'adattatore non si tocca.</p>
@@ -219,14 +220,25 @@ function sAddestra() {
     <button class="b vuoto" id="soloEsame" ${es.length && !(p && p.attivo) ? '' : 'disabled'}>Fai solo l'esame</button></div></div>`;
   return h;
 }
+function schedeMacchina() { return Math.max(1, (S.vivo && S.vivo.schede) || (S.macchina && S.macchina.schede) || 1); }
+function htmlSchede() {
+  const n = schedeMacchina();
+  if (n < 2) return '';
+  const scelte = [1, 2, 4, 8].filter(x => x <= n);
+  if (!scelte.includes(n)) scelte.push(n);
+  const att = schedeScelte || n;
+  return `<label>Quante schede usare</label>
+    <div class="riga">${scelte.map(x => `<button class="b ${att === x ? '' : 'vuoto'}" data-schede="${x}">${x === 1 ? '1 scheda' : x + ' schede'}${x === n ? ' (tutte)' : ''}</button>`).join('')}</div>
+    <p class="nota">La macchina si paga intera anche se usi meno schede: di solito conviene usarle tutte.</p>`;
+}
 function htmlStima() {
   if (!stima) return '<p class="nota">Calcolo tempo e costo…</p>';
   let h = `<div class="info-box">${stima.esempi} esempi${stima.senza_pensiero ? ` (${stima.senza_pensiero} senza ragionamento: lo aggiunge prima la Mira di base)` : ''} · ${stima.domande} domande d'esame${stima.tolte_esame ? ` · ${stima.tolte_esame} esempi tolti perché uguali a domande d'esame` : ''}<br>
-    Durata stimata: <b>circa ${durata(stima.minuti)}</b> · costo stimato <b>${soldi(stima.costo)}</b> (a ${soldi(stima.prezzo_ora)}/h)</div>`;
+    Durata stimata${stima.schede > 1 ? ` con ${stima.schede} schede` : ''}: <b>circa ${durata(stima.minuti)}</b> · costo stimato <b>${soldi(stima.costo)}</b> (a ${soldi(stima.prezzo_ora)}/h)</div>`;
   h += (stima.avvisi || []).map(a => `<div class="avviso">⚠ ${esc(a)}</div>`).join('');
   return h;
 }
-async function caricaStima() { try { stima = await api('/api/stima?giri=' + giri); } catch (e) { stima = null; } if (scheda === 'addestra') { const el = $('#stima'); if (el) el.innerHTML = htmlStima(); } }
+async function caricaStima() { try { stima = await api('/api/stima?giri=' + giri + '&schede=' + (schedeScelte || schedeMacchina())); } catch (e) { stima = null; } if (scheda === 'addestra') { const el = $('#stima'); if (el) el.innerHTML = htmlStima(); } }
 
 // ---------- scheda Com'è andata ----------
 function sAndata() {
@@ -234,7 +246,7 @@ function sAndata() {
   if (!vs.length) return '<div class="carta"><h2>Com\'è andata</h2><p class="nota">Ancora nessun addestramento o esame.</p></div>';
   let h = '<div class="carta"><h2>Com\'è andata</h2><table><tr><th>Quando</th><th>Cosa</th><th>Esame</th><th>Esito</th><th></th></tr>';
   for (const v of vs) {
-    const cosa = v.tipo === 'esame' ? 'Solo esame' : `${v.giri} ${v.giri === 1 ? 'giro' : 'giri'} · ${v.esempi} esempi · da ${nomePart(v.partenza)}`;
+    const cosa = v.tipo === 'esame' ? 'Solo esame' : `${v.giri} ${v.giri === 1 ? 'giro' : 'giri'} · ${v.esempi} esempi${v.schede > 1 ? ` · ${v.schede} schede` : ''} · da ${nomePart(v.partenza)}`;
     const es = v.stato === 'in corso' ? '<span class="davotare">in corso</span>' : v.stato !== 'finito' ? `<span class="esito-errore">${esc(v.stato)}</span>` : `<span class="esito-${(v.esito || '').replace(' ', '-')}">${esc(testoEsito(v))}</span>`;
     h += `<tr><td>${ora(v.quando)}</td><td>${esc(cosa)}</td><td>${esc(v.riassunto || (v.prima ? `${v.prima.giuste} su ${v.prima.totale}` : '—'))}</td><td>${es}</td>
       <td>${v.stato !== 'in corso' ? `<button class="t" data-val="${esc(v.id)}">Apri</button>` : ''}</td></tr>`;
@@ -361,7 +373,7 @@ function collega(el) {
   on('#ricOff', () => { offerte = null; disegna(); caricaOfferte(); });
   el.querySelectorAll('[data-accendi]').forEach(b => b.onclick = async () => {
     const o = offerte.find(x => x.chiave === b.dataset.accendi);
-    if (!await conferma('Accendere la macchina?', `${esc(o.nome)} a <b>${soldi(o.prezzo_ora)} l'ora</b>, si paga a minuti finché non la spegni.<br>Poi si prepara da sola (30-45 minuti, circa ${soldi(o.prezzo_ora * 0.7)}).`, 'Accendi')) return;
+    if (!await conferma('Accendere la macchina?', `${esc(o.nome)}${o.schede > 1 ? ` (${o.schede} schede)` : ''} a <b>${soldi(o.prezzo_ora)} l'ora</b>, si paga a minuti finché non la spegni.<br>Poi si prepara da sola (30-45 minuti, circa ${soldi(o.prezzo_ora * 0.7)}).`, 'Accendi')) return;
     await prova(() => api('/api/accendi', { chiave: o.chiave }), 'Macchina accesa: si sta avviando');
   });
   on('#prepara', () => prova(() => api('/api/prepara', {}), 'Preparazione avviata'));
@@ -396,12 +408,13 @@ function collega(el) {
   });
   // addestra
   el.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { partenza = b.dataset.part; disegna(); });
+  el.querySelectorAll('[data-schede]').forEach(b => b.onclick = () => { schedeScelte = +b.dataset.schede; stima = null; disegna(); caricaStima(); });
   el.querySelectorAll('[data-giri]').forEach(b => b.onclick = () => { giri = +b.dataset.giri; stima = null; disegna(); caricaStima(); });
   on('#addestra', async () => {
     await caricaStima();
     if (!stima) return;
-    if (!await conferma('Addestrare adesso?', `${stima.esempi} esempi, ${giri} ${giri === 1 ? 'giro' : 'giri'}, partenza: ${nomePart(partenza)}.<br>Durata stimata: circa ${durata(stima.minuti)} · costo stimato ${soldi(stima.costo)}.<br>${(stima.avvisi || []).map(esc).join('<br>')}<br>Se Mira peggiora all'esame, l'adattatore nuovo non diventa quello di partenza.`, 'Addestra')) return;
-    await prova(() => api('/api/addestra', { giri, partenza }), 'Addestramento partito');
+    if (!await conferma('Addestrare adesso?', `${stima.esempi} esempi, ${giri} ${giri === 1 ? 'giro' : 'giri'}${stima.schede > 1 ? `, ${stima.schede} schede` : ''}, partenza: ${nomePart(partenza)}.<br>Durata stimata: circa ${durata(stima.minuti)} · costo stimato ${soldi(stima.costo)}.<br>${(stima.avvisi || []).map(esc).join('<br>')}<br>Se Mira peggiora all'esame, l'adattatore nuovo non diventa quello di partenza.`, 'Addestra')) return;
+    await prova(() => api('/api/addestra', { giri, partenza, schede: schedeScelte || schedeMacchina() }), 'Addestramento partito');
   });
   on('#soloEsame', async () => {
     const a = $('#adEsame').value;

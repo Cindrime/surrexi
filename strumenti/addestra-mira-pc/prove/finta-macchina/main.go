@@ -21,9 +21,9 @@ import (
 )
 
 var (
-	mu       sync.Mutex
-	istanze  = map[string]map[string]any{}
-	finto    = os.Args[1] // percorso di finto-mira-pc.sh
+	mu      sync.Mutex
+	istanze = map[string]map[string]any{}
+	finto   = os.Args[1] // percorso di finto-mira-pc.sh
 )
 
 func main() {
@@ -83,21 +83,29 @@ func servi(nc net.Conn, conf *ssh.ServerConfig) {
 
 func thunder() {
 	h := http.NewServeMux()
-	j := func(w http.ResponseWriter, v any) { w.Header().Set("content-type", "application/json"); json.NewEncoder(w).Encode(v) }
+	j := func(w http.ResponseWriter, v any) {
+		w.Header().Set("content-type", "application/json")
+		json.NewEncoder(w).Encode(v)
+	}
 	h.HandleFunc("/v2/pricing", func(w http.ResponseWriter, r *http.Request) {
-		j(w, map[string]any{"pricing": map[string]float64{"a100xl_1": 0.89, "h100_1": 1.47, "a6000_1": 0.27, "disk_gb": 0.0001, "additional_vcpus": 0.02}})
+		j(w, map[string]any{"pricing": map[string]float64{"a100xl_1": 0.89, "a100xl_2": 1.78, "a100xl_8": 7.12, "h100_1": 1.47, "a6000_1": 0.27, "disk_gb": 0.0001, "additional_vcpus": 0.02}})
 	})
 	h.HandleFunc("/v2/specs", func(w http.ResponseWriter, r *http.Request) {
 		j(w, map[string]any{"specs": map[string]any{
 			"a100xl_1": map[string]any{"gpuCount": 1, "vramGB": 80, "displayName": "A100 80GB", "ramPerVCPUGiB": 8, "vcpuOptions": []int{4, 8, 12}, "storageGB": map[string]int{"min": 100, "max": 1000}},
+			"a100xl_2": map[string]any{"gpuCount": 2, "vramGB": 160, "displayName": "A100 80GB x2", "ramPerVCPUGiB": 8, "vcpuOptions": []int{8, 16, 24}, "storageGB": map[string]int{"min": 100, "max": 1000}},
+			"a100xl_8": map[string]any{"gpuCount": 8, "vramGB": 640, "displayName": "A100 80GB x8", "ramPerVCPUGiB": 8, "vcpuOptions": []int{32, 64, 96}, "storageGB": map[string]int{"min": 100, "max": 2000}},
+			"a6000_2":  map[string]any{"gpuCount": 2, "vramGB": 96, "displayName": "RTX A6000 x2", "ramPerVCPUGiB": 8, "vcpuOptions": []int{8, 16}, "storageGB": map[string]int{"min": 100, "max": 1000}},
 			"h100_1":   map[string]any{"gpuCount": 1, "vramGB": 80, "displayName": "H100 80GB", "ramPerVCPUGiB": 8, "vcpuOptions": []int{4, 8, 16}, "storageGB": map[string]int{"min": 100, "max": 1000}},
 			"a6000_1":  map[string]any{"gpuCount": 1, "vramGB": 48, "displayName": "RTX A6000", "ramPerVCPUGiB": 8, "vcpuOptions": []int{4, 8}, "storageGB": map[string]int{"min": 100, "max": 1000}},
 		}})
 	})
 	h.HandleFunc("/v2/status", func(w http.ResponseWriter, r *http.Request) {
-		j(w, map[string]any{"specs": map[string]string{"a100xl_1": "available", "h100_1": "unavailable", "a6000_1": "available"}})
+		j(w, map[string]any{"specs": map[string]string{"a100xl_1": "available", "a100xl_2": "available", "a100xl_8": "available", "a6000_2": "available", "h100_1": "unavailable", "a6000_1": "available"}})
 	})
-	h.HandleFunc("/v1/thunder-templates", func(w http.ResponseWriter, r *http.Request) { j(w, map[string]any{"base": map[string]any{"default": true}}) })
+	h.HandleFunc("/v1/thunder-templates", func(w http.ResponseWriter, r *http.Request) {
+		j(w, map[string]any{"base": map[string]any{"default": true}})
+	})
 	auth := func(r *http.Request) bool { return r.Header.Get("authorization") == "Bearer chiave-prova" }
 	h.HandleFunc("/v1/instances/list", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(r) {
@@ -115,6 +123,11 @@ func thunder() {
 		}
 		b, _ := io.ReadAll(r.Body)
 		log.Println("CREA", string(b))
+		var c struct {
+			NumGPUs int `json:"num_gpus"`
+		}
+		_ = json.Unmarshal(b, &c)
+		_ = os.WriteFile("/tmp/finta-schede", []byte(fmt.Sprint(max(1, c.NumGPUs))), 0o644)
 		mu.Lock()
 		defer mu.Unlock()
 		istanze["0"] = map[string]any{"uuid": "prova123", "status": "RUNNING", "ip": "127.0.0.1", "port": 2222, "gpuType": "a100xl", "createdAt": "x"}

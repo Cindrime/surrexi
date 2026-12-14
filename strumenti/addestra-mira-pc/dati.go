@@ -22,23 +22,23 @@ import (
 )
 
 type Campione struct {
-	Domanda string `json:"domanda"`
-	Risposta string `json:"risposta"`
-	Ragionamento bool `json:"ragionamento"`
+	Domanda      string `json:"domanda"`
+	Risposta     string `json:"risposta"`
+	Ragionamento bool   `json:"ragionamento"`
 }
 
 type Rapporto struct {
-	Righe        int            `json:"righe"`
-	Valide       int            `json:"valide"`
-	Tolte        map[string]int `json:"tolte"`
-	Avvisi       map[string]int `json:"avvisi"`
-	Campioni     []Campione     `json:"campioni"`
-	Lingue       map[string]int `json:"lingue"`
-	ConPensiero  int            `json:"con_pensiero"`
-	Licenza      string         `json:"licenza"`
-	EsameAuto    int            `json:"esame_auto"` // domande con risposta attesa: punteggio automatico
-	EsameMano    int            `json:"esame_mano"` // domande senza risposta breve: voto a mano
-	Errore       string         `json:"errore,omitempty"`
+	Righe       int            `json:"righe"`
+	Valide      int            `json:"valide"`
+	Tolte       map[string]int `json:"tolte"`
+	Avvisi      map[string]int `json:"avvisi"`
+	Campioni    []Campione     `json:"campioni"`
+	Lingue      map[string]int `json:"lingue"`
+	ConPensiero int            `json:"con_pensiero"`
+	Licenza     string         `json:"licenza"`
+	EsameAuto   int            `json:"esame_auto"` // domande con risposta attesa: punteggio automatico
+	EsameMano   int            `json:"esame_mano"` // domande senza risposta breve: voto a mano
+	Errore      string         `json:"errore,omitempty"`
 }
 
 type Msg struct {
@@ -62,8 +62,8 @@ type Esempio struct {
 // ---------------- licenze (regola di Andrei: solo materiale che chiede solo la citazione) ----------------
 
 var (
-	licenzaVietata = regexp.MustCompile(`(?i)(by[-_ ]?sa|share[- ]?alike|[-_ ]nc\b|non[- ]?commercial|[-_ ]nd\b|no[- ]?deriv|odbl|\bgpl|llama|gemma|proprietar|all rights reserved|tutti i diritti)`)
-	licenzaAmmessa = regexp.MustCompile(`(?i)(cc[-_ ]?by|creative commons attribution|cc0|public domain|pubblico dominio|\bmit\b|apache|ofl|odc[-_ ]?by|unlicense|propri|mio|miei|mie\b|scritt[oi] da me)`)
+	licenzaVietata  = regexp.MustCompile(`(?i)(by[-_ ]?sa|share[- ]?alike|[-_ ]nc\b|non[- ]?commercial|[-_ ]nd\b|no[- ]?deriv|odbl|\bgpl|llama|gemma|proprietar|all rights reserved|tutti i diritti)`)
+	licenzaAmmessa  = regexp.MustCompile(`(?i)(cc[-_ ]?by|creative commons attribution|cc0|public domain|pubblico dominio|\bmit\b|apache|ofl|odc[-_ ]?by|unlicense|propri|mio|miei|mie\b|scritt[oi] da me)`)
 	altriAssistenti = regexp.MustCompile(`(?i)(chat ?gpt|openai|gpt-?[345]|\bclaude\b|anthropic|gemini|bard\b|as an ai language model|come modello linguistico)`)
 )
 

@@ -18,3 +18,14 @@ Compilare (da Linux o Windows, nessuna dipendenza C):
 
 Prove senza spendere: `prove/finta-macchina` (finto Thunder su 127.0.0.1:8443 e finta macchina SSH su 2222)
 con `ADDESTRA_MIRA_THUNDER=http://127.0.0.1:8443 ADDESTRA_MIRA_CARTELLA=/tmp/prova`.
+
+## Più schede (14/12/2026)
+
+Con una macchina da 2, 4 o 8 schede da 80 GB, `mira-pc.sh` le riconosce da solo (`nvidia-smi -L`):
+- ragionamento ed esame: un llama-server per scheda (porte 8099, 8100, …), le righe e le domande divise fra tutte;
+- addestramento: `codice/addestra_multi.py`, un processo per scheda con una copia intera di Mira, gradienti
+  dell'adattatore sommati a ogni passo (NCCL), ACCUMULO = 4 / schede per tenere lo stesso lotto effettivo;
+  se una scheda si guasta, dopo 3 minuti si chiudono tutte e il giro risulta non riuscito.
+- Il programma può usarne meno (`addestra GIRI PARTENZA NOME SCHEDE`). La resa con più schede nella stima
+  (`resaSchede` in main.go) è PROVVISORIA: va aggiornata con le misure vere.
+Provato solo con processi su CPU (gloo: 1, 2 e 4 processi danno lo stesso adattatore) e schede finte.

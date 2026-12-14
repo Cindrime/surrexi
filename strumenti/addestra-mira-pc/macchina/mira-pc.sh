@@ -3,7 +3,7 @@
 # Il programma lo copia in /workspace/r/pc/ e lo lancia via SSH. Comandi e percorsi sono quelli della guida
 # /mnt/project-files/mira-guida (prepara_thunder.sh, addestra.sh, converti.sh), provati il 13/12 sulla A100.
 #
-# Uso: mira-pc.sh prepara | addestra GIRI PARTENZA | esame ADATTATORE | salva NOME | stato | ferma
+# Uso: mira-pc.sh prepara | addestra GIRI PARTENZA [NOME] [SCHEDE] | esame ADATTATORE | salva NOME | stato | ferma
 # Avanzamento per il programma: /workspace/r/pc/progresso.json
 # Il token di Hugging Face lo scrive il programma in ~/.cache/huggingface/token (mai sulla riga di comando).
 set -uo pipefail
@@ -13,6 +13,8 @@ HFREPO=Kokkob/surrexi-macchine
 mkdir -p $P/log $R/dati $R/adattatori 2>/dev/null || true
 export HF_TOKEN=$(cat ~/.cache/huggingface/token 2>/dev/null)
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# Schede video: tutte quelle della macchina, oppure meno se il programma lo chiede (SCHEDE).
+NG=$(nvidia-smi -L 2>/dev/null | grep -c '^GPU'); [ "${NG:-0}" -ge 1 ] || NG=1
 
 # ---------- avanzamento ----------
 INIZIO=$(date +%s); FASI=1; FASE_N=0; FASE=""; LAVORO=""
@@ -34,15 +36,25 @@ guasto() { fine errore "$1"; }
 # ---------- llama-server di prova (porta 8099) ----------
 gguf_mira() { ls /workspace/gguf/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf 2>/dev/null; }
 libs() { echo "$BIN:$(find $R/venv -path '*nvidia/*/lib' -type d 2>/dev/null | tr '\n' ':')"; }
-llama_spegni() { pkill -f "llama-server.*--port 8099" 2>/dev/null; sleep 4; }
+# Un llama-server per scheda (porte 8099, 8100, …): ragionamento ed esame si dividono le domande fra tutte.
+LLAMI=""
+llama_spegni() { pkill -f "llama-server.*--port 8[01][0-9][0-9]" 2>/dev/null; sleep 4; }
 llama_accendi() {   # llama_accendi FILE_LORA_O_VUOTO PARALLELI CONTESTO
   llama_spegni
   local extra=(); [ -n "$1" ] && extra=(--lora "$1")
-  LD_LIBRARY_PATH=$(libs) nohup setsid $BIN/llama-server -m "$(gguf_mira)" "${extra[@]}" --host 127.0.0.1 --port 8099 \
-    -c "$3" --parallel "$2" -ngl 99 -t 6 --jinja > $P/log/llama.log 2>&1 < /dev/null &
-  for _ in $(seq 1 120); do curl -fs -m 3 127.0.0.1:8099/health >/dev/null && return 0; sleep 5; done
-  tail -20 $P/log/llama.log; return 1
+  LLAMI=""
+  for i in $(seq 0 $(( NG - 1 ))); do
+    CUDA_VISIBLE_DEVICES=$i LD_LIBRARY_PATH=$(libs) nohup setsid $BIN/llama-server -m "$(gguf_mira)" "${extra[@]}" --host 127.0.0.1 \
+      --port $(( 8099 + i )) -c "$3" --parallel "$2" -ngl 99 -t $(( NG > 1 ? 4 : 6 )) --jinja > $P/log/llama-$i.log 2>&1 < /dev/null &
+    LLAMI="$LLAMI${LLAMI:+,}http://127.0.0.1:$(( 8099 + i ))"
+  done
+  for i in $(seq 0 $(( NG - 1 ))); do
+    local ok=0
+    for _ in $(seq 1 120); do curl -fs -m 3 127.0.0.1:$(( 8099 + i ))/health >/dev/null && { ok=1; break; }; sleep 5; done
+    [ $ok = 1 ] || { tail -20 $P/log/llama-$i.log; return 1; }
+  done
 }
+llama_scala() { for u in ${LLAMI//,/ }; do curl -s -m 30 "$u/lora-adapters" -H 'content-type: application/json' -d "[{\"id\":0,\"scale\":$1}]" >/dev/null; done; }
 
 # ---------- adattatore di partenza ----------
 # PARTENZA: «nuovo» | «giro1» (il migliore verificato del 13/12) | «ultimo» (l'ultimo promosso dal programma)
@@ -102,11 +114,11 @@ esame_su() {   # esame_su FILE_GGUF_O_VUOTO CARTELLA SCALE
   local lora=$1 usc=$2 scale=$3
   mkdir -p "$usc"
   [ -s $R/dati/esame.jsonl ] || return 0
-  llama_accendi "$lora" 4 131072 || guasto "Mira non parte (log/llama.log)"
+  llama_accendi "$lora" 4 131072 || guasto "Mira non parte (log/llama-*.log)"
   for s in ${scale//,/ }; do
     [ -z "$lora" ] && [ "$s" = 1 ] && continue
-    [ -n "$lora" ] && curl -s -m 30 127.0.0.1:8099/lora-adapters -H 'content-type: application/json' -d "[{\"id\":0,\"scale\":$s}]" >/dev/null
-    $PY $P/codice/esame_mira.py $R/dati/esame.jsonl "$usc/risposte-$s.jsonl" "$P/esame-avanza.txt" &
+    [ -n "$lora" ] && llama_scala "$s"
+    LLAMA="$LLAMI" PARALLELI=$(( 4 * NG )) $PY $P/codice/esame_mira.py $R/dati/esame.jsonl "$usc/risposte-$s.jsonl" "$P/esame-avanza.txt" &
     local pid=$!
     while kill -0 $pid 2>/dev/null; do
       { read -r fatte tot < $P/esame-avanza.txt; } 2>/dev/null || { fatte=0; tot=1; }
@@ -117,7 +129,8 @@ esame_su() {   # esame_su FILE_GGUF_O_VUOTO CARTELLA SCALE
   done
 }
 
-addestra() {   # addestra GIRI PARTENZA [NOME]
+addestra() {   # addestra GIRI PARTENZA [NOME] [SCHEDE]
+  [ -n "${4:-}" ] && [ "$4" -ge 1 ] && [ "$4" -lt "$NG" ] && NG=$4
   LAVORO=addestra; local giri=${1:-1} part; part=$(cartella_partenza "${2:-giro1}")
   [ -f $R/PRONTO ] || guasto "la macchina non è ancora pronta: prima «Prepara»"
   [ -s $R/dati/dati.jsonl ] || guasto "nessun file approvato da addestrare"
@@ -130,14 +143,24 @@ addestra() {   # addestra GIRI PARTENZA [NOME]
   fase 2 "Ragionamento sugli esempi che non ce l'hanno" "Mira di base"
   local senza; senza=$($PY -c "import json,sys;print(sum(1 for r in open(sys.argv[1]) if r.strip() and not json.loads(r)['messages'][-1].get('reasoning_content')))" $R/dati/dati.jsonl)
   if [ "$senza" -gt 0 ]; then
-    llama_accendi "" 8 131072 || guasto "Mira di base non parte (log/llama.log)"
-    LLAMA=http://127.0.0.1:8099 PARALLELI=8 SCARTI=$G/scarti.jsonl $PY $R/codice/aggiungi_pensiero.py $R/dati/dati.jsonl $G/dati-con-pensiero.jsonl >$G/pensiero.log 2>&1 &
-    local pid=$!; local tot; tot=$(righe $R/dati/dati.jsonl)
-    while kill -0 $pid 2>/dev/null; do
-      local fatte; fatte=$(( $(righe $G/dati-con-pensiero.jsonl) + $(righe $G/scarti.jsonl) ))
-      scrivi "$fatte esempi su $tot" "$(( fatte * 100 / (tot>0?tot:1) ))"; sleep 15
+    llama_accendi "" 8 131072 || guasto "Mira di base non parte (log/llama-*.log)"
+    # le righe divise in NG parti, una per scheda, lavorate insieme
+    mkdir -p $G/parti; split -n l/$NG -d -a 2 $R/dati/dati.jsonl $G/parti/dati-
+    local pids=() i=0
+    for f in $G/parti/dati-*; do
+      [ -s "$f" ] || continue
+      LLAMA=http://127.0.0.1:$(( 8099 + i )) PARALLELI=8 SCARTI=$f.scarti $PY $R/codice/aggiungi_pensiero.py $f $f.pensiero >$G/pensiero-$i.log 2>&1 &
+      pids+=($!); i=$(( i + 1 ))
     done
-    wait $pid || guasto "aggiunta del ragionamento non riuscita ($G/pensiero.log)"
+    local tot; tot=$(righe $R/dati/dati.jsonl)
+    while :; do
+      local vivi=0; for x in "${pids[@]}"; do kill -0 $x 2>/dev/null && vivi=1; done
+      local fatte=0; for f in $G/parti/dati-*; do fatte=$(( fatte + $(righe $f.pensiero) + $(righe $f.scarti) )); done
+      scrivi "$fatte esempi su $tot · $NG schede" "$(( fatte * 100 / (tot>0?tot:1) ))"
+      [ $vivi = 1 ] || break; sleep 15
+    done
+    for x in "${pids[@]}"; do wait $x || guasto "aggiunta del ragionamento non riuscita ($G/pensiero-*.log)"; done
+    cat $G/parti/dati-*.pensiero > $G/dati-con-pensiero.jsonl; cat $G/parti/dati-*.scarti > $G/scarti.jsonl 2>/dev/null
   else
     cp $R/dati/dati.jsonl $G/dati-con-pensiero.jsonl
   fi
@@ -148,17 +171,37 @@ addestra() {   # addestra GIRI PARTENZA [NOME]
   for g in $(seq 1 "$giri"); do
     fase $(( 2 + g )) "Addestramento, giro $g di $giri" "$n esempi"
     : > $G/passi-$g.jsonl
-    DATI=$G/dati-con-pensiero.jsonl PARTENZA="$prec" USCITA=$G/adattatore-$g MODELLO=/workspace/fp8 MAX_TOKEN=4096 LOTTO_TOKEN=2048 \
-      ACCUMULO=4 RANGO=16 LR=5e-5 REGISTRO_PASSI=$G/passi-$g.jsonl SEME=$(( 7 + g )) \
+    # stesso lotto effettivo della ricetta provata (4 × 2048 token): con più schede si accumula meno
+    local acc=$(( 4 / NG )); [ $acc -ge 1 ] || acc=1
+    export DATI=$G/dati-con-pensiero.jsonl PARTENZA="$prec" USCITA=$G/adattatore-$g MODELLO=/workspace/fp8 MAX_TOKEN=4096 LOTTO_TOKEN=2048 \
+      ACCUMULO=$acc RANGO=16 LR=5e-5 REGISTRO_PASSI=$G/passi-$g.jsonl SEME=$(( 7 + g ))
+    local pids=()
+    if [ "$NG" -gt 1 ]; then
+      for i in $(seq 0 $(( NG - 1 ))); do
+        RANK=$i WORLD_SIZE=$NG MASTER_ADDR=127.0.0.1 MASTER_PORT=$(( 29500 + g )) CUDA_VISIBLE_DEVICES=$i CODICE=$R/codice \
+          $PY $P/codice/addestra_multi.py > $G/addestra-$g-scheda$i.log 2>&1 &
+        pids+=($!)
+      done
+      ln -sf addestra-$g-scheda0.log $G/addestra-$g.log
+    else
       $PY $R/codice/addestra_mira.py > $G/addestra-$g.log 2>&1 &
-    local pid=$!
-    while kill -0 $pid 2>/dev/null; do
+      pids=($!)
+    fi
+    # se una scheda si ferma (errore) le altre restano appese ad aspettarla: dopo 3 minuti si chiudono tutte
+    local morto=0
+    while :; do
+      local vivi=0; for x in "${pids[@]}"; do kill -0 $x 2>/dev/null && vivi=$(( vivi + 1 )); done
+      [ $vivi = 0 ] && break
+      if [ $vivi -lt ${#pids[@]} ]; then
+        morto=$(( morto + 15 )); [ $morto -ge 180 ] && { kill "${pids[@]}" 2>/dev/null; sleep 5; kill -9 "${pids[@]}" 2>/dev/null; break; }
+      fi
       local u; u=$(tail -1 $G/passi-$g.jsonl 2>/dev/null)
       local visti; visti=$(echo "$u" | sed -n 's/.*"esempi": *\([0-9]*\).*/\1/p'); visti=${visti:-0}
-      scrivi "$visti esempi su $n · perdita $(echo "$u" | sed -n 's/.*"perdita": *\([0-9.]*\).*/\1/p')" "$(( visti * 100 / (n>0?n:1) ))"
+      scrivi "$visti esempi su $n · $NG schede · perdita $(echo "$u" | sed -n 's/.*"perdita": *\([0-9.]*\).*/\1/p')" "$(( visti * 100 / (n>0?n:1) ))"
       sleep 15
     done
-    wait $pid; [ -f $G/adattatore-$g/adapter_model.safetensors ] || guasto "addestramento giro $g non riuscito ($G/addestra-$g.log)"
+    for x in "${pids[@]}"; do wait $x 2>/dev/null; done
+    [ -f $G/adattatore-$g/adapter_model.safetensors ] || guasto "addestramento giro $g non riuscito ($G/addestra-$g*.log)"
     prec=$G/adattatore-$g
   done
   fase $(( 3 + giri )) "Conversione per Mira (GGUF)" "circa 5 minuti"
@@ -204,16 +247,17 @@ stato() {
   echo "\"pronto\":$([ -f $R/PRONTO ] && echo true || echo false),"
   echo "\"giro\":\"$(cat $P/giro-in-corso 2>/dev/null)\",\"esame\":\"$(cat $P/esame-in-corso 2>/dev/null)\","
   echo "\"ultimo_promosso\":\"$(cat $R/adattatori/ultimo-promosso 2>/dev/null)\","
-  echo "\"gpu\":\"$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader 2>/dev/null | head -1)\","
+  echo "\"schede\":$NG,"
+  echo "\"gpu\":\"$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader 2>/dev/null | tr '\n' ';' | sed 's/;$//; s/;/ | /g')\","
   echo "\"disco\":\"$(df -h /workspace 2>/dev/null | tail -1 | awk '{print $4" liberi su "$2}')\"}"
 }
 
-ferma() { pkill -f "mira-pc.sh (addestra|esame|prepara|salva)"; pkill -f addestra_mira.py; pkill -f aggiungi_pensiero.py; pkill -f esame_mira.py; llama_spegni
+ferma() { pkill -f "mira-pc.sh (addestra|esame|prepara|salva)"; pkill -f addestra_mira.py; pkill -f addestra_multi.py; pkill -f aggiungi_pensiero.py; pkill -f esame_mira.py; llama_spegni
   LAVORO=fermato; fine fermato "Fermato da te"; }
 
 case "${1:-}" in
   prepara) prepara ;;
-  addestra) addestra "${2:-1}" "${3:-giro1}" "${4:-}" ;;
+  addestra) addestra "${2:-1}" "${3:-giro1}" "${4:-}" "${5:-}" ;;
   esame) esame "${2:-ultimo}" "${3:-}" ;;
   salva) salva "${2:-}" ;;
   promuovi) promuovi "$2" ;;

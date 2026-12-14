@@ -93,6 +93,7 @@ type Offerta struct {
 	VRAM      int     `json:"vram"`
 	CPU       int     `json:"cpu"`
 	Disco     int     `json:"disco"`
+	Schede    int     `json:"schede"`
 	PrezzoOra float64 `json:"prezzo_ora"`
 	Libera    bool    `json:"libera"`
 	Consiglio bool    `json:"consiglio"`
@@ -128,10 +129,22 @@ func offerteThunder() ([]Offerta, error) {
 		return nil, err
 	}
 	_ = thunder("GET", "/v2/status", nil, &disp)
+	// Mira vuole una copia intera per scheda (pesi FP8 60,2 GB, picco 69,6 GB): solo tipi di scheda che da soli
+	// hanno almeno 80 GB. Il tipo si riconosce dalla versione a 1 scheda (così non conta se Thunder indica la
+	// memoria per scheda o in totale nelle versioni con più schede).
+	grandi := map[string]bool{}
+	for k, s := range specifiche.Specs {
+		if s.GPUCount == 1 && s.VRAMGB >= 80 {
+			grandi[strings.Split(k, "_")[0]] = true
+		}
+	}
 	var out []Offerta
 	for k, s := range specifiche.Specs {
-		// Mira si addestra solo su una scheda da 80 GB (pesi FP8 60,2 GB): niente schede più piccole.
-		if s.GPUCount != 1 || s.VRAMGB < 80 {
+		n := s.GPUCount
+		if n < 1 {
+			n = 1
+		}
+		if !grandi[strings.Split(k, "_")[0]] || (n != 1 && n != 2 && n != 4 && n != 8) {
 			continue
 		}
 		p := prezzi.Pricing[k]
@@ -139,9 +152,13 @@ func offerteThunder() ([]Offerta, error) {
 			continue
 		}
 		cpu := 0
-		for _, n := range s.VCPU { // almeno 8 vCPU e 48 GB di RAM (caricamento dei pesi)
-			if n >= 8 && float64(n)*s.RAMPerVCPU >= 48 {
-				cpu = n
+		ramMin := 48.0 // 48 GB per una scheda; con più schede ogni processo carica i suoi pesi: ~40 GB a scheda
+		if n > 1 {
+			ramMin = 40 * float64(n)
+		}
+		for _, c := range s.VCPU {
+			if c >= 8*n && float64(c)*s.RAMPerVCPU >= ramMin {
+				cpu = c
 				break
 			}
 		}
@@ -161,11 +178,16 @@ func offerteThunder() ([]Offerta, error) {
 		}
 		stato := disp.Specs[k]
 		out = append(out, Offerta{Chiave: k, GPU: strings.Split(k, "_")[0], Nome: s.DisplayName, VRAM: s.VRAMGB, CPU: cpu,
-			Disco: disco, PrezzoOra: float64(int(prezzo*1000+0.5)) / 1000, Libera: stato == "" || stato == "available"})
+			Disco: disco, Schede: n, PrezzoOra: float64(int(prezzo*1000+0.5)) / 1000, Libera: stato == "" || stato == "available"})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].PrezzoOra < out[j].PrezzoOra })
-	for i := range out { // consigliata: la più economica libera (di solito la A100 80 GB, quella della guida)
-		if out[i].Libera {
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Schede != out[j].Schede {
+			return out[i].Schede < out[j].Schede
+		}
+		return out[i].PrezzoOra < out[j].PrezzoOra
+	})
+	for i := range out { // consigliata: la più economica libera a 1 scheda (di solito la A100 80 GB, quella della guida)
+		if out[i].Libera && out[i].Schede == 1 {
 			out[i].Consiglio = true
 			break
 		}
@@ -195,7 +217,7 @@ func creaThunder(o Offerta) (string, string, error) {
 		Identifier int    `json:"identifier"`
 		UUID       string `json:"uuid"`
 	}
-	err := thunder("POST", "/v1/instances/create", map[string]any{"gpu_type": o.GPU, "num_gpus": 1, "cpu_cores": o.CPU,
+	err := thunder("POST", "/v1/instances/create", map[string]any{"gpu_type": o.GPU, "num_gpus": max(1, o.Schede), "cpu_cores": o.CPU,
 		"disk_size_gb": o.Disco, "template": templateBase(), "public_key": strings.TrimSpace(segreti.SSHPub)}, &r)
 	if err != nil {
 		return "", "", err

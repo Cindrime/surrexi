@@ -33,6 +33,7 @@ type Macchina struct {
 	GPU       string    `json:"gpu"`
 	Nome      string    `json:"nome"`
 	PrezzoOra float64   `json:"prezzo_ora"`
+	Schede    int       `json:"schede"`
 	Creata    time.Time `json:"creata"`
 	Preparata bool      `json:"preparata"`
 }
@@ -57,7 +58,7 @@ type Spesa struct {
 
 type Stato struct {
 	Macchina      *Macchina         `json:"macchina"`
-	Credito       float64           `json:"credito"`     // credito Thunder scritto da Andrei
+	Credito       float64           `json:"credito"` // credito Thunder scritto da Andrei
 	CreditoQuando time.Time         `json:"credito_quando"`
 	Spese         []Spesa           `json:"spese"`
 	File          []*FileDati       `json:"file"`
