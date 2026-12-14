@@ -135,10 +135,14 @@ class Quaderno {
   }
 
   /// Il blocco di dati che parte con la domanda: indice completo e note aperte.
-  static Map<String, Object>? contesto(List<String> indice, List<NotaQuaderno> aperte) => indice.isEmpty
-      ? null
-      : {
-          'indice': indice,
-          if (aperte.isNotEmpty) 'note_aperte': {for (final n in aperte) n.argomento: n.testo},
-        };
+  /// [lavori]: lavori rimasti a metà da riproporre in una chat nuova (vedi lavori_in_corso.dart).
+  static Map<String, Object>? contesto(List<String> indice, List<NotaQuaderno> aperte,
+          {List<Map<String, String>>? lavori}) =>
+      indice.isEmpty && (lavori == null || lavori.isEmpty)
+          ? null
+          : {
+              if (indice.isNotEmpty) 'indice': indice,
+              if (aperte.isNotEmpty) 'note_aperte': {for (final n in aperte) n.argomento: n.testo},
+              if (lavori != null && lavori.isNotEmpty) 'lavori_in_corso': lavori,
+            };
 }

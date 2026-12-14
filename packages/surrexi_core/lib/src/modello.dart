@@ -13,6 +13,7 @@ import 'nota_contesto.dart';
 import 'memoria_personale.dart';
 import 'memoria_significato.dart';
 import 'quaderno.dart';
+import 'lavori_in_corso.dart';
 import 'server.dart';
 import 'esplora.dart';
 import 'naviga.dart';
@@ -417,7 +418,13 @@ class Modello {
         } catch (_) {}
       }
       if (usaQuaderno && aperte.isEmpty) aperte = q.pertinentiPerParole(domandaSig, MemoriaPersonale.paroleChiave);
-      final appunti = usaQuaderno ? Quaderno.contesto(q.indice, aperte) : null;
+      // Lavori in corso (14/12/2026): solo alla prima domanda di una chat nuova.
+      final lv = lavori;
+      final chatNuova = conversazione != null && !conversazione.messaggi.any((m) => !m.io);
+      final proposti = lv != null && personale != null && personale.attiva && lv.attivo && chatNuova && !esterno
+          ? LavoriInCorso.contesto(lv.daProporre(conversazione.id))
+          : null;
+      final appunti = Quaderno.contesto(usaQuaderno ? q.indice : const [], usaQuaderno ? aperte : const [], lavori: proposti);
       if (dichiaraRicordi) {
         String corto(String t) { final u = t.replaceAll(RegExp(r'\s+'), ' ').trim(); return u.length > 90 ? '${u.substring(0, 90)}…' : u; }
         ultimiRicordi = [
@@ -507,10 +514,12 @@ class Modello {
   MemoriaSignificato? significato;
   /// Quaderno di Mira (vedi quaderno.dart): impostato da Surrexi.avvia.
   Quaderno? quaderno;
+  /// Lavori in corso (vedi lavori_in_corso.dart): impostato da Surrexi.avvia.
+  LavoriInCorso? lavori;
 
   /// Mira rilegge l'ultimo scambio e decide cosa annotare nel suo quaderno.
   Future<List<dynamic>> aggiornaQuaderno(String messaggio, String risposta, List<String> indice,
-          Map<String, String> aperte) =>
+          Map<String, String> aperte, {List<Map<String, String>>? lavoriAperti}) =>
       _valutaDati(
           'Sei Mira e tieni un quaderno di note per te stessa, una nota per argomento, che rileggi nelle chat future. '
           'Leggi l\'ultimo scambio e decidi se serve annotare qualcosa di utile più avanti: progetti e lavori in corso, '
@@ -522,8 +531,12 @@ class Modello {
           '{"azione":"scrivi","argomento":"slug-breve","titolo":"...","descrizione":"una riga per l\'indice","testo":"testo completo della nota"} '
           'per creare o riscrivere una nota, {"azione":"aggiungi","argomento":"...","testo":"riga da aggiungere"} '
           'per aggiungere in fondo, {"azione":"cancella","argomento":"..."} se l\'utente chiede di dimenticarla o non vale più. '
+          '${lavoriAperti == null ? '' : 'Tieni anche l\'elenco dei lavori in corso (cose chieste dall\'utente e rimaste a metà), per riproporli in una chat futura: '
+              '{"azione":"lavoro","argomento":"slug-breve","richiesta":"cosa ha chiesto l\'utente","stato":"a che punto siamo","prossimo_passo":"cosa resta da fare"} '
+              'per aggiungerne o aggiornarne uno, {"azione":"lavoro_finito","argomento":"..."} quando il lavoro è concluso o l\'utente lo lascia. '
+              'Scrivi un lavoro solo se davvero resta qualcosa da fare; non per domande concluse con la risposta. '}'
           'Se non serve annotare nulla rispondi [].',
-          {'indice': indice, 'note_aperte': aperte, 'messaggio_utente': messaggio, 'risposta_di_mira': risposta},
+          {'indice': indice, 'note_aperte': aperte, if (lavoriAperti != null) 'lavori_in_corso': lavoriAperti, 'messaggio_utente': messaggio, 'risposta_di_mira': risposta},
           maxToken: 700);
 
 
