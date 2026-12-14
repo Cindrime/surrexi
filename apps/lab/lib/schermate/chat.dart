@@ -27,12 +27,14 @@ import '../servizi/scansione.dart';
 import '../servizi/verbale.dart';
 import '../servizi/strumenti_mira.dart';
 import '../servizi/condividi.dart';
+import '../servizi/confronto_affiancato.dart';
 import '../servizi/voce.dart';
 import '../tema.dart';
 import 'account.dart';
 import 'admin.dart';
 import 'bolla.dart';
 import 'collegamento.dart';
+import 'confronto_affiancato.dart';
 import 'foto_ritaglio.dart';
 import 'grafico.dart';
 import 'pagina_verbale.dart';
@@ -1699,6 +1701,49 @@ class _ChatPageState extends State<ChatPage> {
         'Scrivi prima il testo originale, poi la traduzione. Se una parte non si legge, dillo.');
   }
 
+  /// Due cose della chat aperte insieme (richiesta 5 di Mira, 14/12/2026): file e foto
+  /// in attesa, il documento aperto, risposte, foto e fonti. [da] è la risposta da cui
+  /// si parte (va in A); senza, A e B sono le prime due dell'elenco.
+  Future<void> _affianca([Msg? da]) async {
+    final a = _surrexi;
+    if (a == null || _occupata) return;
+    final messaggi = [
+      for (final m in _msgs)
+        if (!m.pensa && !m.inDiretta) (io: m.io, testo: m.testo, foto: m.foto, fonti: m.fonti),
+    ];
+    final doc = a.documento;
+    final oggetti = ConfrontoAffiancato.raccogli(
+      messaggi: messaggi,
+      fotoInAttesa: _fotoInAttesa,
+      fileInAttesa: [for (final f in _file2InAttesa) (nome: f.nome, testo: f.testo)],
+      documento: doc == null ? null : (nome: doc.nome, testo: doc.testo),
+      nomeModo: _nomeModo,
+    );
+    if (oggetti.length < 2) {
+      _avviso('Per un confronto servono almeno due cose: allega due file o due foto, oppure parti da due risposte.');
+      return;
+    }
+    var primo = 0;
+    if (da != null) {
+      final t = da.testo.trim();
+      final i = oggetti.indexWhere((o) => !o.foto && o.link == null && o.testo == t);
+      if (i >= 0) primo = i;
+    }
+    final secondo = primo == 0 ? 1 : 0;
+    final r = await Navigator.of(context).push<RichiestaConfronto>(MaterialPageRoute(
+        builder: (_) => SchermataConfronto(oggetti: oggetti, primo: primo, secondo: secondo, nomeModo: _nomeModo)));
+    if (r == null || !mounted || _occupata) return;
+    UsoFunzioni.conta(a.archivio, 'affianca');
+    setState(() {
+      // Le due cose partono dentro la domanda: quelle in attesa non si mandano una seconda volta.
+      _fotoInAttesa
+        ..clear()
+        ..addAll(r.foto);
+      _file2InAttesa.clear();
+    });
+    await _invia(r.visibile, null, false, false, true, r.perModello);
+  }
+
   /// Confronto tra due risposte: Mira ne scrive una seconda e chi usa l'app sceglie.
   Future<void> _confronta(Msg x) async {
     final a = _surrexi;
@@ -2579,6 +2624,8 @@ class _ChatPageState extends State<ChatPage> {
         tasto(Icons.volume_up_outlined, 'Ascolta', () => _ascoltaRisposta(x)),
         if (_modo == 'surrexi2') tasto(Icons.auto_fix_high, 'Azioni rapide', _occupata ? null : () => _azioneRapida(x)),
         if (_modo == 'surrexi2' && ultima && !x.riprova) tasto(Icons.compare_arrows, 'Confronta due risposte', _occupata ? null : () => _confronta(x)),
+        if (_modo == 'surrexi2' && !x.riprova && _surrexi != null && ConfrontoAffiancato.attivo(_surrexi!.archivio))
+          tasto(Icons.vertical_split_outlined, 'Affianca a un\'altra cosa', _occupata ? null : () => _affianca(x)),
         if (_modo == 'surrexi') tasto(Icons.check_circle_outline, 'È giusta', () => _giusta(x)),
         if (_modo == 'surrexi') tasto(Icons.edit_outlined, 'Correggi', () => _correggi(x)),
         if (_modo == 'surrexi') tasto(Icons.flag_outlined, 'Segnala', () => _segnala(x)),
@@ -3180,6 +3227,17 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   IconButton(tooltip: 'Togli allegato', onPressed: () => setState(() => _file2InAttesa.removeAt(i)), icon: const Icon(Icons.close)),
                 ]),
+              ),
+            // Due o più file o foto in attesa: si possono aprire una accanto all'altra (14/12/2026).
+            if (_modo == 'surrexi2' && _fotoInAttesa.length + _file2InAttesa.length >= 2 &&
+                _surrexi != null && ConfrontoAffiancato.attivo(_surrexi!.archivio))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _occupata ? null : () => _affianca(),
+                  icon: const Icon(Icons.vertical_split_outlined, size: 18),
+                  label: const Text('Apri affiancati e confronta'),
+                ),
               ),
             if (_file2InAttesa.isEmpty)
               if (_surrexi?.documento case final attivo? when _modo == 'surrexi2')

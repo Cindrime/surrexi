@@ -336,6 +336,7 @@ class UsoFunzioni {
     'confronto': 'Confronti tra risposte',
     'correzione': 'Correzioni in corsa',
     'condividi': 'Condividi con Mira',
+    'affianca': 'Confronti affiancati',
     'voce': 'Conversazioni a voce',
   };
 

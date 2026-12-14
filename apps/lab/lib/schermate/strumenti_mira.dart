@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:surrexi_core/surrexi_core.dart';
 
+import '../servizi/confronto_affiancato.dart';
 import '../servizi/strumenti_mira.dart';
 import '../tema.dart';
 
@@ -318,6 +319,18 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           value: (_a.leggi(Modello.kControllaProdotti) ?? '1') != '0',
           onChanged: (v) async {
             await _a.scrivi(Modello.kControllaProdotti, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.vertical_split_outlined),
+          title: const Text('Due cose affiancate'),
+          subtitle: const Text('Apri insieme due file, due foto, due risposte o due fonti della chat (sopra e sotto, '
+              'o di fianco col telefono girato) e chiedi a Mira di confrontarle. Si apre dal tasto sotto una risposta '
+              'o da «Apri affiancati» quando alleghi due file o due foto.'),
+          value: ConfrontoAffiancato.attivo(_a),
+          onChanged: (v) async {
+            await _a.scrivi(ConfrontoAffiancato.kAttivo, v ? '1' : '0');
             if (mounted) setState(() {});
           },
         ),
