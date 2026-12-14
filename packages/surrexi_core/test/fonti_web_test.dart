@@ -67,4 +67,27 @@ void main() {
     expect(MessaggioSalvato.daJson({'io': false, 't': 'x'}).fonti, isEmpty);
     expect(const MessaggioSalvato(false, 'x').toJson(), isNot(contains('fonti')));
   });
+
+  test('il passo della fonte viaggia col server e resta salvato (14/12/2026)', () {
+    final f = FonteWeb.daJson({
+      'titolo': 'Colosseo',
+      'url': 'https://esempio.it/colosseo',
+      'passo': 'Il biglietto intero costa 18 euro.',
+      'parole': ['biglietto', 'costa', 5],
+    })!;
+    expect(f.passo, 'Il biglietto intero costa 18 euro.');
+    expect(f.parole, ['biglietto', 'costa']);
+    final salvato = MessaggioSalvato.daJson(MessaggioSalvato(false, 'x [1]', fonti: [f]).toJson());
+    expect(salvato.fonti.single.passo, f.passo);
+    expect(salvato.fonti.single.parole, ['biglietto', 'costa']);
+    // Una fonte vecchia, senza passo, si legge come prima.
+    final vecchia = FonteWeb.daJson({'t': 'A', 'u': 'https://esempio.it/'})!;
+    expect(vecchia.passo, isNull);
+    expect(vecchia.toJson().containsKey('p'), isFalse);
+  });
+
+  test('il passo troppo lungo si taglia', () {
+    final f = FonteWeb.daJson({'u': 'https://esempio.it/', 'passo': 'a' * 2000})!;
+    expect(f.passo!.length, 700);
+  });
 }

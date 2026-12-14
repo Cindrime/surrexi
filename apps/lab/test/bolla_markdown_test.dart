@@ -39,4 +39,24 @@ void main() {
     expect(stileDi(t, 'Ricetta')!.fontWeight, FontWeight.w700);
     expect(foglie(t).map((f) => f.text).join(), s);
   });
+
+  test('[n] diventa un tocco solo se la risposta ha fonti', () {
+    final toccati = <int>[];
+    final con = testoFormattato('Costa 18 euro [1] e apre alle 9 [2].', base, suFonte: toccati.add);
+    final tocchi = foglie(con).where((s) => s.recognizer != null).toList();
+    expect(tocchi.map((s) => s.text), ['[1]', '[2]']);
+    (tocchi.first.recognizer as dynamic).onTap();
+    expect(toccati, [1]);
+    final senza = testoFormattato('Costa 18 euro [1].', base);
+    expect(foglie(senza).any((s) => s.recognizer != null), isFalse);
+    expect(piatto(senza), 'Costa 18 euro [1].');
+  });
+
+  test('il passo evidenzia le parole della domanda senza badare ad accenti e maiuscole', () {
+    final r = passoEvidenziato('Il Biglietto è già COSTATO 18 euro.', ['biglietto', 'costa'], base);
+    expect(piatto(r), 'Il Biglietto è già COSTATO 18 euro.');
+    expect(stileDi(r, 'Biglietto')?.fontWeight, FontWeight.w800);
+    expect(stileDi(r, 'COSTA')?.fontWeight, FontWeight.w800);
+    expect(piatto(passoEvidenziato('niente', const [], base)), 'niente');
+  });
 }

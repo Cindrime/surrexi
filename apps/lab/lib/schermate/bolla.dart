@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:surrexi_core/surrexi_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -195,7 +196,7 @@ List<_Pezzo> _conTabelle(String t) {
 
 /// Markdown semplice delle risposte (6/12/2026): **grassetto**, *corsivo*, `codice`,
 /// titoli con # ed elenchi con - o *. Prima gli asterischi comparivano così com'erano.
-TextSpan testoFormattato(String testo, TextStyle base) {
+TextSpan testoFormattato(String testo, TextStyle base, {void Function(int n)? suFonte}) {
   final righe = <InlineSpan>[];
   final linee = testo.split('\n');
   for (var n = 0; n < linee.length; n++) {
@@ -211,23 +212,30 @@ TextSpan testoFormattato(String testo, TextStyle base) {
       final elenco = RegExp(r'^(\s*)[-*+]\s+(.*)$').firstMatch(riga);
       if (elenco != null) riga = '${elenco.group(1)}• ${elenco.group(2)}';
     }
-    righe.addAll(_inline(riga, stile));
+    righe.addAll(_inline(riga, stile, suFonte));
     if (n < linee.length - 1) righe.add(const TextSpan(text: '\n'));
   }
   return TextSpan(style: base, children: righe);
 }
 
-List<InlineSpan> _inline(String riga, TextStyle stile) {
+List<InlineSpan> _inline(String riga, TextStyle stile, [void Function(int n)? suFonte]) {
   final out = <InlineSpan>[];
-  final re = RegExp(r'\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])|`([^`]+)`');
+  final re = RegExp(r'\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])|`([^`]+)`' + (suFonte != null ? r'|\[(\d{1,2})\]' : ''));
   var da = 0;
   for (final m in re.allMatches(riga)) {
     if (m.start > da) out.add(TextSpan(text: riga.substring(da, m.start)));
     if (m.group(1) != null || m.group(2) != null) {
-      out.add(TextSpan(children: _inline(m.group(1) ?? m.group(2)!, stile.copyWith(fontWeight: FontWeight.w700)),
+      out.add(TextSpan(children: _inline(m.group(1) ?? m.group(2)!, stile.copyWith(fontWeight: FontWeight.w700), suFonte),
           style: stile.copyWith(fontWeight: FontWeight.w700)));
     } else if (m.group(3) != null) {
       out.add(TextSpan(text: m.group(3), style: stile.copyWith(fontStyle: FontStyle.italic)));
+    } else if (suFonte != null && m.groupCount >= 5 && m.group(5) != null) {
+      // [n]: tocco = passo della fonte accanto alla risposta (14/12/2026).
+      final n = int.parse(m.group(5)!);
+      out.add(TextSpan(
+          text: '[$n]',
+          style: stile.copyWith(color: const Color(0xFF3B82F6), fontWeight: FontWeight.w600, fontSize: (stile.fontSize ?? 16) * .85),
+          recognizer: (TapGestureRecognizer()..onTap = () => suFonte(n))));
     } else {
       out.add(TextSpan(text: m.group(4), style: stile.copyWith(fontFamily: 'monospace')));
     }
@@ -254,9 +262,11 @@ class Bolla extends StatelessWidget {
   final bool inLettura;
   /// Apre la pagina Memoria dal segno «Ho usato dei ricordi».
   final VoidCallback? onApriMemoria;
+  /// Tocco su una fonte: apre il passo usato (interruttore in Strumenti di Mira).
+  final bool anteprimaFonti;
   const Bolla(this.msg,
       {super.key, this.onTieniPremuto, this.azioni, this.onRipetiFoto, this.scala = 1.0, this.mostraTempo = false,
-      this.onAscolta, this.inLettura = false, this.onApriMemoria});
+      this.onAscolta, this.inLettura = false, this.onApriMemoria, this.anteprimaFonti = true});
 
   Widget _testo(BuildContext context, Tinte t) {
     final x = msg;
@@ -266,15 +276,20 @@ class Bolla extends StatelessWidget {
         fontStyle: x.pensa ? FontStyle.italic : FontStyle.normal,
         color: x.pensa ? t.testo3 : t.testo);
     if (x.pensa || x.io) return Text(x.testo, style: stile);
-    if (!x.testo.contains('```') && !x.testo.contains('|')) return Text.rich(testoFormattato(x.testo, stile));
+    void Function(int)? suFonte = !x.inDiretta && anteprimaFonti && x.fonti.isNotEmpty
+        ? (n) {
+            if (n >= 1 && n <= x.fonti.length) mostraFonte(context, x.fonti[n - 1], n);
+          }
+        : null;
+    if (!x.testo.contains('```') && !x.testo.contains('|')) return Text.rich(testoFormattato(x.testo, stile, suFonte: suFonte));
     final pezzi = _pezzi(x.testo);
-    if (pezzi.length == 1 && !pezzi.first.codice && pezzi.first.tabella == null) return Text.rich(testoFormattato(x.testo, stile));
+    if (pezzi.length == 1 && !pezzi.first.codice && pezzi.first.tabella == null) return Text.rich(testoFormattato(x.testo, stile, suFonte: suFonte));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final p in pezzi)
         if (p.tabella != null)
           _Tabella(p.tabella!, stile: stile)
         else if (!p.codice)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text.rich(testoFormattato(p.testo, stile)))
+          Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text.rich(testoFormattato(p.testo, stile, suFonte: suFonte)))
         else if (p.lingua == 'grafico' && DatiGrafico.leggi(p.testo) != null)
           GraficoRisposta(DatiGrafico.leggi(p.testo)!, scala: scala)
         else if (p.lingua == 'grafico' && (x.inDiretta || !p.chiuso))
@@ -328,7 +343,7 @@ class Bolla extends StatelessWidget {
           child: Text(x.nota!, style: TextStyle(fontSize: 12.5 * scala, color: t.testo3)),
         ),
       _testo(context, t),
-      if (!x.io && x.fonti.isNotEmpty) _Fonti(x.fonti, scala: scala),
+      if (!x.io && x.fonti.isNotEmpty) _Fonti(x.fonti, scala: scala, anteprima: anteprimaFonti),
       if (!x.io && x.ricordi.isNotEmpty) _RicordiUsati(x.ricordi, scala: scala, onApri: onApriMemoria),
       if ((mostraTempo && x.ms != null) || (!x.io && onAscolta != null))
         Row(mainAxisSize: MainAxisSize.min, children: [
@@ -447,7 +462,8 @@ class _RicordiUsatiState extends State<_RicordiUsati> {
 class _Fonti extends StatelessWidget {
   final List<FonteWeb> fonti;
   final double scala;
-  const _Fonti(this.fonti, {this.scala = 1.0});
+  final bool anteprima;
+  const _Fonti(this.fonti, {this.scala = 1.0, this.anteprima = true});
 
   static String _sito(String url) {
     final h = Uri.tryParse(url)?.host ?? url;
@@ -472,7 +488,7 @@ class _Fonti extends StatelessWidget {
         for (var i = 0; i < fonti.length; i++)
           InkWell(
             borderRadius: BorderRadius.circular(8),
-            onTap: () => _apri(context, fonti[i].url),
+            onTap: () => anteprima && fonti[i].passo != null ? mostraFonte(context, fonti[i], i + 1) : _apri(context, fonti[i].url),
             onLongPress: () {
               Clipboard.setData(ClipboardData(text: fonti[i].url));
               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copiato'), duration: Duration(seconds: 1)));
@@ -652,4 +668,98 @@ class _FotoGrandeState extends State<_FotoGrande> {
       ]),
     );
   }
+}
+
+/// Il passo della pagina usato da Mira (14/12/2026): foglio accanto alla risposta con il
+/// testo già letto, il passo evidenziato e il link per aprire la pagina intera.
+Future<void> mostraFonte(BuildContext context, FonteWeb f, int n) {
+  final t = Tinte.di(context);
+  final colore = Theme.of(context).colorScheme.primary;
+  final sito = (Uri.tryParse(f.url)?.host ?? f.url).replaceFirst(RegExp(r'^www\.'), '');
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Fonte [$n]', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: t.testo3)),
+          const SizedBox(height: 2),
+          Text(f.titolo, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          Text(sito, style: TextStyle(fontSize: 12.5, color: t.testo3)),
+          const SizedBox(height: 12),
+          if (f.passo != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFE066).withValues(alpha: .22),
+                borderRadius: BorderRadius.circular(10),
+                border: Border(left: BorderSide(color: const Color(0xFFF5B800), width: 3)),
+              ),
+              child: SelectableText.rich(passoEvidenziato(f.passo!, f.parole, TextStyle(fontSize: 15, height: 1.4, color: t.testo))),
+            )
+          else
+            Text('Per questa fonte non ho un passo da mostrare: puoi aprire la pagina.', style: TextStyle(fontSize: 14, color: t.testo3)),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: const Text('Apri la pagina'),
+              style: FilledButton.styleFrom(backgroundColor: colore),
+              onPressed: () async {
+                final u = Uri.tryParse(f.url);
+                final ok = u != null && await launchUrl(u, mode: LaunchMode.externalApplication);
+                if (!ok && c.mounted) {
+                  ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content: Text('Non riesco ad aprire il link')));
+                }
+              },
+            ),
+          ),
+        ]),
+      ),
+    ),
+  );
+}
+
+/// Il passo con le parole della domanda in grassetto (senza badare ad accenti e maiuscole).
+TextSpan passoEvidenziato(String passo, List<String> parole, TextStyle stile) {
+  String norm(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp('[àáâä]'), 'a')
+      .replaceAll(RegExp('[èéêë]'), 'e')
+      .replaceAll(RegExp('[ìíîï]'), 'i')
+      .replaceAll(RegExp('[òóôö]'), 'o')
+      .replaceAll(RegExp('[ùúûü]'), 'u');
+  final basso = norm(passo);
+  final pezzi = <int>[];
+  for (final w in parole) {
+    final k = norm(w);
+    if (k.length < 3) continue;
+    for (var i = basso.indexOf(k); i >= 0; i = basso.indexOf(k, i + k.length)) {
+      pezzi..add(i)..add(i + k.length);
+    }
+  }
+  if (pezzi.isEmpty) return TextSpan(text: passo, style: stile);
+  // Unisce gli intervalli sovrapposti.
+  final iv = <List<int>>[for (var i = 0; i < pezzi.length; i += 2) [pezzi[i], pezzi[i + 1]]]..sort((a, b) => a[0].compareTo(b[0]));
+  final u = <List<int>>[];
+  for (final x in iv) {
+    if (u.isNotEmpty && x[0] <= u.last[1]) {
+      if (x[1] > u.last[1]) u.last[1] = x[1];
+    } else {
+      u.add([x[0], x[1]]);
+    }
+  }
+  final out = <InlineSpan>[];
+  var da = 0;
+  for (final x in u) {
+    if (x[0] > da) out.add(TextSpan(text: passo.substring(da, x[0])));
+    out.add(TextSpan(text: passo.substring(x[0], x[1]), style: stile.copyWith(fontWeight: FontWeight.w800)));
+    da = x[1];
+  }
+  if (da < passo.length) out.add(TextSpan(text: passo.substring(da)));
+  return TextSpan(style: stile, children: out);
 }

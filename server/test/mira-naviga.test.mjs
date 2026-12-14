@@ -87,7 +87,7 @@ test('la chat usa le pagine lette dal telefono senza cercare dal server', async 
   assert.equal(log.pod[0].ricercaTelefono, undefined);
   assert.match(log.pod[0].ricercaServer, /\[1\] Negozio — https:\/\/negozio\.it\/pixel \(pagina letta\)\nIl Pixel 11 costa 899 euro/);
   assert.match(log.pod[0].ricercaServer, /cita la fonte con il suo numero/);
-  assert.match(await r.text(), /^data: \{"fonti":\[\{"titolo":"Negozio","url":"https:\/\/negozio\.it\/pixel"\}\]\}/);
+  assert.match(await r.text(), /^data: \{"fonti":\[\{"titolo":"Negozio","url":"https:\/\/negozio\.it\/pixel","passo":"Il Pixel 11 costa 899 euro da oggi\.","parole":\["pixel"\]\}\]\}/);
 });
 
 test('se il telefono ha deciso di non cercare, il server non cerca', async t => {

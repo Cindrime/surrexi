@@ -226,6 +226,9 @@ class Modello {
   /// Navigazione autonoma (14/12/2026): Mira sceglie a ogni giro cosa aprire, se
   /// seguire un link o cercare ancora, e quando fermarsi. Acceso di default.
   static const kNavigaAutonoma = 'naviga-autonoma';
+  /// Tocco su una fonte [n]: mostra il passo usato accanto alla risposta (acceso di default).
+  static const kFontePassi = 'fonte-passi';
+  bool get fontePassi => (_archivio.leggi(kFontePassi) ?? '1') != '0';
   bool get navigaAutonoma => (_archivio.leggi(kNavigaAutonoma) ?? '1') != '0';
 
   /// Un giro della navigazione autonoma: Mira legge il diario e sceglie il passo.

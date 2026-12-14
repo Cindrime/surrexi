@@ -98,7 +98,7 @@ test('il modello decide di cercare e la query passa al motore di ricerca', async
   assert.equal(log.decisioni[0].max_tokens,48);
   assert.deepEqual(log.wiki.filter(Boolean),['prezzo iPhone 18 Pro Italia']);
   assert.match(log.pod[0].ricercaServer,/Testo della voce/);
-  assert.match(await r.text(),/^data: \{"fonti":\[\{"titolo":"Voce prezzo iPhone 18 Pro Italia","url":"https:\/\/it.wikipedia.org\/wiki\/Voce"\}\]\}/);
+  assert.match(await r.text(),/^data: \{"fonti":\[\{"titolo":"Voce prezzo iPhone 18 Pro Italia","url":"https:\/\/it.wikipedia.org\/wiki\/Voce"[,}]/);
 });
 
 test('se il modello dice di non cercare, nessuna ricerca', async t => {
