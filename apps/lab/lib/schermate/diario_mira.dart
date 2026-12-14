@@ -5,13 +5,21 @@ import 'package:surrexi_core/surrexi_core.dart';
 /// «cosa ho imparato oggi su di te?». Resta solo su questo telefono; si rilegge e si cancella una pagina alla volta.
 class SchermataDiarioMira extends StatefulWidget {
   final Surrexi surrexi;
-  const SchermataDiarioMira(this.surrexi, {super.key});
+  /// Aperta da «cosa ho imparato oggi su di te?» in chat: scrive subito la pagina di oggi.
+  final bool scriviSubito;
+  const SchermataDiarioMira(this.surrexi, {this.scriviSubito = false, super.key});
   @override
   State<SchermataDiarioMira> createState() => _SchermataDiarioMiraState();
 }
 
 class _SchermataDiarioMiraState extends State<SchermataDiarioMira> {
   bool _scrive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.scriviSubito && widget.surrexi.diario.attivo) WidgetsBinding.instance.addPostFrameCallback((_) => _chiedi());
+  }
 
   Future<void> _chiedi() async {
     setState(() => _scrive = true);

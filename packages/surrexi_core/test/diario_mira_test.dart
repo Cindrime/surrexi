@@ -53,4 +53,12 @@ void main() {
     await DiarioMira(arc).aggiungi('2026-12-14', 'Ciao', const []);
     expect(DiarioMira(arc).pagine.single.dataLeggibile, '14/12/2026');
   });
+
+  test('Riconosce la richiesta del diario in chat', () {
+    expect(DiarioMira.richiedeDiario('Cosa ho imparato oggi su di te?'), isTrue);
+    expect(DiarioMira.richiedeDiario('che cosa ho imparato oggi su di te'), isTrue);
+    expect(DiarioMira.richiedeDiario('Apri il diario di Mira'), isTrue);
+    expect(DiarioMira.richiedeDiario('cosa ho mangiato oggi?'), isFalse);
+    expect(DiarioMira.richiedeDiario('spiegami cosa ho imparato oggi a scuola'), isFalse);
+  });
 }

@@ -42,6 +42,15 @@ class DiarioMira {
   final Archivio _a;
   DiarioMira(this._a);
 
+  /// «Cosa ho imparato oggi su di te?» scritto in chat (anche con parole vicine).
+  static bool richiedeDiario(String domanda) {
+    final t = domanda.toLowerCase().trim().replaceFirst(RegExp(r'[?!.]+$'), '').trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (t.contains('diario di mira') || t == 'apri il diario' || t == 'scrivi il diario') return true;
+    return RegExp(r'^(mira,? )?(allora,? )?(cosa|che cosa|che|quali cose) (hai )?(ho )?(imparato|capito|scoperto) (oggi )?(di me|su di me|su di te)( oggi)?$').hasMatch(t) ||
+        t == 'cosa ho imparato oggi su di te' ||
+        t == 'che cosa ho imparato oggi su di te';
+  }
+
   /// Acceso di default: l'utente lo spegne dalla pagina Diario.
   bool get attivo => _a.leggi(_kAttivo) != '0';
   Future<void> impostaAttivo(bool v) => _a.scrivi(_kAttivo, v ? '1' : '0');

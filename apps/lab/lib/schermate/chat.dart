@@ -37,6 +37,7 @@ import 'foto_ritaglio.dart';
 import 'grafico.dart';
 import 'pagina_verbale.dart';
 import 'menu_chat.dart';
+import 'diario_mira.dart';
 import 'memoria_personale.dart';
 import 'piano.dart';
 import 'pod.dart';
@@ -519,10 +520,19 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<bool> _comandoPersonale(MemoriaPersonale memoria, String q) async {
     final comando = q.trim().toLowerCase().replaceFirst(RegExp(r'[.?!]$'), '');
-    if (!MemoriaPersonale.richiedeElenco(q) && comando != 'dimentica questo') return false;
+    final diario = DiarioMira.richiedeDiario(q) && _surrexi != null;
+    if (!diario && !MemoriaPersonale.richiedeElenco(q) && comando != 'dimentica questo') return false;
     _ctl.clear();
     await _imp?.salvaBozza('');
     if (!mounted) return true;
+    if (diario) {
+      if (!_surrexi!.diario.attivo) {
+        _avviso('Il Diario di Mira è spento.');
+      } else {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SchermataDiarioMira(_surrexi!, scriviSubito: true)));
+      }
+      return true;
+    }
     if (!memoria.attiva) {
       _avviso('La memoria personale è spenta.');
     } else if (comando == 'dimentica questo' && memoria.voci.any((v) => v.id == _ultimaVoce)) {

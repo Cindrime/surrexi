@@ -131,11 +131,11 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
                       await memoria.cancella(voce.id);
                       if (mounted) setState(() {});
                     })),
-          if (attiva && voci != null && voci.isNotEmpty || (widget.quaderno?.note.isNotEmpty ?? false))
+          if (attiva && voci != null && voci.isNotEmpty || (widget.quaderno?.note.isNotEmpty ?? false) || (widget.surrexi?.diario.pagine.isNotEmpty ?? false))
             ListTile(
                 leading: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent),
                 title: const Text('Cancella tutta la memoria', style: TextStyle(color: Colors.redAccent)),
-                subtitle: const Text('Voci personali, quaderno e ricordi delle chat passate. Le chat restano.'),
+                subtitle: const Text('Voci personali, quaderno, diario e ricordi delle chat passate. Le chat restano.'),
                 onTap: _cancellaTutto),
         ]));
   }
@@ -145,7 +145,7 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
         context: context,
         builder: (ctx) => AlertDialog(
               title: const Text('Cancellare tutta la memoria?'),
-              content: const Text('Mira dimentica le voci personali, le note del quaderno e i ricordi per significato. Non si può annullare.'),
+              content: const Text('Mira dimentica le voci personali, le note del quaderno, le pagine del diario e i ricordi per significato. Non si può annullare.'),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
                 FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Cancella tutto')),
@@ -154,6 +154,7 @@ class _PaginaMemoriaPersonaleState extends State<PaginaMemoriaPersonale> {
     if (ok != true) return;
     await widget.memoria.cancellaTutte();
     await widget.quaderno?.cancellaTutto();
+    await widget.surrexi?.diario.cancellaTutte();
     widget.significato?.eliminaTutto();
     if (!mounted) return;
     setState(() {});
