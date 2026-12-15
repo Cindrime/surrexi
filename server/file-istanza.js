@@ -5,8 +5,9 @@ import {gql} from './runpod.js';
 
 const J=(o,status=200)=>Response.json(o,{status,headers:{'cache-control':'no-store'}});
 const lavoro=tipo=>({id:crypto.randomUUID(),tipo});
-export const MODELLI=['surrexi','mira','entrambe'];
-export const modelliValidi=m=>MODELLI.includes(m)?m:'entrambe';
+// Dal 15/12/2026 le macchine caricano solo Mira: i vecchi valori «surrexi» e «entrambe» contano come «mira».
+export const MODELLI=['mira'];
+export const modelliValidi=()=>'mira';
 export const INTERVALLO_BACKUP_MIN=30;
 export async function associaVolume(tx,p,key) {
   const volume=chiaveVolume(p);

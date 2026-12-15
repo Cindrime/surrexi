@@ -1,27 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Cosa caricare su una macchina appena comprata (RunPod o Thunder).
-const modelliMacchina = {
-  'entrambe': 'Surrexi e Mira',
-  'surrexi': 'Solo Surrexi',
-  'mira': 'Solo Mira',
-};
-String nomeModelli(String m) => switch (m) { 'surrexi' => 'Surrexi', 'mira' => 'Mira', _ => 'Surrexi e Mira' };
-
-Future<String?> scegliModelli(BuildContext context) => showDialog<String>(
-    context: context,
-    builder: (ctx) => SimpleDialog(
-          title: const Text('Cosa caricare sulla nuova macchina?'),
-          children: [
-            for (final e in modelliMacchina.entries)
-              SimpleDialogOption(
-                  onPressed: () => Navigator.pop(ctx, e.key),
-                  child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(e.value))),
-            const Padding(
-                padding: EdgeInsets.fromLTRB(24, 4, 24, 8),
-                child: Text('La chat non scelta resta sulla macchina dove si trova ora.', style: TextStyle(fontSize: 12))),
-          ],
-        ));
+/// Su ogni macchina nuova si carica solo Mira (dal 15/12/2026 non c'è più altro modello).
+const modelloMacchina = 'mira';
+String nomeModelli(String m) => 'Mira';
+Future<String?> scegliModelli(BuildContext context) async => modelloMacchina;
 
 /// Data e ora locali, per esempio «05/12/2026 21:43».
 String dataOra(String? iso) {

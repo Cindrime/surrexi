@@ -120,7 +120,7 @@ void main() {
             await Future<void>.delayed(const Duration(milliseconds: 500));
           }, () => client));
       await tester.pump();
-      expect(find.byTooltip('Seleziona personalità: Mira'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Mira'), findsOneWidget);
     }
 
     Future<void> invia(String testo) async {

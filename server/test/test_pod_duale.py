@@ -29,11 +29,11 @@ class PodDuale(unittest.TestCase):
             sys.modules, {'torch':MagicMock(), 'transformers':MagicMock()}
         ), patch('threading.Thread.start'):
             spec.loader.exec_module(modulo)
-        with TestClient(modulo.app) as client, patch.object(modulo, '_rispondi', return_value={'modello':'classico'}), patch.dict(
-            os.environ, {'SURREXI2_TOKEN':'test'}
-        ):
+        with TestClient(modulo.app) as client, patch.dict(os.environ, {'SURREXI2_TOKEN':'test'}):
             body = {'messages':[{'role':'user','content':'ciao'}]}
-            self.assertEqual(client.post('/v1/chat/completions',json=body).json(),{'modello':'classico'})
+            # La chat classica del vecchio modello non esiste più.
+            self.assertEqual(client.post('/v1/chat/completions',json=body).status_code,404)
+            self.assertEqual(client.post('/enigmi/completions',json=body).status_code,404)
             self.assertEqual(client.get('/v1/surrexi2/gateway').json(),{'gateway':'surrexi2'})
             up = MagicMock()
             up.read.return_value = b'{"modello":"Qwen4"}'
@@ -43,7 +43,7 @@ class PodDuale(unittest.TestCase):
                 self.assertEqual(r.json(),{'modello':'Qwen4'})
                 self.assertEqual(richiesta.call_args.args[0].full_url,'http://127.0.0.1:8086/v1/chat/completions')
 
-    def test_thunder_verifica_entrambi_i_modelli_e_il_percorso_privato(self):
+    def test_thunder_verifica_mira_e_il_percorso_privato(self):
         import io
         spec = importlib.util.spec_from_file_location('server_thunder_test', POD/'aehtra_server.py')
         modulo = importlib.util.module_from_spec(spec)
@@ -55,16 +55,16 @@ class PodDuale(unittest.TestCase):
                 self.assertEqual(client.get('/salute').status_code,404)
                 self.assertEqual(client.get('/classica/salute').status_code,200)
                 self.assertEqual(client.get('/classica/lotto/avvia').status_code,404)
+                self.assertEqual(client.post('/classica/v1/chat/completions',json={}).status_code,404)
                 url='/v1/surrexi2/pronto'
                 self.assertEqual(client.get(url).status_code,403)
                 headers={'x-surrexi2-token':'seconda'}
                 self.assertEqual(client.get(url,headers=headers).status_code,503)
-                modulo._stato['pronto']=True
-                # Solo Surrexi pronta: il server lo sa e attende Mira solo se è stata scelta.
+                # Mira non ancora pronta: 503; pronta: lo dice il server di llama.
                 with patch.object(modulo.urllib.request,'urlopen',return_value=io.BytesIO(b'{"data":[{"id":"altro"}]}')):
-                    self.assertEqual(client.get(url,headers=headers).json(),{'surrexi':True,'qwen4':False})
+                    self.assertEqual(client.get(url,headers=headers).status_code,503)
                 with patch.object(modulo.urllib.request,'urlopen',return_value=io.BytesIO(b'{"data":[{"id":"Qwen4-35B-A3B"}]}')):
-                    self.assertEqual(client.get(url,headers=headers).json(),{'surrexi':True,'qwen4':True})
+                    self.assertEqual(client.get(url,headers=headers).json(),{'qwen4':True})
 
     def test_gateway_rifiuta_chiave_di_altro_pod(self):
         app = FastAPI()
@@ -78,7 +78,7 @@ class PodDuale(unittest.TestCase):
             up.assert_called_once()
 
     def test_strati_gpu_e_programma_gia_compilato(self):
-        for modelli, libera, strati in [('mira', '20000', '-ngl 999'), ('entrambe', '40000', '-ngl 999'), ('entrambe', '12000', '-ngl 10')]:
+        for modelli, libera, strati in [('mira', '20000', '-ngl 999'), ('mira', '12000', '-ngl 999')]:
             with self.subTest(modelli=modelli, libera=libera), tempfile.TemporaryDirectory() as tmp:
                 work = Path(tmp)
                 script = work/'surrexi2_avvio.sh'

@@ -50,8 +50,6 @@ void main() {
 
     await tester.tap(find.text('Acquista su Thunder Compute'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Solo Mira'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('A6000'));
     await tester.pumpAndSettle();
     expect(find.textContaining('carica Mira'), findsOneWidget);
@@ -86,7 +84,7 @@ void main() {
     expect(find.text('Preparazione annullata e istanza chiusa.'), findsOneWidget);
   });
 
-  testWidgets('la scelta di Surrexi o Mira compare anche se Thunder non dà GPU', (tester) async {
+  testWidgets('se Thunder non dà GPU si vede il motivo (si carica solo Mira, senza scelta)', (tester) async {
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: SingleChildScrollView(
@@ -97,9 +95,6 @@ void main() {
       aggiorna: () async {},
     )))));
     await tester.tap(find.text('Acquista su Thunder Compute'));
-    await tester.pumpAndSettle();
-    expect(find.text('Cosa caricare sulla nuova macchina?'), findsOneWidget);
-    await tester.tap(find.text('Surrexi e Mira'));
     await tester.pumpAndSettle();
     expect(find.text('Su Thunder manca il template'), findsOneWidget);
   });

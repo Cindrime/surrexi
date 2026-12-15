@@ -148,7 +148,7 @@ async function crea(chiave, j, archivio,verifica) {
   if (!p || !p.id) { await archivio.annullaOrdine(); return J({ errore: "RunPod non ha creato il pod (GPU non disponibile in questo momento?)." }, 409); }
   await archivio.preparaIstanza({...ordine,id:p.id});
   return J({ ok: true, pod: { id: p.id, nome: p.name || nome, gpu: (p.machine && p.machine.gpuDisplayName) || gpu, stato: p.desiredStatus || "RUNNING" },
-    nota: ({surrexi:"Il pod parte acceso, ripristina i file da Hugging Face e carica Surrexi. ",mira:"Il pod parte acceso, ripristina i file da Hugging Face e carica Mira. ",entrambe:"Il pod parte acceso, ripristina i file da Hugging Face e carica Surrexi e Mira. "})[ordine.modelli]+"La chat passa qui quando è pronta. Il costo decorre dalla creazione." });
+    nota: "Il pod parte acceso, ripristina i file da Hugging Face e carica Mira. "+"La chat passa qui quando è pronta. Il costo decorre dalla creazione." });
 }
 
 async function elimina(chiave, j, archivio) {

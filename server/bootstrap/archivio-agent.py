@@ -140,7 +140,7 @@ def ferma(proc):
 
 
 def avvia(p):
-    env = {**os.environ, "SURREXI_MODELLI": p.get("modelli") or "entrambe"}
+    env = {**os.environ, "SURREXI_MODELLI": "mira"}
     return subprocess.Popen(["bash", str(Path(__file__).with_name("inferenza.sh"))], start_new_session=True, env=env)
 
 
