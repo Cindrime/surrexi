@@ -254,6 +254,7 @@ class _ChatPageState extends State<ChatPage> {
     });
     _caricaCoda();
     _riprendiLavori();
+    AvvisoFineLavoro.installa(a);
     _aggiornaTema();
     _giu(anima: false);
     _controllaModello();

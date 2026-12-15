@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:surrexi_core/surrexi_core.dart';
+import 'package:timezone/data/latest_10y.dart' as tzdati;
 import 'package:timezone/timezone.dart' as tz;
 
 /// Promemoria di Mira come notifiche locali (6/12/2026): «ricordami alle 18 di…»
@@ -33,6 +34,30 @@ class PromemoriaLocali {
 
   static Future<bool> _pronti() => _pronto ??= _inizializza();
 
+  static tz.Location? _fuso;
+
+  /// Fuso del telefono per i promemoria che si ripetono (15/12/2026): così «ogni giorno alle 8»
+  /// resta alle 8 anche col cambio dell'ora. Si sceglie il fuso con gli stessi scarti dall'ora
+  /// universale del telefono in inverno e in estate (prima Roma), senza pacchetti in più.
+  static tz.Location fusoLocale() {
+    if (_fuso != null) return _fuso!;
+    try {
+      tzdati.initializeTimeZones();
+      final anno = DateTime.now().year;
+      final inverno = DateTime(anno, 1, 15, 12).timeZoneOffset, estate = DateTime(anno, 7, 15, 12).timeZoneOffset;
+      bool va(tz.Location l) =>
+          tz.TZDateTime(l, anno, 1, 15, 12).timeZoneOffset == inverno && tz.TZDateTime(l, anno, 7, 15, 12).timeZoneOffset == estate;
+      for (final nome in const ['Europe/Rome', 'Europe/Bucharest', 'Europe/London', 'America/New_York']) {
+        final l = tz.getLocation(nome);
+        if (va(l)) return _fuso = l;
+      }
+      for (final l in tz.timeZoneDatabase.locations.values) {
+        if (va(l)) return _fuso = l;
+      }
+    } catch (_) {}
+    return _fuso = tz.UTC;
+  }
+
   static Future<bool> _permesso() async {
     final ios = _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
     if (ios != null) return await ios.requestPermissions(alert: true, sound: true, badge: true) ?? false;
@@ -53,8 +78,17 @@ class PromemoriaLocali {
       final id = (DateTime.now().microsecondsSinceEpoch ~/ 1000) % 0x7fffffff;
       await _plugin.zonedSchedule(
         id: id,
-        // L'istante esatto in UTC: vale qualunque sia il fuso del telefono.
-        scheduledDate: tz.TZDateTime.from(r.quando.toUtc(), tz.UTC),
+        // Una volta sola: l'istante esatto in UTC, vale qualunque sia il fuso del telefono.
+        // Ripetuto: l'ora sull'orologio nel fuso del telefono, così il cambio dell'ora non la sposta.
+        scheduledDate: r.ripeti == null
+            ? tz.TZDateTime.from(r.quando.toUtc(), tz.UTC)
+            : tz.TZDateTime(fusoLocale(), r.quando.year, r.quando.month, r.quando.day, r.quando.hour, r.quando.minute),
+        matchDateTimeComponents: switch (r.ripeti) {
+          'giorno' => DateTimeComponents.time,
+          'settimana' => DateTimeComponents.dayOfWeekAndTime,
+          'mese' => DateTimeComponents.dayOfMonthAndTime,
+          _ => null,
+        },
         notificationDetails: const NotificationDetails(
           iOS: DarwinNotificationDetails(presentAlert: true, presentBanner: true, presentList: true, presentSound: true),
           android: AndroidNotificationDetails('promemoria', 'Promemoria',
@@ -63,7 +97,7 @@ class PromemoriaLocali {
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         title: 'Promemoria di Mira',
         body: r.testo,
-        payload: r.quando.toIso8601String(),
+        payload: r.ripeti == null ? r.quando.toIso8601String() : '${r.quando.toIso8601String()}|${r.ripeti}',
       );
       return null;
     } catch (e) {
@@ -79,8 +113,16 @@ class PromemoriaLocali {
       final adesso = DateTime.now();
       final lista = [
         for (final p in await _plugin.pendingNotificationRequests())
-          PromemoriaInAttesa(p.id, p.body ?? '', DateTime.tryParse(p.payload ?? '')),
-      ]..removeWhere((p) => p.quando != null && p.quando!.isBefore(adesso.subtract(const Duration(minutes: 1))));
+          if ((p.payload ?? '').split('|') case final parti)
+            PromemoriaInAttesa(
+                p.id,
+                p.body ?? '',
+                // Per quelli che si ripetono si mostra la prossima volta, non la prima.
+                DateTime.tryParse(parti.first) == null || parti.length < 2
+                    ? DateTime.tryParse(parti.first)
+                    : RichiestaPromemoria.prossimaDopo(DateTime.parse(parti.first), parti[1], adesso.subtract(const Duration(minutes: 1))),
+                ripeti: parti.length > 1 ? parti[1] : null),
+      ]..removeWhere((p) => p.ripeti == null && p.quando != null && p.quando!.isBefore(adesso.subtract(const Duration(minutes: 1))));
       lista.sort((a, b) => (a.quando ?? adesso).compareTo(b.quando ?? adesso));
       return lista;
     } catch (_) {
@@ -97,5 +139,6 @@ class PromemoriaInAttesa {
   final int id;
   final String testo;
   final DateTime? quando;
-  const PromemoriaInAttesa(this.id, this.testo, this.quando);
+  final String? ripeti;
+  const PromemoriaInAttesa(this.id, this.testo, this.quando, {this.ripeti});
 }

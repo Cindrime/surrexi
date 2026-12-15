@@ -6,6 +6,7 @@ import {chiaveVolume} from './archivio-file.js';
 // le sue chiavi (ingresso «Verifica» del gioco) e da lì in poi si leggono e scrivono solo qui.
 import { DurableObject } from "cloudflare:workers";
 import { COPPIE_CALIBRA, RIPETUTE_CALIBRA } from "./calibra.js";
+import { destinazioneChat2 } from "./destinazione-chat2.js";
 import { idPodDaUrl, leggiStoricoCosti, riconciliaPod, podUrlAggiornato, spegniSeAcceso, spegniMiraSeInattiva, storicoAdd, inviaNotifichePush } from "./pod.js";
 
 import {gql} from "./runpod.js";
@@ -124,6 +125,52 @@ export class Dati extends DurableObject {
     if (mira) return null;
     const p = await st.get("istanzaAttiva");
     return p ? {provider:p.provider,id:p.id,token:p.token,...(p.accesso?{accesso:p.accesso}:{}),ultimoUso:await ultimoUso()} : null;
+  }
+  // ---- Lavori seguiti (15/12/2026): immagini e video di Mira rimasti in coda mentre l'app è chiusa.
+  // L'allarme chiede al pod a che punto sono e manda una notifica push quando sono pronti.
+  async seguiLavoro(v) {
+    const st = this.ctx.storage;
+    if (!/^[0-9a-f]{12}$/.test(String(v?.lavoro || "")) || !["video", "immagine"].includes(v?.tipo)) return false;
+    if ((await st.list({ prefix: "seguito:" })).size >= 20) return false;
+    await st.put("seguito:" + v.lavoro, { tipo: v.tipo, lavoro: v.lavoro, testo: String(v.testo || "").slice(0, 120), creato: Date.now() });
+    const al = await st.getAlarm();
+    if (!al || al > Date.now() + 30000) await st.setAlarm(Date.now() + 30000);
+    return true;
+  }
+  async smettiDiSeguire(lavoro) {
+    if (/^[0-9a-f]{12}$/.test(String(lavoro || ""))) await this.ctx.storage.delete("seguito:" + lavoro);
+  }
+  // true se resta qualche lavoro da seguire.
+  async controllaSeguiti() {
+    const st = this.ctx.storage, seguiti = [...(await st.list({ prefix: "seguito:" })).values()];
+    if (!seguiti.length) return false;
+    let pod = null;
+    try { pod = (await this.chatAttiva({ sfondo: true })) || (await destinazioneChat2(this.env, { sfondo: true })); } catch (e) {}
+    const cx = this.cxPod();
+    for (const l of seguiti) {
+      if (Date.now() - l.creato > 3 * 3600 * 1000) { await st.delete("seguito:" + l.lavoro); continue; }
+      if (!pod?.token) continue;
+      const thunder = pod.provider === "thunder" && /^[a-z0-9](?:[a-z0-9-]{4,38}[a-z0-9])$/i.test(pod.id);
+      if (!thunder && !/^[a-z0-9]{1,40}$/.test(pod.id)) continue;
+      const host = thunder ? pod.id + "-8000.thundercompute.net" : pod.id + "-8000.proxy.runpod.net";
+      let r;
+      try {
+        r = await fetch("https://" + host + (l.tipo === "video" ? "/v1/surrexi2/video" : "/v1/surrexi2/immagini"), {
+          method: "POST", redirect: "manual", body: JSON.stringify({ lavoro: l.lavoro }),
+          headers: { "content-type": "application/json", "x-surrexi2-token": pod.token }, signal: AbortSignal.timeout(20000),
+        });
+      } catch (e) { continue; } // ancora al lavoro o macchina lenta: si riprova al prossimo giro
+      try { await r.body?.cancel(); } catch (e) {}
+      const cosa = l.tipo === "video" ? "Il video" : "L'immagine";
+      if (r.status === 200) {
+        await st.delete("seguito:" + l.lavoro);
+        await inviaNotifichePush(cx, cosa + " di Mira è pronto", (l.testo ? "«" + l.testo + "»: " : "") + "apri Mira per vederlo.");
+      } else if ((r.status === 503 && l.tipo === "video") || r.status === 404) {
+        await st.delete("seguito:" + l.lavoro);
+        if (r.status === 503) await inviaNotifichePush(cx, cosa + " di Mira non è riuscito", "Apri Mira per vedere cosa è successo e riprovare.");
+      }
+    }
+    return (await st.list({ prefix: "seguito:", limit: 1 })).size > 0;
   }
   async pianoFile(key,msg) { return pianoDisco(this.ctx.storage,this.env,key,msg); }
   async permessoFile(key) {
@@ -311,6 +358,10 @@ export class Dati extends DurableObject {
   async alarm() {
     const st=this.ctx.storage;
     if (await eliminaVerificata(st,this.env)) return;
+    // Lavori seguiti: finché ce n'è uno si ricontrolla ogni 30 secondi (gli altri controlli restano come prima).
+    let seguiti = false;
+    try { seguiti = await this.controllaSeguiti(); } catch (e) {}
+    if (seguiti) await st.setAlarm(Date.now() + 30000);
     try { await pianificaBackup(st); } catch { /* Riprova al prossimo allarme. */ }
     const ordine=await st.get("ordineIstanza");
     if (ordine) {
@@ -332,6 +383,12 @@ export class Dati extends DurableObject {
       try { await controllaIstanza(st,this.env); } catch { /* Il prossimo allarme riprova. */ }
       if (await st.get("istanzaInAttesa")) return;
     }
+    // Con soli lavori seguiti i controlli pesanti (RunPod, spegnimenti) restano ogni 5 minuti al massimo.
+    if (seguiti) {
+      const pieno = (await st.get("ultimoControlloPieno")) || 0;
+      if (Date.now() - pieno < 5 * 60 * 1000) return;
+      await st.put("ultimoControlloPieno", Date.now());
+    }
     const cx = this.cxPod();
     try { await riconciliaPod(cx, true); } catch (e) {}
     try {
@@ -351,7 +408,7 @@ export class Dati extends DurableObject {
       }
     } catch (e) {}
     // Con una macchina Thunder accesa si controlla ogni 5 minuti, così si spegne in tempo.
-    await this.ctx.storage.setAlarm(Date.now() + (await thunderAccesa(st) ? 5 : 15) * 60 * 1000);
+    await this.ctx.storage.setAlarm(seguiti ? Date.now() + 30000 : Date.now() + (await thunderAccesa(st) ? 5 : 15) * 60 * 1000);
   }
 
   // Diagnosi leggera (nessun dato sensibile): serve a controllare che l'allarme del pod giri.

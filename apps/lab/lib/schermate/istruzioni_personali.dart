@@ -86,13 +86,18 @@ class _PaginaPromemoriaState extends State<PaginaPromemoria> {
                 const ListTile(
                   title: Text('Nessun promemoria in attesa'),
                   subtitle: Text('Scrivi a Mira, per esempio: «ricordami alle 18 di chiamare Marco» '
-                      'oppure «ricordami domani alle 9 di portare il pane».'),
+                      'oppure «ricordami domani alle 9 di portare il pane». Si possono anche ripetere: '
+                      '«ricordami ogni lunedì alle 9 di…», «ogni giorno alle 8», «il 5 di ogni mese».'),
                 ),
               for (final p in lista)
                 ListTile(
-                  leading: const Icon(Icons.alarm),
+                  leading: Icon(p.ripeti == null ? Icons.alarm : Icons.repeat),
                   title: Text(p.testo),
-                  subtitle: p.quando == null ? null : Text(RichiestaPromemoria.descriviQuando(p.quando!, adesso)),
+                  subtitle: p.quando == null
+                      ? null
+                      : Text(p.ripeti == null
+                          ? RichiestaPromemoria.descriviQuando(p.quando!, adesso)
+                          : '${RichiestaPromemoria.descriviRipeti(p.quando!, p.ripeti!)} · prossima volta ${RichiestaPromemoria.descriviQuando(p.quando!, adesso)}'),
                   trailing: IconButton(
                     tooltip: 'Cancella promemoria',
                     icon: const Icon(Icons.delete_outline),

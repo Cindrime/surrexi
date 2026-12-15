@@ -216,6 +216,25 @@ class Modello {
   static const kControllaProdotti = 'mira-controlla-prodotti';
   bool get controllaProdotti => _archivio.leggi(kControllaProdotti) != '0';
 
+  /// Notifica quando un'immagine o un video finisce con l'app chiusa (15/12/2026): l'app passa
+  /// al server i lavori in coda quando va in secondo piano. Acceso di default.
+  static const kAvvisoFineLavoro = 'mira-avviso-fine-lavoro';
+  bool get avvisoFineLavoro => _archivio.leggi(kAvvisoFineLavoro) != '0';
+
+  /// Chiede al server di seguire un lavoro in coda ([smetti]: l'app è tornata aperta e lo segue da sé).
+  Future<bool> seguiLavoro(String tipo, String lavoro, {String testo = '', bool smetti = false}) async {
+    try {
+      final r = await _http
+          .post(Uri.parse('$serverBase/api/surrexi/segui-lavoro'), headers: _intestazioniAutomatiche,
+              body: jsonEncode({'tipo': tipo, 'lavoro': lavoro, if (smetti) 'smetti': true,
+                if (!smetti) 'testo': testo.length > 120 ? testo.substring(0, 120) : testo}))
+          .timeout(const Duration(seconds: 10));
+      return r.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Ricordi usati per l'ultima risposta di [chiedi]: voci personali, note del quaderno
   /// e scambi di chat passate, già in forma leggibile («Ricordo: …», «Nota: …», «Chat: …»).
   List<String> ultimiRicordi = const [];

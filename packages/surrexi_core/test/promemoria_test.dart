@@ -74,4 +74,39 @@ void main() {
     expect(r.conferma(adesso), contains('«Portare il pane» domani alle 09:00'));
     expect(RichiestaPromemoria.descriviQuando(DateTime(2026, 12, 20, 8), adesso), 'domenica 20 dicembre alle 08:00');
   });
+
+  test('promemoria che si ripetono (15/12/2026)', () {
+    // adesso = domenica 6 dicembre 2026, 15:42
+    final g = p('ricordami ogni giorno alle 8 di prendere la pillola')!;
+    expect(g.ripeti, 'giorno');
+    expect(g.quando, DateTime(2026, 12, 7, 8));
+    expect(g.testo, 'Prendere la pillola');
+    expect(g.conferma(adesso), contains('ogni giorno alle 08:00'));
+    final s = p('ricordami ogni lunedì alle 9 di portare fuori la spazzatura')!;
+    expect(s.ripeti, 'settimana');
+    expect(s.quando, DateTime(2026, 12, 7, 9));
+    expect(s.testo, 'Portare fuori la spazzatura');
+    expect(s.conferma(adesso), contains('ogni lunedì alle 09:00'));
+    // Oggi è domenica ma l'ora è passata: la prossima domenica.
+    final d = p('ricordami tutte le domeniche alle 10 di chiamare la nonna')!;
+    expect(d.quando, DateTime(2026, 12, 13, 10));
+    final sera = p('ricordami ogni sera di innaffiare le piante')!;
+    expect(sera.quando, DateTime(2026, 12, 6, 20));
+    expect(sera.testo, 'Innaffiare le piante');
+    final m = p('ricordami il 5 di ogni mese alle 10 di pagare l\'affitto')!;
+    expect(m.ripeti, 'mese');
+    expect(m.quando, DateTime(2027, 1, 5, 10));
+    expect(m.testo, 'Pagare l\'affitto');
+    expect(m.conferma(adesso), contains('il 5 di ogni mese alle 10:00'));
+    expect(p('ricordami ogni mese il 20 alle 9 di fare il backup')!.quando, DateTime(2026, 12, 20, 9));
+    expect(p('ricordami il 31 di ogni mese di pagare'), isNull);
+    expect(p('Ricordami alle 18 di chiamare Marco')!.ripeti, isNull);
+  });
+
+  test('prossima volta di un promemoria che si ripete', () {
+    expect(RichiestaPromemoria.prossimaDopo(DateTime(2026, 12, 1, 8), 'giorno', adesso), DateTime(2026, 12, 7, 8));
+    expect(RichiestaPromemoria.prossimaDopo(DateTime(2026, 11, 30, 9), 'settimana', adesso), DateTime(2026, 12, 7, 9));
+    expect(RichiestaPromemoria.prossimaDopo(DateTime(2026, 10, 5, 10), 'mese', adesso), DateTime(2027, 1, 5, 10));
+    expect(RichiestaPromemoria.prossimaDopo(DateTime(2026, 12, 1, 8), null, adesso), DateTime(2026, 12, 1, 8));
+  });
 }

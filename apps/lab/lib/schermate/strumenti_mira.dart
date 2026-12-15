@@ -324,6 +324,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           },
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.notifications_active_outlined),
+          title: const Text('Avvisami quando finisce'),
+          subtitle: const Text('Se chiudi l’app mentre Mira prepara un’immagine o un video, il server lo segue e ti manda '
+              'una notifica appena è pronto. Riaprendo l’app lo trovi nella sua chat. Spento: lo vedi solo quando riapri.'),
+          value: (_a.leggi(Modello.kAvvisoFineLavoro) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Modello.kAvvisoFineLavoro, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.vertical_split_outlined),
           title: const Text('Due cose affiancate'),
           subtitle: const Text('Apri insieme due file, due foto, due risposte o due fonti della chat (sopra e sotto, '
