@@ -78,6 +78,23 @@ class MemoriaPersonale {
     }.contains(testo);
   }
 
+  /// Contraddizioni gentili (15/12/2026): quando un messaggio cambia un ricordo, Mira lo dice in chat
+  /// con garbo invece di cambiarlo in silenzio. null se non c'è niente di cambiato.
+  static const chiaveContraddizioni = 'mira-contraddizioni';
+  static String? notaContraddizione(ModificaPersonale m) {
+    final righe = <String>[];
+    for (final x in m.tutte) {
+      final p = x.prima;
+      if (x.rimossa) {
+        righe.add('prima mi avevi detto «${x.dopo.testo}»: l’ho tolto dai ricordi');
+      } else if (p != null && p.testo.trim().toLowerCase() != x.dopo.testo.trim().toLowerCase()) {
+        righe.add('prima mi avevi detto «${p.testo}», adesso ricordo «${x.dopo.testo}»');
+      }
+    }
+    if (righe.isEmpty) return null;
+    return 'Una cosa, con calma: ${righe.join('; ')}. Se era giusto prima, tocca «Annulla» qui sotto o dimmelo.';
+  }
+
   /// «Cosa ti ricordi di me» (15/12/2026): Mira risponde lei in chat, a parole, invece di aprire
   /// la pagina con l'elenco. Interruttore acceso; spento torna l'elenco.
   static const chiaveAParole = 'mira-ricordi-a-parole';

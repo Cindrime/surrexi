@@ -7,6 +7,7 @@ import '../servizi/promemoria.dart';
 import '../servizi/strumenti_mira.dart';
 import '../tema.dart';
 import 'pc_mira.dart';
+import 'persone.dart';
 import 'sorvegliate.dart';
 
 /// Schermate degli strumenti di Mira (6/12/2026): foglio delle azioni rapide,
@@ -284,6 +285,35 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           value: (_a.leggi(MemoriaPersonale.chiaveAParole) ?? '1') != '0',
           onChanged: (v) async {
             await _a.scrivi(MemoriaPersonale.chiaveAParole, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.people_outline),
+          title: const Text('Persone della tua vita'),
+          subtitle: const Text('Mira raggruppa i ricordi per persona, con la sua storia. «Dimentica» cancella tutto di quella persona.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaPersone(surrexi: widget.surrexi))),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.sync_problem_outlined),
+          title: const Text('Dimmi quando cambio versione'),
+          subtitle: const Text('Se dici una cosa diversa da quella che Mira ricordava, te lo fa notare con garbo in chat '
+              'e puoi tenere il ricordo di prima con «Annulla».'),
+          value: (_a.leggi(MemoriaPersonale.chiaveContraddizioni) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(MemoriaPersonale.chiaveContraddizioni, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.school_outlined),
+          title: const Text('Ripasso a intervalli'),
+          subtitle: const Text('Quando finisci un ripasso, Mira ti riporta lo stesso materiale dopo 1, 3, 7, 14 e 30 giorni '
+              'con una notifica, partendo dalle cose da ripassare.'),
+          value: (_a.leggi(RipassoIntervalli.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(RipassoIntervalli.chiave, v ? '1' : '0');
             if (mounted) setState(() {});
           },
         ),

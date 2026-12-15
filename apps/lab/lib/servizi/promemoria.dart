@@ -24,11 +24,44 @@ class PromemoriaLocali {
   /// Tocco su un compito programmato («ogni mattina alle 7 dimmi le notizie»): Mira lo fa in chat.
   static final compitoDaFare = ValueNotifier<String?>(null);
   static const _idBuongiorno = 0x4D490000;
-  static bool _diBuongiorno(int id) => id >= _idBuongiorno && id < _idBuongiorno + Buongiorno.giorni;
+  static bool _diBuongiorno(int id) =>
+      (id >= _idBuongiorno && id < _idBuongiorno + Buongiorno.giorni) || (id >= 0x4D520000 && id < 0x4D530000);
+
+  /// Tocco su un ripasso a intervalli (15/12/2026): id del materiale da ripassare.
+  static final ripassoDaFare = ValueNotifier<String?>(null);
+
+  /// Programma il prossimo ripasso a intervalli (sostituisce quello dello stesso materiale).
+  static Future<void> programmaRipasso(Ripassabile r) async {
+    if (!await _pronti()) return;
+    try {
+      final id = RipassoIntervalli.idNotifica(r.id);
+      await _plugin.cancel(id: id);
+      if (!await _permesso()) return;
+      await _plugin.zonedSchedule(
+        id: id,
+        scheduledDate: tz.TZDateTime.from(r.prossima.toUtc(), tz.UTC),
+        notificationDetails: const NotificationDetails(
+          iOS: DarwinNotificationDetails(presentAlert: true, presentBanner: true, presentList: true, presentSound: true),
+          android: AndroidNotificationDetails('ripasso', 'Ripasso a intervalli',
+              channelDescription: 'Quando è ora di ripassare', importance: Importance.defaultImportance),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        title: RipassoIntervalli.titolo(r),
+        body: RipassoIntervalli.corpo(r),
+        payload: '${RipassoIntervalli.prefissoPayload}${r.id}',
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('Ripasso non programmato: $e');
+    }
+  }
 
   static void _toccata(NotificationResponse r) {
     if (r.payload == Buongiorno.payload) {
       buongiornoToccato.value = true;
+      return;
+    }
+    if ((r.payload ?? '').startsWith(RipassoIntervalli.prefissoPayload)) {
+      ripassoDaFare.value = r.payload!.substring(RipassoIntervalli.prefissoPayload.length);
       return;
     }
     final parti = (r.payload ?? '').split('|');

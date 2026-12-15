@@ -200,6 +200,7 @@ class _ChatPageState extends State<ChatPage> {
     PromemoriaLocali.chatDaAprire.removeListener(_apriChatDaPromemoria);
     PromemoriaLocali.buongiornoToccato.removeListener(_buongiornoToccato);
     PromemoriaLocali.compitoDaFare.removeListener(_compitoToccato);
+    PromemoriaLocali.ripassoDaFare.removeListener(_ripassoToccato);
     if (AvvisoFineLavoro.alRitorno == _filoEBuongiorno) AvvisoFineLavoro.alRitorno = null;
     _timerPezzo?.cancel();
     _orologio?.cancel();
@@ -267,6 +268,7 @@ class _ChatPageState extends State<ChatPage> {
     PromemoriaLocali.chatDaAprire.addListener(_apriChatDaPromemoria);
     PromemoriaLocali.buongiornoToccato.addListener(_buongiornoToccato);
     PromemoriaLocali.compitoDaFare.addListener(_compitoToccato);
+    PromemoriaLocali.ripassoDaFare.addListener(_ripassoToccato);
     AvvisoFineLavoro.alRitorno = _filoEBuongiorno;
     unawaited(_filoEBuongiorno());
     unawaited(PromemoriaLocali.avvia().then((_) => _apriChatDaPromemoria()));
@@ -862,6 +864,11 @@ class _ChatPageState extends State<ChatPage> {
         final risposta = _msgs.last;
         if (!risposta.io) risposta.partiPersonali = MemoriaPersonale.intervalli(risposta.testo,voci);
         _ultimaVoce = cambi.tutte.singleOrNull?.dopo.id;
+        // Contraddizioni gentili (15/12/2026): se il messaggio cambia un ricordo, Mira lo dice in chat.
+        final nota = (a.archivio.leggi(MemoriaPersonale.chiaveContraddizioni) ?? '1') != '0'
+            ? MemoriaPersonale.notaContraddizione(cambi)
+            : null;
+        if (nota != null && mounted) setState(() => _msgs.add(Msg(false, nota)));
         _salvaConversazione();
         _avviso(_descriviMemoria(cambi),
             azione:SnackBarAction(label:'Annulla',onPressed:()=>a.personale.annulla(cambi)));
@@ -2336,6 +2343,23 @@ class _ChatPageState extends State<ChatPage> {
     _invia(t);
   }
 
+  /// Tocco su un ripasso a intervalli: chat nuova con il ripasso dello stesso materiale (15/12/2026).
+  void _ripassoToccato() {
+    final id = PromemoriaLocali.ripassoDaFare.value;
+    final a = _surrexi;
+    if (id == null || a == null || !mounted || _occupata) return;
+    PromemoriaLocali.ripassoDaFare.value = null;
+    final r = RipassoIntervalli(a.archivio).leggi(id);
+    if (r == null) return;
+    _nuovaChat();
+    if (_modo != 'surrexi2') return;
+    setState(() {
+      _modoMira.chiudi();
+      _modoMira.ripasso = (nome: r.nome, testo: r.testo);
+    });
+    _invia(RipassoIntervalli.inizio(r));
+  }
+
   /// Tocco sul Buongiorno: chat nuova con il riepilogo del giorno.
   void _buongiornoToccato() {
     if (!PromemoriaLocali.buongiornoToccato.value || _surrexi == null || !mounted || _occupata) return;
@@ -2754,10 +2778,23 @@ class _ChatPageState extends State<ChatPage> {
 
   /// Termina ripasso o interprete. Il ripasso si chiude con un riepilogo.
   Future<void> _terminaModoMira() async {
-    final riepilogo = _modoMira.ripasso != null && !_occupata && _msgs.where((m) => m.io).length > 1;
+    final materiale = _modoMira.ripasso;
+    final riepilogo = materiale != null && !_occupata && _msgs.where((m) => m.io).length > 1;
     if (riepilogo) await _invia('Abbiamo finito: fammi un breve riepilogo di cosa so bene e di cosa devo ripassare.');
     if (!mounted) return;
     setState(_modoMira.chiudi);
+    // Ripasso a intervalli (15/12/2026): il prossimo ripasso dello stesso materiale tra 1, 3, 7, 14, 30 giorni.
+    final a = _surrexi;
+    if (riepilogo && a != null && !a.prova && RipassoIntervalli(a.archivio).attivo) {
+      final ultima = _msgs.lastWhere((m) => !m.io && !m.pensa, orElse: () => Msg(false, ''));
+      final adesso = DateTime.now();
+      final r = await RipassoIntervalli(a.archivio).fatto(materiale.nome, materiale.testo, Grafici.senza(ultima.testo).trim(), adesso);
+      if (r != null) await PromemoriaLocali.programmaRipasso(r);
+      if (!mounted) return;
+      setState(() => _msgs.add(Msg(false, RipassoIntervalli.conferma(r, adesso))));
+      _salvaConversazione();
+      _giu();
+    }
   }
 
   /// Il microfono accende e spegne la conversazione a voce: finché è attiva,

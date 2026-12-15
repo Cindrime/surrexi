@@ -37,3 +37,5 @@ export 'src/ricerca_approfondita.dart';
 export 'src/analisi_dati.dart';
 export 'src/progetti.dart';
 export 'src/canvas.dart';
+export 'src/ripasso_intervalli.dart';
+export 'src/scheda_persone.dart';
