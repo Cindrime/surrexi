@@ -34,3 +34,4 @@ export 'src/buongiorno.dart';
 export 'src/sorveglia.dart';
 export 'src/evento_calendario.dart';
 export 'src/ricerca_approfondita.dart';
+export 'src/analisi_dati.dart';

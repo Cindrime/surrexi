@@ -278,6 +278,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
         ),
         sezione('Telefono'),
         SwitchListTile(
+          secondary: const Icon(Icons.query_stats),
+          title: const Text('Analisi di CSV ed Excel'),
+          subtitle: const Text('Allega un CSV o un Excel e chiedi «analizzalo» o «fammi un grafico delle spese per mese»: il telefono '
+              'fa i conti su tutte le righe (somme, medie, totali per categoria e per mese) e Mira li spiega con i grafici.'),
+          value: (_a.leggi(TabellaDati.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(TabellaDati.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.travel_explore),
           title: const Text('Naviga con la mia connessione'),
           subtitle: const Text('Quando serve cercare sul web, il telefono cerca e apre le pagine con la tua connessione '

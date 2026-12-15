@@ -73,6 +73,17 @@ class LettoreFile {
           final attr = c.group(1) ?? '';
           final corpo = c.group(2) ?? '';
           final v = RegExp(r'<v>([\s\S]*?)</v>').firstMatch(corpo)?.group(1);
+          // Excel non scrive le celle vuote: la colonna viene da r="C5" (15/12/2026).
+          final col = RegExp(r'\br="([A-Z]{1,3})\d+"').firstMatch(attr)?.group(1);
+          if (col != null) {
+            var i = 0;
+            for (final u in col.codeUnits) {
+              i = i * 26 + (u - 64);
+            }
+            while (celle.length < i - 1 && celle.length < 200) {
+              celle.add('');
+            }
+          }
           if (attr.contains('t="s"') && v != null) {
             final i = int.tryParse(v);
             celle.add(i != null && i < condivise.length ? condivise[i] : '');

@@ -688,8 +688,20 @@ class _ChatPageState extends State<ChatPage> {
     }
     final domanda = q;
     // Grafici (6/12/2026): con Mira, se si chiede un grafico, si chiede anche il blocco di dati da disegnare.
-    final grafico = _modo == 'surrexi2' && Grafici.richiesto(domanda);
-    final chiesta = grafico ? '$domanda${Grafici.istruzione}' : domanda;
+    // Analisi dati (15/12/2026): con un CSV o un Excel i conti li fa il telefono su tutte le righe
+    // e Mira riceve i numeri esatti da spiegare e disegnare.
+    var analisi = '';
+    if (_modo == 'surrexi2' && perModello == null && !modoMira && (a.archivio.leggi(TabellaDati.chiave) ?? '1') != '0') {
+      final chiede = TabellaDati.richiesta(domanda);
+      for (final f in usaDoc ? [doc] : allegati) {
+        final foglio = RegExp(r'\.(csv|tsv|xlsx|ods)$', caseSensitive: false).hasMatch(f.nome);
+        if (!foglio && !chiede) continue;
+        final tabelle = TabellaDati.leggi(f.testo);
+        if (tabelle.isNotEmpty) analisi += TabellaDati.perDomanda(f.nome, tabelle);
+      }
+    }
+    final grafico = _modo == 'surrexi2' && (Grafici.richiesto(domanda) || (analisi.isNotEmpty && TabellaDati.richiesta(domanda)));
+    final chiesta = '$domanda$analisi${grafico ? Grafici.istruzione : ''}';
     final domandaModello = perModello ?? (usaDoc ? doc.perDomanda(chiesta) : AllegatiSurrexi2.domandaConFile(chiesta, estratti));
     final domandaVisibile = usaDoc
         ? '📎 ${doc.nome}\n$domanda'
