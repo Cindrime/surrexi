@@ -15,9 +15,29 @@ class PromemoriaLocali {
   static final _plugin = FlutterLocalNotificationsPlugin();
   static Future<bool>? _pronto;
 
+  /// Chat da riaprire dopo il tocco su un promemoria legato a una chat (15/12/2026).
+  static final chatDaAprire = ValueNotifier<String?>(null);
+
+  static void _toccata(NotificationResponse r) {
+    final parti = (r.payload ?? '').split('|');
+    if (parti.length > 2 && parti[2].isNotEmpty) chatDaAprire.value = parti[2];
+  }
+
+  /// All'avvio dell'app: prepara il tocco sulle notifiche (senza chiedere permessi) e, se l'app
+  /// è stata aperta da un promemoria legato a una chat, la segnala.
+  static Future<void> avvia() async {
+    if (!await _pronti()) return;
+    try {
+      final d = await _plugin.getNotificationAppLaunchDetails();
+      final r = d?.notificationResponse;
+      if (d?.didNotificationLaunchApp == true && r != null) _toccata(r);
+    } catch (_) {}
+  }
+
   static Future<bool> _inizializza() async {
     try {
       final ok = await _plugin.initialize(
+        onDidReceiveNotificationResponse: _toccata,
         settings: const InitializationSettings(
           // Il permesso si chiede al primo promemoria, non all'avvio dell'app.
           iOS: DarwinInitializationSettings(
@@ -97,7 +117,7 @@ class PromemoriaLocali {
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         title: 'Promemoria di Mira',
         body: r.testo,
-        payload: r.ripeti == null ? r.quando.toIso8601String() : '${r.quando.toIso8601String()}|${r.ripeti}',
+        payload: r.payload,
       );
       return null;
     } catch (e) {
@@ -114,14 +134,15 @@ class PromemoriaLocali {
       final lista = [
         for (final p in await _plugin.pendingNotificationRequests())
           if ((p.payload ?? '').split('|') case final parti)
-            PromemoriaInAttesa(
-                p.id,
-                p.body ?? '',
-                // Per quelli che si ripetono si mostra la prossima volta, non la prima.
-                DateTime.tryParse(parti.first) == null || parti.length < 2
-                    ? DateTime.tryParse(parti.first)
-                    : RichiestaPromemoria.prossimaDopo(DateTime.parse(parti.first), parti[1], adesso.subtract(const Duration(minutes: 1))),
-                ripeti: parti.length > 1 ? parti[1] : null),
+            if (parti.length > 1 && parti[1].isNotEmpty ? parti[1] : null case final ripeti)
+              PromemoriaInAttesa(
+                  p.id,
+                  p.body ?? '',
+                  // Per quelli che si ripetono si mostra la prossima volta, non la prima.
+                  DateTime.tryParse(parti.first) == null || ripeti == null
+                      ? DateTime.tryParse(parti.first)
+                      : RichiestaPromemoria.prossimaDopo(DateTime.parse(parti.first), ripeti, adesso.subtract(const Duration(minutes: 1))),
+                  ripeti: ripeti),
       ]..removeWhere((p) => p.ripeti == null && p.quando != null && p.quando!.isBefore(adesso.subtract(const Duration(minutes: 1))));
       lista.sort((a, b) => (a.quando ?? adesso).compareTo(b.quando ?? adesso));
       return lista;

@@ -10,7 +10,27 @@ class RichiestaPromemoria {
   /// Promemoria che si ripete (15/12/2026): 'giorno', 'settimana' o 'mese'; null = una volta sola.
   /// [quando] è la prima volta.
   final String? ripeti;
-  const RichiestaPromemoria(this.quando, this.testo, {this.ripeti});
+
+  /// Chat da riaprire toccando la notifica (15/12/2026): «ricordami domani di riprendere questo lavoro».
+  final String? conversazione;
+  const RichiestaPromemoria(this.quando, this.testo, {this.ripeti, this.conversazione});
+
+  /// Il promemoria parla di riprendere il lavoro di questa chat?
+  static bool riguardaQuestaChat(String testo) => RegExp(
+          r"\b(?:riprend\w*|continu\w*|finir\w*|completar\w*|torn\w*\s+(?:su|a))\b.*\b(?:quest[oa]|lavoro|chat|discorso|qui|dove\s+eravamo|da\s+dove)\b|"
+          r"\b(?:te\s+lo|me\s+lo)\s+ricord\w*",
+          caseSensitive: false)
+      .hasMatch(testo);
+
+  /// Lo stesso promemoria legato a una chat, con il titolo della chat nel testo.
+  RichiestaPromemoria perChat(String id, String titolo) {
+    final t = titolo.trim();
+    return RichiestaPromemoria(quando, t.isEmpty ? testo : 'Riprendere «${t.length > 80 ? '${t.substring(0, 79)}…' : t}»',
+        ripeti: ripeti, conversazione: id);
+  }
+
+  /// Dati salvati nella notifica: «quando|ripeti|chat».
+  String get payload => [quando.toIso8601String(), ripeti ?? '', conversazione ?? ''].join('|').replaceFirst(RegExp(r'\|+$'), '');
 
   @override
   String toString() => 'RichiestaPromemoria($quando, $testo${ripeti == null ? '' : ', ogni $ripeti'})';
@@ -270,6 +290,9 @@ class RichiestaPromemoria {
           'Arriverà come notifica sul telefono, anche con l’app chiusa.'
       : 'Fatto: ti ricorderò «$testo» ${descriviRipeti(quando, ripeti!)}, la prima volta ${descriviQuando(quando, adesso)}. '
           'Arriverà come notifica sul telefono, anche con l’app chiusa; lo togli dal menu ☰ › Promemoria.';
+
+  /// Conferma con la chat da riaprire.
+  String confermaConChat(DateTime adesso) => '${conferma(adesso)} Toccando la notifica si riapre questa chat.';
 
   static String descriviRipeti(DateTime q, String ripeti) {
     final ora = '${q.hour.toString().padLeft(2, '0')}:${q.minute.toString().padLeft(2, '0')}';

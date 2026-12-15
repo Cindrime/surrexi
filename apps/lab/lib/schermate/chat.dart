@@ -192,6 +192,7 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
+    PromemoriaLocali.chatDaAprire.removeListener(_apriChatDaPromemoria);
     _timerPezzo?.cancel();
     _orologio?.cancel();
     _timerRisveglio?.cancel();
@@ -255,6 +256,8 @@ class _ChatPageState extends State<ChatPage> {
     _caricaCoda();
     _riprendiLavori();
     AvvisoFineLavoro.installa(a);
+    PromemoriaLocali.chatDaAprire.addListener(_apriChatDaPromemoria);
+    unawaited(PromemoriaLocali.avvia().then((_) => _apriChatDaPromemoria()));
     _aggiornaTema();
     _giu(anima: false);
     _controllaModello();
@@ -798,11 +801,23 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(Msg(true, domanda));
     });
     _giu();
+    // «Ricordami domani alle 10 di riprendere questo lavoro»: la notifica riapre questa chat (15/12/2026).
+    var legata = false;
+    if (RichiestaPromemoria.riguardaQuestaChat(r.testo) || RichiestaPromemoria.riguardaQuestaChat(domanda)) {
+      if (_conv == null) await _salvaConversazione();
+      final c = _conv;
+      if (c != null && _msgs.length > 1) {
+        r = r.perChat(c.id, c.titolo);
+        legata = true;
+      }
+    }
     final errore = await PromemoriaLocali.programma(r);
     if (!mounted) return;
     setState(() {
       _occupata = false;
-      if (sessione == _sessione) _msgs.add(Msg(false, errore ?? r.conferma(DateTime.now())));
+      if (sessione == _sessione) {
+        _msgs.add(Msg(false, errore ?? (legata ? r.confermaConChat(DateTime.now()) : r.conferma(DateTime.now()))));
+      }
     });
     if (sessione != _sessione) return;
     _salvaConversazione();
@@ -1875,6 +1890,20 @@ class _ChatPageState extends State<ChatPage> {
     });
     _imp?.impostaConversazioneAperta('');
     _vibra();
+  }
+
+  /// Tocco su un promemoria legato a una chat: si riapre quella chat.
+  void _apriChatDaPromemoria() {
+    final id = PromemoriaLocali.chatDaAprire.value;
+    final a = _surrexi;
+    if (id == null || a == null || !mounted) return;
+    PromemoriaLocali.chatDaAprire.value = null;
+    final c = a.conversazioni.leggi(id);
+    if (c == null) {
+      _avviso('La chat di quel promemoria non c’è più.');
+    } else if (_conv?.id != c.id) {
+      _apriConversazione(c);
+    }
   }
 
   void _apriConversazione(Conversazione c) {

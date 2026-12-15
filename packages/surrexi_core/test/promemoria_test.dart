@@ -109,4 +109,17 @@ void main() {
     expect(RichiestaPromemoria.prossimaDopo(DateTime(2026, 10, 5, 10), 'mese', adesso), DateTime(2027, 1, 5, 10));
     expect(RichiestaPromemoria.prossimaDopo(DateTime(2026, 12, 1, 8), null, adesso), DateTime(2026, 12, 1, 8));
   });
+
+  test('promemoria per riprendere il lavoro di questa chat', () {
+    final r = p('ricordami domani alle 10 di riprendere questo lavoro')!;
+    expect(RichiestaPromemoria.riguardaQuestaChat(r.testo), isTrue);
+    expect(RichiestaPromemoria.riguardaQuestaChat('Chiamare Marco'), isFalse);
+    expect(RichiestaPromemoria.riguardaQuestaChat('continuare da dove eravamo'), isTrue);
+    final c = r.perChat('c1', 'Preventivo cucina');
+    expect(c.testo, 'Riprendere «Preventivo cucina»');
+    expect(c.payload, '2026-12-07T10:00:00.000||c1');
+    expect(c.confermaConChat(adesso), contains('si riapre questa chat'));
+    expect(r.payload, '2026-12-07T10:00:00.000');
+    expect(p('ricordami ogni giorno alle 8 di bere')!.payload, '2026-12-07T08:00:00.000|giorno');
+  });
 }
