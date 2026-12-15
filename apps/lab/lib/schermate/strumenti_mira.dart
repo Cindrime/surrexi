@@ -307,6 +307,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           },
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.receipt_long_outlined),
+          title: const Text('Scontrini nel foglio spese'),
+          subtitle: const Text('Manda la foto di uno o più scontrini e scrivi «aggiungili alle spese»: Mira legge negozio, data, '
+              'totale e voci. «Foglio spese in Excel» ti dà il file con scontrini, voci e totali per mese e categoria.'),
+          value: (_a.leggi(FoglioSpese.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(FoglioSpese.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.movie_outlined),
           title: const Text('Mira guarda i video'),
           subtitle: const Text('Nel menu + c’è «Un video»: il telefono prende fino a 8 fotogrammi distribuiti nel video e Mira li '

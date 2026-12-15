@@ -5,6 +5,8 @@ import 'dart:io' show File;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:fc_native_video_thumbnail/fc_native_video_thumbnail.dart';
+import 'package:fc_native_video_thumbnail/fc_native_video_thumbnail_platform_interface.dart'
+    show FcVideoThumbnailTime, FcVideoThumbnailTimeUnit;
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:share_plus/share_plus.dart';
@@ -653,6 +655,13 @@ class _ChatPageState extends State<ChatPage> {
       await _aggiungiEvento(a, evento, q, testo == null);
       return;
     }
+    // Scontrini → foglio spese (15/12/2026): foto + «aggiungilo alle spese»; «foglio spese in Excel» per averlo.
+    if (_modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && !a.prova &&
+        (a.archivio.leggi(FoglioSpese.chiave) ?? '1') != '0' &&
+        ((foto.isNotEmpty && FoglioSpese.richiesta(q)) || (foto.isEmpty && allegati.isEmpty && FoglioSpese.esporta(q)))) {
+      await _foglioSpese(a, q, foto, testo == null);
+      return;
+    }
     // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
     // «Ogni mattina alle 7 dimmi le notizie»: compito programmato, la notifica fa partire Mira (15/12/2026).
     final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira && perModello == null
@@ -1109,6 +1118,66 @@ class _ChatPageState extends State<ChatPage> {
       _saltaRevisione = true;
     }
     await _invia(q, null, false, false, false, finale);
+  }
+
+  Future<void> _foglioSpese(Surrexi a, String domanda, List<Uint8List> foto, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    final f = FoglioSpese(a.archivio);
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _fotoInAttesa.clear();
+      _msgs.add(Msg(true, foto.isEmpty ? domanda : '📷 ${foto.length == 1 ? 'scontrino' : '${foto.length} scontrini'}\n$domanda'));
+      _msgs.add(Msg(false, foto.isEmpty ? '$_nomeModo prepara il foglio spese…' : '$_nomeModo legge lo scontrino…', pensa: true));
+    });
+    _giu();
+    String esito;
+    String? allegato;
+    final adesso = DateTime.now();
+    try {
+      if (foto.isEmpty) {
+        if (f.spese.isEmpty) {
+          esito = 'Il foglio spese è vuoto: mandami la foto di uno scontrino e scrivi «aggiungilo alle spese».';
+        } else {
+          final file = await DocumentiChat.genera(FormatoDocumento.excel, f.perExcel());
+          allegato = await DocumentiChat.salva(file);
+          esito = 'Ecco il foglio spese: ${f.spese.length} scontrini, con i fogli Scontrini, Voci e Per mese. '
+              'Questo mese: ${FoglioSpese.euro(f.totaleMese(adesso))}.';
+        }
+      } else {
+        final aggiunte = <Spesa>[];
+        var illeggibili = 0;
+        for (final x in foto) {
+          final r = await a.modello.chiedi([
+            Turno(true, FoglioSpese.istruzioneFoto(adesso), ['data:image/jpeg;base64,${base64Encode(x)}'])
+          ], maxToken: 1200, personalita: 'surrexi2');
+          final sp = FoglioSpese.leggi(r, adesso);
+          if (sp == null) {
+            illeggibili++;
+          } else {
+            await f.aggiungi(sp);
+            aggiunte.add(sp);
+          }
+          if (!mounted || sessione != _sessione) return;
+        }
+        esito = aggiunte.isEmpty
+            ? 'Non riesco a leggere ${foto.length == 1 ? 'lo scontrino' : 'gli scontrini'}: prova con una foto più dritta e nitida.'
+            : '${f.conferma(aggiunte, adesso)}${illeggibili > 0 ? ' ($illeggibili foto non lette.)' : ''}';
+      }
+    } catch (e) {
+      esito = 'Non sono riuscita a completare il foglio spese: $e';
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _msgs.add(Msg(false, esito, documento: allegato));
+      _occupata = false;
+    });
+    a.ricordaScambio(domanda, esito);
+    _salvaConversazione();
+    _giu();
   }
 
   Future<void> _aggiungiEvento(Surrexi a, EventoCalendario e, String domanda, bool svuota) async {
