@@ -18,6 +18,7 @@ import 'server.dart';
 import 'esplora.dart';
 import 'revisione.dart';
 import 'pc.dart';
+import 'sorveglia.dart';
 import 'naviga.dart';
 
 /// Un turno della conversazione.
@@ -333,6 +334,26 @@ class Modello {
   Future<void> pcScollega() => _pc('scollega', {});
   Future<String> pcComando(ComandoPC c) async => '${(await _pc('comando', c.toJson()))['id']}';
   Future<Map<String, dynamic>> pcEsito(String id) => _pc('comando?id=${Uri.encodeQueryComponent(id)}');
+
+  /// Sorveglia una pagina (15/12/2026): il server la riapre ogni 30 minuti e avvisa con una notifica.
+  bool get sorvegliaAttiva => _archivio.leggi(SorvegliaPagina.chiave) != '0';
+
+  Future<Map<String, dynamic>> _sorveglia(String rotta, [Map<String, dynamic>? corpo]) async {
+    final u = Uri.parse('$serverBase/api/surrexi/sorveglia$rotta');
+    final r = await (corpo == null
+            ? _http.get(u, headers: _intestazioniAutomatiche)
+            : _http.post(u, headers: _intestazioniAutomatiche, body: jsonEncode(corpo)))
+        .timeout(const Duration(seconds: 30));
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    if (j is! Map<String, dynamic>) throw 'Risposta non valida dal server.';
+    if (r.statusCode != 200) throw '${j['errore'] ?? 'Errore ${r.statusCode}'}';
+    return j;
+  }
+
+  Future<List<Map<String, dynamic>>> sorvegliate() async =>
+      [for (final v in (await _sorveglia(''))['voci'] as List? ?? const []) if (v is Map<String, dynamic>) v];
+  Future<Map<String, dynamic>> sorvegliaAggiungi(SorvegliaPagina p) => _sorveglia('', p.toJson());
+  Future<void> sorvegliaTogli(String id) => _sorveglia('/togli', {'id': id});
 
   /// Pagine già pronte per la prossima domanda (revisione con fonti): sostituiscono la ricerca.
   Map<String, dynamic>? ricercaPronta;

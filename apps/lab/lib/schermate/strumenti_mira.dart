@@ -7,6 +7,7 @@ import '../servizi/promemoria.dart';
 import '../servizi/strumenti_mira.dart';
 import '../tema.dart';
 import 'pc_mira.dart';
+import 'sorvegliate.dart';
 
 /// Schermate degli strumenti di Mira (6/12/2026): foglio delle azioni rapide,
 /// richieste salvate, pagina «Strumenti» del menu e statistiche personali.
@@ -368,6 +369,14 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
               'sempre con la tua conferma per le cose delicate.'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaPC(surrexi: widget.surrexi))),
+        ),
+        ListTile(
+          leading: const Icon(Icons.visibility_outlined),
+          title: const Text('Pagine sorvegliate'),
+          subtitle: const Text('«Avvisami quando il prezzo di https://… scende sotto 50 €»: Mira ricontrolla la pagina ogni '
+              'mezz’ora e ti manda una notifica. Qui vedi l’elenco e le togli.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaSorvegliate(surrexi: widget.surrexi))),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.fact_check),

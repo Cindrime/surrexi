@@ -47,3 +47,4 @@ jobs:
           co=$(codice -X POST https://mira.cindrime.eu/api/surrexi/pc/collega -H 'content-type: application/json' -d '{"codice":"000000","nome":"verifica"}'); echo "pc/collega codice sbagliato $co"; test "$co" = 403
           st=$(codice https://mira.cindrime.eu/api/surrexi/pc/stato); echo "pc/stato senza admin $st"; test "$st" = 403
           sl=$(codice -X POST https://mira.cindrime.eu/api/surrexi/segui-lavoro -d '{}'); echo "segui-lavoro senza admin $sl"; test "$sl" = 403
+          so=$(codice https://mira.cindrime.eu/api/surrexi/sorveglia); echo "sorveglia senza admin $so"; test "$so" = 403

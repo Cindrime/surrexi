@@ -1,3 +1,4 @@
+import { valuta, voceValida } from './sorveglia.js';
 import {datiPratici} from './pratici.js';
 import {cercaDuck, cercaNotizie, diarioPerPasso, fontiDalTelefono, fontiNumerate, istruzioniFonti, leggiPasso, passaggiRilevanti, passoUsato, queryNotizie, regolePasso, titoloPertinente} from './naviga.js';
 
@@ -367,7 +368,26 @@ function anteponiFonti(res, headers, fonti, strutturate=false, query='') {
   })();
 }
 
+// Ogni 30 minuti (cron): riapre le pagine sorvegliate e avvisa con una notifica push.
+async function controllaSorvegliate(env) {
+  const voci = await env.CHAT_POD.sorveglia('elenco');
+  for (const v of voci) {
+    if (Date.now() - (v.stato?.ultimo || 0) < 25 * 60 * 1000) continue;
+    try {
+      const pagina = await leggiLink(v.url);
+      const {stato, avviso} = await valuta(v, pagina.testo);
+      await env.CHAT_POD.sorveglia('aggiorna', v.id, stato);
+      if (avviso) await env.CHAT_POD.sorveglia('avvisa', avviso.titolo, avviso.corpo);
+    } catch(e) {
+      await env.CHAT_POD.sorveglia('aggiorna', v.id, {...(v.stato||{}), ultimo: Date.now(), errore: String(e?.message||e).slice(0,120)});
+    }
+  }
+}
+
 export default {
+  async scheduled(evento, env, ctx) {
+    ctx.waitUntil(controllaSorvegliate(env).catch(() => {}));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
 
@@ -681,6 +701,35 @@ export default {
         if(lavoro)return ancoraInCoda(lavoro,'20');
         return errore('Connessione tra il server e il pod non riuscita.',503);
       }
+    }
+    if (url.pathname === '/api/surrexi/sorveglia' || url.pathname === '/api/surrexi/sorveglia/togli') {
+      // Sorveglia una pagina (15/12/2026): solo amministratore.
+      const no = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
+      const admin = request.headers.get('x-surrexi-admin') || '';
+      if (!admin || admin.length > 300) return no('Accedi come amministratore.',403);
+      try {
+        if (!(await env.VERIFICA.chiave(admin))?.admin) return no('Solo per l’amministratore.',403);
+      } catch(e) { return no('Impossibile verificare l’accesso admin.',503); }
+      try {
+        if (request.method === 'GET') return Response.json({voci: await env.CHAT_POD.sorveglia('elenco')},{headers:{'cache-control':'no-store'}});
+        if (request.method !== 'POST') return no('Metodo non consentito.',405);
+        const s = await request.text();
+        if (s.length > 4096) return no('Richiesta troppo lunga.',413);
+        const d = JSON.parse(s);
+        if (url.pathname.endsWith('/togli')) { await env.CHAT_POD.sorveglia('togli', String(d?.id || '')); return Response.json({ok:true}); }
+        const v = voceValida(d);
+        if (!v) return no('Indirizzo o richiesta non validi.',400);
+        const vietato = linkConsentito(v.url);
+        if (vietato) return no('Non posso sorvegliare questo indirizzo: '+vietato+'.',400);
+        // Prima lettura subito: dice cosa vede adesso e fa da punto di partenza.
+        let pagina;
+        try { pagina = await leggiLink(v.url); }
+        catch(e) { return no('Non riesco a leggere la pagina: '+(e instanceof LinkRifiutato ? e.message : 'connessione non riuscita')+'.',400); }
+        const {stato} = await valuta(v, pagina.testo);
+        const r = await env.CHAT_POD.sorveglia('aggiungi', {...v, nome: d.nome ? v.nome : (pagina.titolo || v.nome).slice(0,80)}, stato);
+        if (r.errore) return no(r.errore,400);
+        return Response.json({id: r.id, titolo: pagina.titolo, stato},{headers:{'cache-control':'no-store'}});
+      } catch(e) { return no('Server non raggiungibile.',503); }
     }
     if (url.pathname.startsWith('/api/surrexi/pc/')) {
       // Mira sul PC (15/12/2026). Dall'app (amministratore): abbina, stato, comando, scollega.

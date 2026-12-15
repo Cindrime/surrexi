@@ -122,4 +122,17 @@ void main() {
     expect(r.payload, '2026-12-07T10:00:00.000');
     expect(p('ricordami ogni giorno alle 8 di bere')!.payload, '2026-12-07T08:00:00.000|giorno');
   });
+
+  test('compiti programmati per Mira', () {
+    final c = RichiestaPromemoria.leggiCompito('ogni mattina alle 7 dimmi le notizie sull\'Italia', adesso)!;
+    expect(c.compito, isTrue);
+    expect(c.ripeti, 'giorno');
+    expect(c.quando, DateTime(2026, 12, 7, 7));
+    expect(c.testo, 'Dimmi le notizie sull\'Italia');
+    expect(c.payload, '2026-12-07T07:00:00.000|giorno||c|Dimmi le notizie sull\'Italia');
+    expect(c.confermaCompito(adesso), contains('ogni giorno alle 07:00'));
+    expect(RichiestaPromemoria.leggiCompito('Mira, domani alle 9 cercami un volo per Londra', adesso)!.testo, 'Cercami un volo per Londra');
+    expect(RichiestaPromemoria.leggiCompito('ogni lunedì alle 9 la riunione', adesso), isNull, reason: 'non è un compito');
+    expect(RichiestaPromemoria.leggiCompito('dimmi le notizie', adesso), isNull, reason: 'senza quando');
+  });
 }

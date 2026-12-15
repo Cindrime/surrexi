@@ -31,3 +31,4 @@ export 'src/promemoria.dart';
 export 'src/revisione.dart';
 export 'src/pc.dart';
 export 'src/buongiorno.dart';
+export 'src/sorveglia.dart';

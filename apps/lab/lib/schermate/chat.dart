@@ -196,6 +196,7 @@ class _ChatPageState extends State<ChatPage> {
   void dispose() {
     PromemoriaLocali.chatDaAprire.removeListener(_apriChatDaPromemoria);
     PromemoriaLocali.buongiornoToccato.removeListener(_buongiornoToccato);
+    PromemoriaLocali.compitoDaFare.removeListener(_compitoToccato);
     if (AvvisoFineLavoro.alRitorno == _filoEBuongiorno) AvvisoFineLavoro.alRitorno = null;
     _timerPezzo?.cancel();
     _orologio?.cancel();
@@ -262,6 +263,7 @@ class _ChatPageState extends State<ChatPage> {
     AvvisoFineLavoro.installa(a);
     PromemoriaLocali.chatDaAprire.addListener(_apriChatDaPromemoria);
     PromemoriaLocali.buongiornoToccato.addListener(_buongiornoToccato);
+    PromemoriaLocali.compitoDaFare.addListener(_compitoToccato);
     AvvisoFineLavoro.alRitorno = _filoEBuongiorno;
     unawaited(_filoEBuongiorno());
     unawaited(PromemoriaLocali.avvia().then((_) => _apriChatDaPromemoria()));
@@ -615,8 +617,20 @@ class _ChatPageState extends State<ChatPage> {
       await _creaImmagine(a, q, testo == null, richiesta: ImmaginiMira.conCorrezione(precedente, q));
       return;
     }
+    // «Avvisami quando il prezzo di https://… scende sotto 50 €»: il server la riapre ogni mezz'ora (15/12/2026).
+    final sorveglia = _modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && foto.isEmpty && allegati.isEmpty &&
+            !a.prova && a.modello.sorvegliaAttiva
+        ? SorvegliaPagina.leggi(q)
+        : null;
+    if (sorveglia != null) {
+      await _sorvegliaPagina(a, sorveglia, q, testo == null);
+      return;
+    }
     // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
-    final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira ? RichiestaPromemoria.leggi(q) : null;
+    // «Ogni mattina alle 7 dimmi le notizie»: compito programmato, la notifica fa partire Mira (15/12/2026).
+    final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira && perModello == null
+        ? RichiestaPromemoria.leggi(q) ?? RichiestaPromemoria.leggiCompito(q)
+        : null;
     if (promemoria != null) {
       await _creaPromemoria(promemoria, q, testo == null);
       return;
@@ -1000,6 +1014,36 @@ class _ChatPageState extends State<ChatPage> {
     await _invia(doc != null ? q : '${foto.isEmpty ? '📎' : '📷'} $nome\n$q', null, false, doc != null, false, finale);
   }
 
+  Future<void> _sorvegliaPagina(Surrexi a, SorvegliaPagina p, String domanda, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    _vibra();
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(true, domanda));
+      _msgs.add(Msg(false, '$_nomeModo apre la pagina per la prima volta…', pensa: true));
+    });
+    _giu();
+    String esito;
+    try {
+      final j = await a.modello.sorvegliaAggiungi(p);
+      esito = p.conferma('${j['titolo'] ?? ''}', (j['stato'] as Map?)?.cast<String, dynamic>() ?? const {});
+    } catch (e) {
+      esito = 'Non sono riuscita a sorvegliare la pagina: $e';
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _msgs.add(Msg(false, esito));
+      _occupata = false;
+    });
+    a.ricordaScambio(domanda, esito);
+    _salvaConversazione();
+    _giu();
+  }
+
   Future<void> _creaPromemoria(RichiestaPromemoria r, String domanda, bool svuota) async {
     final sessione = _sessione;
     if (svuota) _ctl.clear();
@@ -1013,7 +1057,7 @@ class _ChatPageState extends State<ChatPage> {
     _giu();
     // «Ricordami domani alle 10 di riprendere questo lavoro»: la notifica riapre questa chat (15/12/2026).
     var legata = false;
-    if (RichiestaPromemoria.riguardaQuestaChat(r.testo) || RichiestaPromemoria.riguardaQuestaChat(domanda)) {
+    if (!r.compito && (RichiestaPromemoria.riguardaQuestaChat(r.testo) || RichiestaPromemoria.riguardaQuestaChat(domanda))) {
       if (_conv == null) await _salvaConversazione();
       final c = _conv;
       if (c != null && _msgs.length > 1) {
@@ -1026,7 +1070,8 @@ class _ChatPageState extends State<ChatPage> {
     setState(() {
       _occupata = false;
       if (sessione == _sessione) {
-        _msgs.add(Msg(false, errore ?? (legata ? r.confermaConChat(DateTime.now()) : r.conferma(DateTime.now()))));
+        _msgs.add(Msg(false, errore ??
+            (r.compito ? r.confermaCompito(DateTime.now()) : legata ? r.confermaConChat(DateTime.now()) : r.conferma(DateTime.now()))));
       }
     });
     if (sessione != _sessione) return;
@@ -2132,6 +2177,15 @@ class _ChatPageState extends State<ChatPage> {
     }
     final giorni = await CalendarioTelefono.impegniPerGiorno(a.archivio, DateTime.now(), Buongiorno.giorni + 1);
     await PromemoriaLocali.programmaBuongiorno(a.archivio, lavori: lavori, impegni: giorni);
+  }
+
+  /// Tocco su un compito programmato: chat nuova e Mira lo fa.
+  void _compitoToccato() {
+    final t = PromemoriaLocali.compitoDaFare.value;
+    if (t == null || t.trim().isEmpty || _surrexi == null || !mounted || _occupata) return;
+    PromemoriaLocali.compitoDaFare.value = null;
+    _nuovaChat();
+    _invia(t);
   }
 
   /// Tocco sul Buongiorno: chat nuova con il riepilogo del giorno.

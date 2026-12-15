@@ -20,6 +20,9 @@ class PromemoriaLocali {
 
   /// Tocco sulla notifica del Buongiorno: la chat fa partire il riepilogo del giorno.
   static final buongiornoToccato = ValueNotifier<bool>(false);
+
+  /// Tocco su un compito programmato («ogni mattina alle 7 dimmi le notizie»): Mira lo fa in chat.
+  static final compitoDaFare = ValueNotifier<String?>(null);
   static const _idBuongiorno = 0x4D490000;
   static bool _diBuongiorno(int id) => id >= _idBuongiorno && id < _idBuongiorno + Buongiorno.giorni;
 
@@ -29,6 +32,10 @@ class PromemoriaLocali {
       return;
     }
     final parti = (r.payload ?? '').split('|');
+    if (parti.length > 4 && parti[3] == 'c') {
+      compitoDaFare.value = parti.sublist(4).join('|');
+      return;
+    }
     if (parti.length > 2 && parti[2].isNotEmpty) chatDaAprire.value = parti[2];
   }
 
@@ -124,8 +131,8 @@ class PromemoriaLocali {
               channelDescription: 'Promemoria chiesti a Mira in chat', importance: Importance.high, priority: Priority.high),
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        title: 'Promemoria di Mira',
-        body: r.testo,
+        title: r.compito ? 'Un compito per Mira' : 'Promemoria di Mira',
+        body: r.compito ? 'Tocca e lo faccio: ${r.testo}' : r.testo,
         payload: r.payload,
       );
       return null;
