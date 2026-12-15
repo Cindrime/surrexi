@@ -82,6 +82,8 @@ class _ChatPageState extends State<ChatPage> {
   final _file2InAttesa = <DocumentoLungo>[];
   /// Revisione con fonti non riuscita: la domanda riparte una volta come domanda normale.
   bool _saltaRevisione = false;
+  /// Cartella-progetto della prossima chat nuova (15/12/2026).
+  String _cartellaNuova = '';
   List<({String nome, String testo, bool troncato})> get _estrattiFile => [
         for (final f in _file2InAttesa)
           AllegatiSurrexi2.preparaFile(f.nome, f.testo, byte: AllegatiSurrexi2.byteOgniFile(_file2InAttesa.length)),
@@ -701,7 +703,13 @@ class _ChatPageState extends State<ChatPage> {
       }
     }
     final grafico = _modo == 'surrexi2' && (Grafici.richiesto(domanda) || (analisi.isNotEmpty && TabellaDati.richiesta(domanda)));
-    final chiesta = '$domanda$analisi${grafico ? Grafici.istruzione : ''}';
+    // Progetti (15/12/2026): istruzioni fisse e parti utili dei documenti della cartella.
+    final cartella = _conv?.cartella ?? _cartellaNuova;
+    final progetto = _modo == 'surrexi2' && perModello == null && !modoMira && cartella.isNotEmpty &&
+            (a.archivio.leggi(Progetto.chiaveAttiva) ?? '1') != '0'
+        ? Progetto.leggi(a.archivio, cartella).perDomanda(domanda, conDocumenti: !usaDoc && allegati.isEmpty)
+        : '';
+    final chiesta = '$progetto$domanda$analisi${grafico ? Grafici.istruzione : ''}';
     final domandaModello = perModello ?? (usaDoc ? doc.perDomanda(chiesta) : AllegatiSurrexi2.domandaConFile(chiesta, estratti));
     final domandaVisibile = usaDoc
         ? '📎 ${doc.nome}\n$domanda'
@@ -2214,7 +2222,7 @@ class _ChatPageState extends State<ChatPage> {
     if (salvabili.isEmpty) return;
     final primo = salvabili.firstWhere((m) => m.io, orElse: () => salvabili.first).testo;
     final ora = DateTime.now().millisecondsSinceEpoch;
-    final c = _conv ??= Conversazione(Conversazioni.nuovoId(), '', ora, ora, [], personalita: _modo);
+    final c = _conv ??= Conversazione(Conversazioni.nuovoId(), '', ora, ora, [], personalita: _modo, cartella: _cartellaNuova);
     if (c.titolo.isEmpty) c.titolo = _titoloDa(primo);
     c.aggiornata = ora;
     // Fissata, cartella e archivio si cambiano dallo storico su un'altra copia: si tengono quelli salvati.
@@ -2233,9 +2241,19 @@ class _ChatPageState extends State<ChatPage> {
     if (_conv?.id == c.id) await imp.impostaConversazioneAperta(c.id);
   }
 
+  /// Nuova chat dentro una cartella-progetto (15/12/2026): si salva già in quella cartella.
+  void _nuovaChatIn(String cartella) {
+    _nuovaChat();
+    _cartellaNuova = cartella;
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nuova chat nel progetto «$cartella».')));
+    }
+  }
+
   void _nuovaChat() {
     final a = _surrexi;
     if (a == null) return;
+    _cartellaNuova = '';
     _cambiaSessione();
     a.interrompi();
     a.nuovaChat();
@@ -2318,6 +2336,7 @@ class _ChatPageState extends State<ChatPage> {
   void _apriConversazione(Conversazione c) {
     final a = _surrexi;
     if (a == null) return;
+    _cartellaNuova = '';
     _cambiaSessione();
     a.interrompi();
     a.riprendi(c);
@@ -2882,6 +2901,7 @@ class _ChatPageState extends State<ChatPage> {
               apertaId: _conv?.id ?? '',
               onApri: _apriConversazione,
               onNuova: _nuovaChat,
+              onNuovaIn: _nuovaChatIn,
               onEliminata: (id) {
                 if (_conv?.id == id) _nuovaChat();
               },

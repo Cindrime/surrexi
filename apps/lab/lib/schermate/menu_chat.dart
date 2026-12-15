@@ -8,6 +8,7 @@ import '../tema.dart';
 import 'indietro.dart';
 import 'istruzioni_personali.dart';
 import 'memoria_personale.dart';
+import 'progetto.dart';
 import 'strumenti_mira.dart';
 
 String _quando(int ms) {
@@ -55,8 +56,10 @@ class StoricoChat extends StatefulWidget {
   final void Function(Conversazione c) onApri;
   final VoidCallback onNuova;
   final void Function(String id) onEliminata;
+  /// Nuova chat dentro una cartella-progetto (15/12/2026).
+  final void Function(String cartella)? onNuovaIn;
   const StoricoChat(
-      {super.key, required this.surrexi, required this.apertaId, required this.onApri, required this.onNuova, required this.onEliminata});
+      {super.key, required this.surrexi, required this.apertaId, required this.onApri, required this.onNuova, required this.onEliminata, this.onNuovaIn});
   @override
   State<StoricoChat> createState() => _StoricoChatState();
 }
@@ -258,6 +261,36 @@ class _StoricoChatState extends State<StoricoChat> {
                           _cartella = null;
                         })),
               ]),
+            ),
+          // Progetti (15/12/2026): ogni cartella può avere istruzioni fisse e documenti.
+          if (_cerca.text.isEmpty && !_archiviate && _cartella != null && widget.onNuovaIn != null)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.workspaces_outline),
+              title: Text(Progetto.leggi(widget.surrexi.archivio, _cartella!).vuoto
+                  ? 'Rendila un progetto: istruzioni e documenti'
+                  : 'Progetto: istruzioni e documenti'),
+              trailing: IconButton(
+                tooltip: 'Nuova chat nel progetto',
+                icon: const Icon(Icons.add_comment_outlined),
+                onPressed: () {
+                  final n = _cartella!;
+                  Navigator.of(context).pop();
+                  widget.onNuovaIn!(n);
+                },
+              ),
+              onTap: () async {
+                final n = _cartella!;
+                final r = await Navigator.of(context)
+                    .push<String>(MaterialPageRoute(builder: (_) => PaginaProgetto(surrexi: widget.surrexi, nome: n)));
+                if (!mounted) return;
+                if (r == 'nuova') {
+                  Navigator.of(context).pop();
+                  widget.onNuovaIn!(n);
+                } else {
+                  setState(() {});
+                }
+              },
             ),
           Expanded(
             child: lista.isEmpty

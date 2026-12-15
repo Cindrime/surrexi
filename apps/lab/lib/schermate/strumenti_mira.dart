@@ -278,6 +278,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
         ),
         sezione('Telefono'),
         SwitchListTile(
+          secondary: const Icon(Icons.workspaces_outline),
+          title: const Text('Progetti'),
+          subtitle: const Text('Ogni cartella dello storico può diventare un progetto con istruzioni fisse e fino a 5 documenti: '
+              'Mira li usa in tutte le chat della cartella. Apri lo storico, tocca la cartella e poi «Progetto».'),
+          value: (_a.leggi(Progetto.chiaveAttiva) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Progetto.chiaveAttiva, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.query_stats),
           title: const Text('Analisi di CSV ed Excel'),
           subtitle: const Text('Allega un CSV o un Excel e chiedi «analizzalo» o «fammi un grafico delle spese per mese»: il telefono '
