@@ -307,6 +307,37 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           },
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.edit_document),
+          title: const Text('Compila moduli PDF'),
+          subtitle: const Text('Allega un modulo PDF compilabile e scrivi «compilalo»: Mira propone i valori con quello che sa '
+              'di te e quello che le scrivi, tu li controlli e il telefono riempie il PDF.'),
+          value: (_a.leggi(ModuloPdf.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(ModuloPdf.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.translate),
+          title: const Text('Traduci un documento intero'),
+          subtitle: const Text('Allega un file e scrivi «traduci tutto in inglese»: Mira lo traduce parte per parte e ti dà un Word.'),
+          value: (_a.leggi(TraduciDocumento.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(TraduciDocumento.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.headphones_outlined),
+          title: const Text('Ascolta un documento'),
+          subtitle: const Text('Allega un PDF o un Word e scrivi «leggimelo»: la voce del telefono te lo legge tutto.'),
+          value: (_a.leggi(AscoltaDocumento.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(AscoltaDocumento.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.receipt_long_outlined),
           title: const Text('Scontrini nel foglio spese'),
           subtitle: const Text('Manda la foto di uno o più scontrini e scrivi «aggiungili alle spese»: Mira legge negozio, data, '

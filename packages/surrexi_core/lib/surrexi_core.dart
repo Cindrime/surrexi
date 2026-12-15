@@ -40,3 +40,5 @@ export 'src/canvas.dart';
 export 'src/ripasso_intervalli.dart';
 export 'src/scheda_persone.dart';
 export 'src/foglio_spese.dart';
+export 'src/documento_intero.dart';
+export 'src/modulo_pdf.dart';

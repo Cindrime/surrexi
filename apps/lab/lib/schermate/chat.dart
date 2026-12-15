@@ -33,6 +33,7 @@ import '../servizi/verbale.dart';
 import '../servizi/strumenti_mira.dart';
 import '../servizi/condividi.dart';
 import '../servizi/confronto_affiancato.dart';
+import '../servizi/moduli_pdf.dart';
 import '../servizi/voce.dart';
 import '../tema.dart';
 import 'account.dart';
@@ -88,6 +89,8 @@ class _ChatPageState extends State<ChatPage> {
   final _file2InAttesa = <DocumentoLungo>[];
   /// Revisione con fonti non riuscita: la domanda riparte una volta come domanda normale.
   bool _saltaRevisione = false;
+  /// Ultimo modulo PDF compilabile allegato (15/12/2026).
+  ({String nome, Uint8List byte, List<CampoModulo> campi})? _moduloPdf;
   /// Fotogrammi di un video in attesa (15/12/2026): la nota con i tempi va a Mira con le foto.
   String? _notaVideo;
   /// Cartella-progetto della prossima chat nuova (15/12/2026).
@@ -662,6 +665,29 @@ class _ChatPageState extends State<ChatPage> {
       await _foglioSpese(a, q, foto, testo == null);
       return;
     }
+    // «Compilalo»: Mira propone i valori dei campi del modulo PDF, tu confermi, il telefono lo riempie (15/12/2026).
+    final modulo = _moduloPdf;
+    if (modulo != null && _modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && foto.isEmpty && !a.prova &&
+        ModuloPdf.richiesta(q)) {
+      await _compilaModulo(a, modulo, q, testo == null);
+      return;
+    }
+    // Documento intero (15/12/2026): «traduci tutto in inglese» → file tradotto; «leggimelo» → voce.
+    final docIntero = _modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && foto.isEmpty && !a.prova
+        ? (file ?? (allegati.isEmpty ? a.documento : null))
+        : null;
+    if (docIntero != null) {
+      final lingua = (a.archivio.leggi(TraduciDocumento.chiave) ?? '1') != '0' ? TraduciDocumento.richiesta(q) : null;
+      final esplicito = file != null || RegExp(r'documento|file|pdf|tutto|intero|libro', caseSensitive: false).hasMatch(q);
+      if (lingua != null && esplicito) {
+        await _traduciDocumento(a, docIntero, lingua, q, testo == null);
+        return;
+      }
+      if ((a.archivio.leggi(AscoltaDocumento.chiave) ?? '1') != '0' && AscoltaDocumento.richiesta(q) && (file != null || esplicito)) {
+        await _ascoltaDocumento(a, docIntero, q, testo == null);
+        return;
+      }
+    }
     // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
     // «Ogni mattina alle 7 dimmi le notizie»: compito programmato, la notifica fa partire Mira (15/12/2026).
     final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira && perModello == null
@@ -1118,6 +1144,167 @@ class _ChatPageState extends State<ChatPage> {
       _saltaRevisione = true;
     }
     await _invia(q, null, false, false, false, finale);
+  }
+
+  Future<void> _compilaModulo(
+      Surrexi a, ({String nome, Uint8List byte, List<CampoModulo> campi}) m, String domanda, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _file2InAttesa.clear();
+      _msgs.add(Msg(true, '📎 ${m.nome}\n$domanda'));
+      _msgs.add(Msg(false, '$_nomeModo prepara i valori dei ${m.campi.length} campi…', pensa: true));
+    });
+    _giu();
+    final oggi = DateTime.now();
+    final ricordi = a.personale.attiva ? [for (final v in a.personale.voci) if (!v.scadutaIl(oggi)) v.testo] : const <String>[];
+    // Anche quello scritto prima in questa chat (es. «il mio codice fiscale è…»).
+    final scritto = [for (final x in _msgs.where((x) => x.io).toList().reversed.take(6)) x.testo].reversed.join('\n');
+    ({Map<String, String> valori, List<String> mancano})? r;
+    String? errore;
+    try {
+      r = ModuloPdf.leggi(
+          await a.modello.chiediMira(ModuloPdf.domanda(m.campi, ricordi, scritto), maxToken: 2000, temperatura: 0, attesa: const Duration(seconds: 90)),
+          m.campi);
+    } catch (e) {
+      errore = '$e';
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((x) => x.pensa);
+      _occupata = false;
+    });
+    String esito;
+    String? allegato;
+    if (r == null || r.valori.isEmpty) {
+      esito = errore != null
+          ? 'Non sono riuscita a preparare il modulo: $errore'
+          : 'Non so ancora niente per riempire questi campi: ${m.campi.take(15).map((c) => c.nome).join(', ')}. '
+              'Scrivimi i dati (per esempio «nome Mario Rossi, nato a Roma il 3/4/1980») e poi «compilalo».';
+    } else {
+      final valori = r.valori;
+      final mancano = r.mancano;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Controlla prima di compilare'),
+          content: SingleChildScrollView(
+            child: Text([
+              for (final e in valori.entries) '${e.key}: ${e.value == 'true' ? 'sì' : e.value == 'false' ? 'no' : e.value}',
+              if (mancano.isNotEmpty) '\nLascio vuoti: ${mancano.take(20).join(', ')}',
+            ].join('\n')),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annulla')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Compila')),
+          ],
+        ),
+      );
+      if (ok != true) {
+        esito = 'Va bene, non ho compilato niente. Scrivimi cosa cambiare e poi «compilalo».';
+      } else {
+        try {
+          final pdf = ModuliPdf.compila(m.byte, valori);
+          allegato = await DocumentiChat.salva(DocumentoGenerato(m.nome.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), ' (compilato).pdf'), pdf));
+          esito = 'Ho compilato ${valori.length} campi di «${m.nome}». '
+              '${mancano.isEmpty ? '' : 'Ho lasciato vuoti: ${mancano.take(20).join(', ')}. '}'
+              'Controllalo prima di inviarlo o firmarlo: i campi restano modificabili.';
+        } catch (e) {
+          esito = 'Non sono riuscita a riempire il PDF: $e';
+        }
+      }
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() => _msgs.add(Msg(false, esito, documento: allegato)));
+    a.ricordaScambio(domanda, esito);
+    _salvaConversazione();
+    _giu();
+  }
+
+  Future<void> _traduciDocumento(Surrexi a, DocumentoLungo doc, String lingua, String domanda, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    var blocchi = TraduciDocumento.blocchi(doc.testo);
+    final tagliato = blocchi.length > TraduciDocumento.massimoBlocchi;
+    if (tagliato) blocchi = blocchi.sublist(0, TraduciDocumento.massimoBlocchi);
+    void stato(String t) {
+      if (!mounted || sessione != _sessione) return;
+      setState(() {
+        final i = _msgs.lastIndexWhere((m) => m.pensa);
+        if (i >= 0) _msgs[i] = Msg(false, t, pensa: true);
+      });
+    }
+
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _file2InAttesa.clear();
+      _msgs.add(Msg(true, '📎 ${doc.nome}\n$domanda'));
+      _msgs.add(Msg(false, '$_nomeModo traduce in $lingua…', pensa: true));
+    });
+    a.allegaDocumento(doc);
+    _giu();
+    final tradotti = <String>[];
+    String esito;
+    String? allegato;
+    try {
+      for (var i = 0; i < blocchi.length; i++) {
+        stato('$_nomeModo traduce in $lingua: parte ${i + 1} di ${blocchi.length}…');
+        tradotti.add(Canvas.pulisci(await a.modello.chiediMira(TraduciDocumento.domanda(lingua, blocchi[i], i + 1, blocchi.length),
+            maxToken: 3000, temperatura: 0.2, attesa: const Duration(seconds: 150))));
+        if (!mounted || sessione != _sessione) return;
+      }
+      final paragrafi = [
+        for (final t in tradotti) ...t.split(RegExp(r'\n\s*\n')).map((x) => x.trim()).where((x) => x.isNotEmpty),
+      ];
+      final f = await DocumentiChat.genera(FormatoDocumento.word,
+          {'titolo': TraduciDocumento.nomeFile(doc.nome, lingua), 'paragrafi': paragrafi.take(400).toList()});
+      allegato = await DocumentiChat.salva(f);
+      esito = 'Ecco «${doc.nome}» tradotto in $lingua (${blocchi.length} parti).'
+          '${tagliato ? ' Il documento era molto lungo: ho tradotto le prime ${TraduciDocumento.massimoBlocchi} parti; dimmi se vuoi il resto.' : ''}';
+    } catch (e) {
+      esito = tradotti.isEmpty
+          ? 'Non sono riuscita a tradurre il documento: $e'
+          : 'Mi sono fermata alla parte ${tradotti.length + 1} di ${blocchi.length}: $e';
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _msgs.add(Msg(false, esito, documento: allegato));
+      _occupata = false;
+    });
+    a.ricordaScambio(domanda, esito);
+    _salvaConversazione();
+    _giu();
+  }
+
+  /// «Leggimelo»: la voce del telefono legge tutto il documento; il tasto 🔊 della bolla lo ferma.
+  Future<void> _ascoltaDocumento(Surrexi a, DocumentoLungo doc, String domanda, bool svuota) async {
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    final testo = AscoltaDocumento.perVoce(doc.testo);
+    final m = Msg(false, '🔊 Ti leggo «${doc.nome}» (circa ${AscoltaDocumento.minuti(testo)} minuti). '
+        'Tocca «Ascolta» qui sotto per fermare.');
+    setState(() {
+      _file2InAttesa.clear();
+      _msgs.add(Msg(true, '📎 ${doc.nome}\n$domanda'));
+      _msgs.add(m);
+    });
+    a.allegaDocumento(doc);
+    _salvaConversazione();
+    _giu();
+    final l = _lettore;
+    if (l == null) return;
+    await _tts?.stop();
+    await l.ferma();
+    if (!mounted) return;
+    setState(() => _inLettura = m);
+    await l.leggi(testo, frasiIntere: true, telefono: true);
+    if (identical(_inLettura, m) && mounted) setState(() => _inLettura = null);
   }
 
   Future<void> _foglioSpese(Surrexi a, String domanda, List<Uint8List> foto, bool svuota) async {
@@ -3701,6 +3888,16 @@ class _ChatPageState extends State<ChatPage> {
           if (f.size > AllegatiSurrexi2.byteFile) {
             _avviso('${f.name}: troppo grande per Mira (massimo 5 MB).');
             continue;
+          }
+          // Modulo PDF compilabile (15/12/2026): si tengono i byte per riempirlo dopo.
+          if (f.name.toLowerCase().endsWith('.pdf') && (_surrexi?.archivio.leggi(ModuloPdf.chiave) ?? '1') != '0') {
+            try {
+              final campi = ModuliPdf.campi(f.bytes!);
+              if (campi.isNotEmpty) {
+                _moduloPdf = (nome: f.name, byte: f.bytes!, campi: campi);
+                _avviso('È un modulo con ${campi.length} campi: scrivi «compilalo» e Mira lo riempie con te.');
+              }
+            } catch (_) {}
           }
           try {
             final testo = LettoreFile.leggi(f.name, f.bytes!);
