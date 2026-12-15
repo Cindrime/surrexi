@@ -16,6 +16,14 @@ export async function associaVolume(tx,p,key) {
   const selezionata=await tx.get('fileScelta');
   const fonte=precedente && await tx.get(chiaveVolume(precedente));
   let attendi=null;
+  // Disco di rete (RunPod): i file sono già lì e restano tra un pod e l'altro. Niente attesa
+  // del backup della macchina precedente e niente ripristino da Hugging Face sopra i file attuali.
+  if (p.volumeRete) {
+    await tx.put({[volume]:{id:p.id,provider:p.provider,key,attendi:null,copia:null,pronto:false,modelli:modelliValidi(p.modelli),volumeRete:String(p.volumeRete)},
+      ['disco:'+key]:volume});
+    await tx.delete('fileScelta');
+    return;
+  }
   // Senza una copia scelta a mano, la macchina in uso salva prima i file più recenti.
   if (fonte?.pronto && !selezionata) {
     attendi=chiaveVolume(precedente);

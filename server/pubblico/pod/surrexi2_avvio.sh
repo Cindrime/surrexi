@@ -76,6 +76,15 @@ prepara() {
   local missing=()
   while read -r sha size nome; do
     if [[ -f "$nome" ]] && verifica "$sha" "$nome"; then continue; fi
+    # Disco di rete già usato per Mira: il modello può stare nelle cartelle di una vecchia
+    # installazione. Si riusa (con controllo sha256) invece di riscaricare 33 GB.
+    local altro trovato=0
+    for altro in /workspace/mira/modello /workspace/mira /workspace/mira-addestramento/attivo; do
+      if [[ -f "$altro/$nome" && "$(stat -c %s -- "$altro/$nome" 2>/dev/null)" == "$size" ]] && verifica "$sha" "$altro/$nome"; then
+        rm -f -- "$nome"; ln -s -- "$altro/$nome" "$nome" && trovato=1 && break
+      fi
+    done
+    ((trovato)) && continue
     partial=$(stat -c %s -- "$nome.part" 2>/dev/null || echo 0)
     if ((partial > size)); then rm -f -- "$nome.part"; partial=0; fi
     needed=$((needed + size - partial))

@@ -44,8 +44,8 @@ export async function gestionePod(req, env, percorso) {
   if (req.method === "POST") { try { corpo = JSON.parse((await req.text()) || "{}"); } catch (e) { return J({ errore: "json" }, 400); } }
   try {
     if (percorso === "/api/aehtra/pod-saldo") return J(await saldo(chiave));
-    if (percorso === "/api/aehtra/pod-offerte") return J(await offerte(chiave, u.searchParams.get("cloud")));
-    if (percorso === "/api/aehtra/pod-crea" && req.method === "POST") return await crea(chiave, corpo, archivioSurrexi(env),env.VERIFICA);
+    if (percorso === "/api/aehtra/pod-offerte") return J(await offerte(chiave, u.searchParams.get("cloud"), volumeMira(env)));
+    if (percorso === "/api/aehtra/pod-crea" && req.method === "POST") return await crea(chiave, corpo, archivioSurrexi(env),env.VERIFICA,volumeMira(env));
     if (percorso === "/api/aehtra/pod-elimina" && req.method === "POST") return await elimina(chiave, corpo, archivioSurrexi(env));
   } catch (e) {
     return J({ errore: String((e && e.message) || e).slice(0, 400) }, 502);
@@ -70,13 +70,26 @@ export async function saldo(chiave) {
   };
 }
 
-async function offerte(chiave, cloud) {
+// Il volume di rete a pagamento «mira-chat-a40» ha già modello, llama.cpp e g9:
+// i pod comprati dall'app nascono nel suo centro dati e lo montano su /workspace.
+export const VOLUME_MIRA = "ngi8r07znj", CENTRO_DATI_MIRA = "CA-MTL-1";
+export function volumeMira(env) {
+  const id = String((env && env.MIRA_VOLUME_ID) ?? VOLUME_MIRA).trim();
+  if (!/^[a-z0-9]{3,40}$/i.test(id)) return null; // MIRA_VOLUME_ID="" = disco nuovo come prima
+  const dc = String((env && env.MIRA_VOLUME_DC) || CENTRO_DATI_MIRA).trim();
+  return /^[A-Z0-9-]{3,20}$/.test(dc) ? { id, dc } : null;
+}
+async function offerte(chiave, cloud, vol = null) {
+  // Con il volume di rete si può comprare solo nel suo centro dati (e solo Secure Cloud).
+  if (vol) cloud = "SECURE";
   const sicuro = cloud !== "COMMUNITY";
   let tipi;
+  const dcQ = vol ? `, dataCenterId: ${S(vol.dc)}` : "";
   try {
     tipi = (await gql(chiama, chiave, `query { gpuTypes { id displayName memoryInGb secureCloud communityCloud
-      lowestPrice(input: { gpuCount: 1, secureCloud: ${sicuro} }) { uninterruptablePrice stockStatus } } }`)).gpuTypes || [];
+      lowestPrice(input: { gpuCount: 1, secureCloud: ${sicuro}${dcQ} }) { uninterruptablePrice stockStatus } } }`)).gpuTypes || [];
   } catch (e) {
+
     // se il prezzo non si può chiedere così, si mostra almeno l'elenco
     tipi = (await gql(chiama, chiave, "query { gpuTypes { id displayName memoryInGb } }")).gpuTypes || [];
   }
@@ -109,7 +122,7 @@ function envDa(lista) {
   return out;
 }
 
-async function crea(chiave, j, archivio,verifica) {
+async function crea(chiave, j, archivio,verifica,vol=null) {
   const gpu = String(j.gpu || "").trim().slice(0, 80);
   const copiaDa = idSicuro(j.copiaDa);
   if (!gpu) return J({ errore: "Scegli una GPU." }, 400);
@@ -129,15 +142,17 @@ async function crea(chiave, j, archivio,verifica) {
   const porte = new Set(String(m.ports || "8000/http,8888/http,22/tcp").split(",").map(s => s.trim()).filter(Boolean));
   porte.add("8000/http");
   const nome = (String(j.nome || "").trim() || "surrexi-" + new Date().toISOString().slice(0, 10)).replace(/[^\w .-]/g, "").slice(0, 60);
-  const cloud = j.cloud === "COMMUNITY" ? "COMMUNITY" : "SECURE";
+  const cloud = vol || j.cloud !== "COMMUNITY" ? "SECURE" : "COMMUNITY";
   const envGql = "[" + env.map((e) => `{ key: ${S(e.key)}, value: ${S(e.value)} }`).join(", ") + "]";
   const ordine={provider:"runpod", token:env.find(e=>e.key==="SURREXI2_TOKEN").value, modelli:modelliValidi(j.modelli)};
+  if (vol) ordine.volumeRete = vol.id;
   if (!await archivio.prenotaOrdine(ordine)) return J({errore:"Acquisto o trasferimento già in corso."},409);
   let r;
   try { r = await gql(chiama, chiave, `mutation { podFindAndDeployOnDemand(input: {
     cloudType: ${cloud}, gpuCount: 1, gpuTypeId: ${S(gpu)}, name: ${S(nome)},
     imageName: ${S(m.imageName)}, dockerArgs: ${S(COMANDO_AVVIO_DUALE)},
-    ports: ${S([...porte].join(","))}, volumeInGb: ${disco},
+    ports: ${S([...porte].join(","))},
+    ${vol ? `networkVolumeId: ${S(vol.id)}, dataCenterId: ${S(vol.dc)}` : `volumeInGb: ${disco}`},
     containerDiskInGb: ${Math.max(20, Number(m.containerDiskInGb) || 50)}, volumeMountPath: "/workspace",
     env: ${envGql} }) { id name desiredStatus machine { gpuDisplayName } } }`);
   } catch (e) {
@@ -148,7 +163,7 @@ async function crea(chiave, j, archivio,verifica) {
   if (!p || !p.id) { await archivio.annullaOrdine(); return J({ errore: "RunPod non ha creato il pod (GPU non disponibile in questo momento?)." }, 409); }
   await archivio.preparaIstanza({...ordine,id:p.id});
   return J({ ok: true, pod: { id: p.id, nome: p.name || nome, gpu: (p.machine && p.machine.gpuDisplayName) || gpu, stato: p.desiredStatus || "RUNNING" },
-    nota: "Il pod parte acceso, ripristina i file da Hugging Face e carica Mira. "+"La chat passa qui quando è pronta. Il costo decorre dalla creazione." });
+    nota: (vol ? "Il pod parte acceso con il tuo disco di rete (modello, llama.cpp e g9 già dentro) e carica Mira. " : "Il pod parte acceso, ripristina i file da Hugging Face e carica Mira. ")+"La chat passa qui quando è pronta. Il costo decorre dalla creazione." });
 }
 
 async function elimina(chiave, j, archivio) {
