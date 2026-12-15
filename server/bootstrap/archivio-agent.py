@@ -141,6 +141,11 @@ def ferma(proc):
 
 def avvia(p):
     env = {**os.environ, "SURREXI_MODELLI": "mira"}
+    # Chiave Hugging Face ristretta al dataset delle macchine: serve a scaricare l'adattatore g9 se manca sul disco
+    # (surrexi2_avvio.sh). Passa solo nell'ambiente, non viene mai scritta nei registri.
+    token = ((p.get("hf") or {}).get("token") if isinstance(p, dict) else None)
+    if token and not env.get("HF_TOKEN"):
+        env["HF_TOKEN"] = token
     return subprocess.Popen(["bash", str(Path(__file__).with_name("inferenza.sh"))], start_new_session=True, env=env)
 
 
