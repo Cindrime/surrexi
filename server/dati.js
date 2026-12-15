@@ -7,6 +7,7 @@ import {chiaveVolume} from './archivio-file.js';
 import { DurableObject } from "cloudflare:workers";
 import { COPPIE_CALIBRA, RIPETUTE_CALIBRA } from "./calibra.js";
 import { destinazioneChat2 } from "./destinazione-chat2.js";
+import { pcMira } from "./pc-mira.js";
 import { idPodDaUrl, leggiStoricoCosti, riconciliaPod, podUrlAggiornato, spegniSeAcceso, spegniMiraSeInattiva, storicoAdd, inviaNotifichePush } from "./pod.js";
 
 import {gql} from "./runpod.js";
@@ -171,6 +172,18 @@ export class Dati extends DurableObject {
       }
     }
     return (await st.list({ prefix: "seguito:", limit: 1 })).size > 0;
+  }
+  // ---- Mira sul PC (15/12/2026): vedi pc-mira.js.
+  async pc(metodo, ...arg) {
+    if (!["abbina", "collega", "stato", "scollega", "comando", "leggiComando"].includes(metodo)) return null;
+    return pcMira[metodo](this.ctx.storage, ...arg);
+  }
+  async pcDalPC(token, metodo, ...arg) {
+    const pc = await pcMira.pcDaToken(this.ctx.storage, token);
+    if (!pc) return {nonAutorizzato: true};
+    if (metodo === "prossimo") return {comando: await pcMira.prossimo(this.ctx.storage, pc)};
+    if (metodo === "esito") return {ok: await pcMira.esito(this.ctx.storage, ...arg)};
+    return null;
   }
   async pianoFile(key,msg) { return pianoDisco(this.ctx.storage,this.env,key,msg); }
   async permessoFile(key) {

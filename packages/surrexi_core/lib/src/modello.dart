@@ -17,6 +17,7 @@ import 'lavori_in_corso.dart';
 import 'server.dart';
 import 'esplora.dart';
 import 'revisione.dart';
+import 'pc.dart';
 import 'naviga.dart';
 
 /// Un turno della conversazione.
@@ -307,6 +308,31 @@ class Modello {
       return null;
     }
   }
+
+  /// Mira sul PC (15/12/2026): chiamate al server per abbinare il PC e mandargli i comandi.
+  bool get pcAttivo => _archivio.leggi(AzioniPC.chiave) != '0';
+
+  Future<Map<String, dynamic>> _pc(String rotta, [Map<String, dynamic>? corpo]) async {
+    final u = Uri.parse('$serverBase/api/surrexi/pc/$rotta');
+    final r = await (corpo == null
+            ? _http.get(u, headers: _intestazioniAutomatiche)
+            : _http.post(u, headers: _intestazioniAutomatiche, body: jsonEncode(corpo)))
+        .timeout(const Duration(seconds: 15));
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    if (j is! Map<String, dynamic>) throw 'Risposta non valida dal server.';
+    if (r.statusCode != 200) throw '${j['errore'] ?? 'Errore ${r.statusCode}'}';
+    return j;
+  }
+
+  Future<({String codice, DateTime scade})> pcAbbina() async {
+    final j = await _pc('abbina', {});
+    return (codice: '${j['codice']}', scade: DateTime.fromMillisecondsSinceEpoch((j['scade'] as num).toInt()));
+  }
+
+  Future<Map<String, dynamic>> pcStato() => _pc('stato');
+  Future<void> pcScollega() => _pc('scollega', {});
+  Future<String> pcComando(ComandoPC c) async => '${(await _pc('comando', c.toJson()))['id']}';
+  Future<Map<String, dynamic>> pcEsito(String id) => _pc('comando?id=${Uri.encodeQueryComponent(id)}');
 
   /// Pagine già pronte per la prossima domanda (revisione con fonti): sostituiscono la ricerca.
   Map<String, dynamic>? ricercaPronta;

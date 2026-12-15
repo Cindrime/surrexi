@@ -5,6 +5,7 @@ import 'package:surrexi_core/surrexi_core.dart';
 import '../servizi/confronto_affiancato.dart';
 import '../servizi/strumenti_mira.dart';
 import '../tema.dart';
+import 'pc_mira.dart';
 
 /// Schermate degli strumenti di Mira (6/12/2026): foglio delle azioni rapide,
 /// richieste salvate, pagina «Strumenti» del menu e statistiche personali.
@@ -322,6 +323,14 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
             await _a.scrivi(Modello.kControllaProdotti, v ? '1' : '0');
             if (mounted) setState(() {});
           },
+        ),
+        ListTile(
+          leading: const Icon(Icons.computer_outlined),
+          title: const Text('Mira sul PC'),
+          subtitle: const Text('Collega il tuo PC Windows: Mira apre programmi, crea cartelle e file e lancia script, '
+              'sempre con la tua conferma per le cose delicate.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaPC(surrexi: widget.surrexi))),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.fact_check),

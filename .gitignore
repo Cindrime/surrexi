@@ -7,3 +7,4 @@ ios/
 pubspec.lock
 __pycache__/
 *.pyc
+/server/pubblico/pc/

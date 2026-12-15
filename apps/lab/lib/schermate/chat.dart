@@ -616,6 +616,12 @@ class _ChatPageState extends State<ChatPage> {
       await _creaPromemoria(promemoria, q, testo == null);
       return;
     }
+    // «Sul PC crea una cartella…»: Mira prepara le azioni, tu le approvi, il programma sul PC le fa (15/12/2026).
+    if (_modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && foto.isEmpty && allegati.isEmpty && !a.prova &&
+        a.modello.pcAttivo && AzioniPC.richiesta(q)) {
+      await _fattiSulPC(a, q, testo == null);
+      return;
+    }
     // «Verifica questo documento con le fonti»: revisione con i passi del documento e le pagine web (15/12/2026).
     if (_modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && _ricercaWeb && a.modello.revisioneFonti && !a.prova &&
         !saltaRevisione && (usaDoc || estratti.isNotEmpty || foto.isNotEmpty) && RevisioneConFonti.richiesta(q)) {
@@ -798,6 +804,127 @@ class _ChatPageState extends State<ChatPage> {
             azione:SnackBarAction(label:'Annulla',onPressed:()=>a.personale.annulla(cambi)));
       } catch (_) { /* La risposta della chat è già stata consegnata. */ }
     }
+  }
+
+  /// Mira sul PC: piano di azioni da Mira, approvazione qui, esecuzione sul PC e esiti in chat.
+  Future<void> _fattiSulPC(Surrexi a, String q, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    _vibra();
+    void stato(String t) {
+      if (!mounted || sessione != _sessione) return;
+      setState(() {
+        final i = _msgs.lastIndexWhere((m) => m.pensa);
+        if (i >= 0) _msgs[i] = Msg(false, t, pensa: true);
+      });
+    }
+
+    void fine(String esito) {
+      if (!mounted || sessione != _sessione) return;
+      setState(() {
+        _msgs.removeWhere((m) => m.pensa);
+        _msgs.add(Msg(false, esito));
+        _occupata = false;
+      });
+      a.ricordaScambio(q, esito);
+      _salvaConversazione();
+      _giu();
+    }
+
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(true, q));
+      _msgs.add(Msg(false, '$_nomeModo prepara le azioni per il PC…', pensa: true));
+    });
+    _giu();
+    ({List<ComandoPC> azioni, String? domanda}) piano;
+    try {
+      piano = AzioniPC.leggiPiano(await a.modello.chiediMira(AzioniPC.domandaPiano(q),
+          maxToken: 2500, temperatura: 0.2, attesa: const Duration(seconds: 90)));
+    } catch (_) {
+      fine('Non riesco a preparare le azioni per il PC adesso: Mira non risponde. Riprova tra poco.');
+      return;
+    }
+    if (!mounted || sessione != _sessione) return;
+    if (piano.azioni.isEmpty) {
+      fine(piano.domanda ?? 'Non ho capito cosa fare sul PC: dimmelo con altre parole (per esempio «sul PC apri Excel»).');
+      return;
+    }
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Fai sul PC', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            const Text('Mira manderà queste azioni al PC. Quelle con ⚠︎ chiedono anche la tua conferma sul PC.'),
+            const SizedBox(height: 8),
+            Flexible(
+              child: ListView(shrinkWrap: true, children: [
+                for (final x in piano.azioni)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Text(x.delicata ? '⚠︎' : '•', style: const TextStyle(fontSize: 18)),
+                    title: Text(x.descrizione, maxLines: 3, overflow: TextOverflow.ellipsis),
+                    subtitle: x.spiegazione.isEmpty && x.azione != 'esegui'
+                        ? null
+                        : Text(x.azione == 'esegui' ? x.script : x.spiegazione, maxLines: 8, overflow: TextOverflow.ellipsis,
+                            style: x.azione == 'esegui' ? const TextStyle(fontFamily: 'Menlo', fontSize: 12) : null),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annulla'))),
+              const SizedBox(width: 12),
+              Expanded(child: FilledButton.icon(onPressed: () => Navigator.pop(c, true), icon: const Icon(Icons.send), label: const Text('Invia al PC'))),
+            ]),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || sessione != _sessione) return;
+    if (ok != true) {
+      fine('Va bene, non ho mandato nulla al PC.');
+      return;
+    }
+    final righe = <String>[];
+    for (var i = 0; i < piano.azioni.length; i++) {
+      final c = piano.azioni[i];
+      stato('Sul PC: ${c.descrizione} (${i + 1} di ${piano.azioni.length})…');
+      try {
+        final id = await a.modello.pcComando(c);
+        var s = 'in_attesa';
+        var output = '';
+        // Fino a 3 minuti: le azioni delicate aspettano il «Sì» sul PC.
+        final limite = DateTime.now().add(const Duration(minutes: 3));
+        while (DateTime.now().isBefore(limite) && (s == 'in_attesa' || s == 'preso')) {
+          await Future<void>.delayed(const Duration(seconds: 2));
+          if (!mounted) return;
+          try {
+            final e = await a.modello.pcEsito(id);
+            s = '${e['stato']}';
+            output = '${e['output'] ?? ''}';
+            if (s == 'preso' && c.delicata) stato('Sul PC: aspetto la tua conferma per «${c.descrizione}»…');
+          } catch (_) {}
+        }
+        righe.add(AzioniPC.esito(c, s, output));
+        // Se un'azione non va, le successive (che spesso dipendono da lei) non partono.
+        if (s != 'fatto') {
+          if (i < piano.azioni.length - 1) righe.add('Mi sono fermata qui: le altre ${piano.azioni.length - i - 1} azioni non le ho mandate.');
+          break;
+        }
+      } catch (e) {
+        righe.add('✗ ${c.descrizione} — $e');
+        break;
+      }
+    }
+    fine('Ecco cosa ho fatto sul PC:\n${righe.join('\n')}');
   }
 
   /// Revisione con fonti: Mira sceglie i dati del documento (o della foto), il telefono li cerca sul web,
