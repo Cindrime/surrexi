@@ -934,11 +934,11 @@ class _ChatPageState extends State<ChatPage> {
     if (svuota) _ctl.clear();
     _imp?.salvaBozza('');
     _vibra();
+    // Il messaggio precedente di Mira serve per «crealo sul pc», «la 8» (15/12/2026).
+    final prec = _msgs.lastWhere((m) => !m.io && !m.pensa && m.testo.trim().isNotEmpty, orElse: () => Msg(false, ''));
     void stato(String t) {
       if (!mounted || sessione != _sessione) return;
-      // Il messaggio precedente di Mira serve per «crealo sul pc», «la 8» (15/12/2026).
-    final prec = _msgs.lastWhere((m) => !m.io && !m.pensa && m.testo.trim().isNotEmpty, orElse: () => Msg(false, ''));
-    setState(() {
+      setState(() {
         final i = _msgs.lastIndexWhere((m) => m.pensa);
         if (i >= 0) _msgs[i] = Msg(false, t, pensa: true);
       });
