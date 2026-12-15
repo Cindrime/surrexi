@@ -58,7 +58,10 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Surrexi trasforma in testo quello che le dici, per risponderti.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Surrexi usa la fotocamera solo quando scatti una foto da mostrarle.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Surrexi apre la galleria solo per le foto che scegli di mostrarle.'" $P || true
-          sed -i '' "s/^# platform :ios.*/platform :ios, '13.0'/" ios/Podfile 2>/dev/null || true
+          # 15/12/2026: iOS 16 minimo (fotogrammi dei video con fc_native_video_thumbnail 4, Siri con App Intents).
+          sed -i '' "s/^# platform :ios.*/platform :ios, '16.0'/" ios/Podfile 2>/dev/null || true
+          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 16.0;/g" ios/Runner.xcodeproj/project.pbxproj
+          /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 16.0" ios/Flutter/AppFrameworkInfo.plist 2>/dev/null || true
           test "$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' firebase/GoogleService-Info.plist)" = com.cindrime.surrexi
           REVERSED=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" firebase/GoogleService-Info.plist)
           CLIENTID=$(/usr/libexec/PlistBuddy -c "Print :CLIENT_ID" firebase/GoogleService-Info.plist)
@@ -108,7 +111,7 @@ workflows:
             fi
           fi
           if [ "${SENZA_SIRI:-0}" != "1" ]; then
-            if xcrun --sdk iphoneos swiftc -typecheck -parse-as-library -sdk "$SDK" -target arm64-apple-ios13.0 ios_extra/SiriMira/ChiediAMira.swift; then
+            if xcrun --sdk iphoneos swiftc -typecheck -parse-as-library -sdk "$SDK" -target arm64-apple-ios16.0 ios_extra/SiriMira/ChiediAMira.swift; then
               cp ios_extra/SiriMira/ChiediAMira.swift ios/Runner/ChiediAMira.swift
               PARTI="$PARTI siri"
             else
