@@ -30,3 +30,4 @@ export 'src/diario_mira.dart';
 export 'src/promemoria.dart';
 export 'src/revisione.dart';
 export 'src/pc.dart';
+export 'src/buongiorno.dart';

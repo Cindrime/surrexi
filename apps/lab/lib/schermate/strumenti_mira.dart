@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:surrexi_core/surrexi_core.dart';
 
 import '../servizi/confronto_affiancato.dart';
+import '../servizi/promemoria.dart';
 import '../servizi/strumenti_mira.dart';
 import '../tema.dart';
 import 'pc_mira.dart';
@@ -321,6 +322,42 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           value: (_a.leggi(Modello.kControllaProdotti) ?? '1') != '0',
           onChanged: (v) async {
             await _a.scrivi(Modello.kControllaProdotti, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.wb_sunny_outlined),
+          title: const Text('Buongiorno ogni mattina'),
+          subtitle: Text('Alle ${(_a.leggi(Buongiorno.chiaveOra) ?? '8:00')} una notifica con gli impegni del calendario, i promemoria '
+              'del giorno e un lavoro rimasto a metà. Toccandola Mira ti fa il riepilogo con il meteo. L’ora si cambia qui sotto.'),
+          value: (_a.leggi(Buongiorno.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Buongiorno.chiave, v ? '1' : '0');
+            await PromemoriaLocali.programmaBuongiorno(_a, lavori: widget.surrexi.lavori.lavori);
+            if (mounted) setState(() {});
+          },
+        ),
+        ListTile(
+          dense: true,
+          leading: const SizedBox(width: 24),
+          title: const Text('Ora del buongiorno'),
+          trailing: Text(_a.leggi(Buongiorno.chiaveOra) ?? '8:00'),
+          onTap: () async {
+            final (h, m) = Buongiorno.ora(_a.leggi(Buongiorno.chiaveOra));
+            final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: h, minute: m));
+            if (t == null) return;
+            await _a.scrivi(Buongiorno.chiaveOra, '${t.hour}:${t.minute.toString().padLeft(2, '0')}');
+            await PromemoriaLocali.programmaBuongiorno(_a, lavori: widget.surrexi.lavori.lavori);
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.replay_outlined),
+          title: const Text('Riprendi il filo quando apro l’app'),
+          subtitle: const Text('Se non apri Mira da qualche ora e c’è un lavoro rimasto a metà, te lo ricorda con il tasto «Riprendi».'),
+          value: (_a.leggi(RipresaFilo.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(RipresaFilo.chiave, v ? '1' : '0');
             if (mounted) setState(() {});
           },
         ),

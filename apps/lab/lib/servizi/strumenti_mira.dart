@@ -241,6 +241,35 @@ class CalendarioTelefono {
     }
   }
 
+  /// Impegni dei prossimi giorni per il Buongiorno (15/12/2026): «09:30 Dentista» per giorno.
+  /// Solo se il calendario è acceso in Strumenti e il permesso c'è già (qui non si chiede).
+  static Future<Map<DateTime, List<String>>> impegniPerGiorno(Archivio a, DateTime da, int giorni) async {
+    final out = <DateTime, List<String>>{};
+    if (!attivo(a)) return out;
+    try {
+      final p = DeviceCalendarPlugin();
+      final ha = await p.hasPermissions();
+      if (!(ha.isSuccess && ha.data == true)) return out;
+      final inizio = DateTime(da.year, da.month, da.day);
+      final fine = DateTime(da.year, da.month, da.day + giorni);
+      final righe = <(DateTime, String)>[];
+      for (final c in (await p.retrieveCalendars()).data ?? const <Calendar>[]) {
+        if (c.id == null) continue;
+        final r = await p.retrieveEvents(c.id, RetrieveEventsParams(startDate: inizio, endDate: fine));
+        for (final e in r.data ?? const <Event>[]) {
+          final i = e.start?.toLocal();
+          if (i == null) continue;
+          righe.add((i, '${e.allDay == true ? 'tutto il giorno' : _ora(i)} ${(e.title ?? 'Senza titolo').trim()}'));
+        }
+      }
+      righe.sort((x, y) => x.$1.compareTo(y.$1));
+      for (final r in righe) {
+        out.putIfAbsent(DateTime(r.$1.year, r.$1.month, r.$1.day), () => []).add(r.$2);
+      }
+    } catch (_) {}
+    return out;
+  }
+
   /// Gli eventi dell'intervallo, come righe di testo per Mira. null se non c'è il permesso.
   static Future<String?> eventi(String domanda, {DateTime? adesso}) async {
     if (!await permesso()) return null;

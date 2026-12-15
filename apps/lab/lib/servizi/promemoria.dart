@@ -18,7 +18,16 @@ class PromemoriaLocali {
   /// Chat da riaprire dopo il tocco su un promemoria legato a una chat (15/12/2026).
   static final chatDaAprire = ValueNotifier<String?>(null);
 
+  /// Tocco sulla notifica del Buongiorno: la chat fa partire il riepilogo del giorno.
+  static final buongiornoToccato = ValueNotifier<bool>(false);
+  static const _idBuongiorno = 0x4D490000;
+  static bool _diBuongiorno(int id) => id >= _idBuongiorno && id < _idBuongiorno + Buongiorno.giorni;
+
   static void _toccata(NotificationResponse r) {
+    if (r.payload == Buongiorno.payload) {
+      buongiornoToccato.value = true;
+      return;
+    }
     final parti = (r.payload ?? '').split('|');
     if (parti.length > 2 && parti[2].isNotEmpty) chatDaAprire.value = parti[2];
   }
@@ -133,6 +142,7 @@ class PromemoriaLocali {
       final adesso = DateTime.now();
       final lista = [
         for (final p in await _plugin.pendingNotificationRequests())
+          if (!_diBuongiorno(p.id))
           if ((p.payload ?? '').split('|') case final parti)
             if (parti.length > 1 && parti[1].isNotEmpty ? parti[1] : null case final ripeti)
               PromemoriaInAttesa(
@@ -148,6 +158,48 @@ class PromemoriaLocali {
       return lista;
     } catch (_) {
       return const [];
+    }
+  }
+
+  /// Prepara il Buongiorno delle prossime 7 mattine (15/12/2026), con impegni, promemoria del giorno e
+  /// un lavoro a metà. Si rifà a ogni apertura dell'app, così il testo è sempre aggiornato.
+  /// [impegni]: righe del calendario per giorno. Il permesso delle notifiche si chiede solo se acceso.
+  static Future<void> programmaBuongiorno(Archivio a,
+      {List<LavoroInCorso> lavori = const [], Map<DateTime, List<String>> impegni = const {}}) async {
+    if (!await _pronti()) return;
+    try {
+      for (var i = 0; i < Buongiorno.giorni; i++) {
+        await _plugin.cancel(id: _idBuongiorno + i);
+      }
+      if (a.leggi(Buongiorno.chiave) == '0' || !await _permesso()) return;
+      final adesso = DateTime.now();
+      final attesi = await inAttesa();
+      final lavoro = ([...lavori]..sort((x, y) => y.aggiornata.compareTo(x.aggiornata))).firstOrNull?.argomento;
+      final mattine = Buongiorno.mattine(adesso, Buongiorno.ora(a.leggi(Buongiorno.chiaveOra)));
+      for (var i = 0; i < mattine.length; i++) {
+        final m = mattine[i];
+        final giorno = DateTime(m.year, m.month, m.day);
+        String hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+        final promemoria = [
+          for (final p in attesi)
+            if (p.quando != null && DateTime(p.quando!.year, p.quando!.month, p.quando!.day) == giorno) '${hm(p.quando!)} ${p.testo}',
+        ];
+        await _plugin.zonedSchedule(
+          id: _idBuongiorno + i,
+          scheduledDate: tz.TZDateTime.from(m.toUtc(), tz.UTC),
+          notificationDetails: const NotificationDetails(
+            iOS: DarwinNotificationDetails(presentAlert: true, presentBanner: true, presentList: true, presentSound: false),
+            android: AndroidNotificationDetails('buongiorno', 'Buongiorno di Mira',
+                channelDescription: 'Il riepilogo del mattino', importance: Importance.defaultImportance),
+          ),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          title: 'Buongiorno da Mira ☀️',
+          body: Buongiorno.testo(impegni: impegni[giorno] ?? const [], promemoria: promemoria, lavoro: lavoro),
+          payload: Buongiorno.payload,
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('Buongiorno non programmato: $e');
     }
   }
 

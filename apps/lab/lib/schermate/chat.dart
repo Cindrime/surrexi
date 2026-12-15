@@ -195,6 +195,8 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void dispose() {
     PromemoriaLocali.chatDaAprire.removeListener(_apriChatDaPromemoria);
+    PromemoriaLocali.buongiornoToccato.removeListener(_buongiornoToccato);
+    if (AvvisoFineLavoro.alRitorno == _filoEBuongiorno) AvvisoFineLavoro.alRitorno = null;
     _timerPezzo?.cancel();
     _orologio?.cancel();
     _timerRisveglio?.cancel();
@@ -259,6 +261,9 @@ class _ChatPageState extends State<ChatPage> {
     _riprendiLavori();
     AvvisoFineLavoro.installa(a);
     PromemoriaLocali.chatDaAprire.addListener(_apriChatDaPromemoria);
+    PromemoriaLocali.buongiornoToccato.addListener(_buongiornoToccato);
+    AvvisoFineLavoro.alRitorno = _filoEBuongiorno;
+    unawaited(_filoEBuongiorno());
     unawaited(PromemoriaLocali.avvia().then((_) => _apriChatDaPromemoria()));
     _aggiornaTema();
     _giu(anima: false);
@@ -2095,6 +2100,46 @@ class _ChatPageState extends State<ChatPage> {
     });
     _imp?.impostaConversazioneAperta('');
     _vibra();
+  }
+
+  /// All'apertura (15/12/2026): Mira ricorda il lavoro rimasto a metà se l'app non si apriva da
+  /// qualche ora, e prepara il Buongiorno delle prossime mattine con il testo aggiornato.
+  Future<void> _filoEBuongiorno() async {
+    final a = _surrexi;
+    if (a == null || a.prova || _modo != 'surrexi2') return;
+    final adesso = DateTime.now().millisecondsSinceEpoch;
+    final ultima = int.tryParse(a.archivio.leggi(RipresaFilo.chiaveUltima) ?? '');
+    await a.archivio.scrivi(RipresaFilo.chiaveUltima, '$adesso');
+    final lavori = a.lavori.attivo ? a.lavori.lavori : const <LavoroInCorso>[];
+    if (a.archivio.leggi(RipresaFilo.chiave) != '0') {
+      final l = RipresaFilo.daRiprendere(lavori, ultima, adesso);
+      if (l != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(RipresaFilo.testo(l)),
+          duration: const Duration(seconds: 12),
+          action: SnackBarAction(label: 'Riprendi', onPressed: () {
+            final c = a.conversazioni.leggi(l.chat);
+            if (c != null) {
+              _apriConversazione(c);
+            } else {
+              _nuovaChat();
+            }
+            _ctl.text = RipresaFilo.domanda(l);
+            _focus.requestFocus();
+          }),
+        ));
+      }
+    }
+    final giorni = await CalendarioTelefono.impegniPerGiorno(a.archivio, DateTime.now(), Buongiorno.giorni + 1);
+    await PromemoriaLocali.programmaBuongiorno(a.archivio, lavori: lavori, impegni: giorni);
+  }
+
+  /// Tocco sul Buongiorno: chat nuova con il riepilogo del giorno.
+  void _buongiornoToccato() {
+    if (!PromemoriaLocali.buongiornoToccato.value || _surrexi == null || !mounted || _occupata) return;
+    PromemoriaLocali.buongiornoToccato.value = false;
+    _nuovaChat();
+    _invia(Buongiorno.domanda);
   }
 
   /// Tocco su un promemoria legato a una chat: si riapre quella chat.
