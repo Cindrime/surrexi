@@ -43,3 +43,5 @@ export 'src/foglio_spese.dart';
 export 'src/documento_intero.dart';
 export 'src/modulo_pdf.dart';
 export 'src/cerca_chat.dart';
+export 'src/obiettivi.dart';
+export 'src/album_mese.dart';

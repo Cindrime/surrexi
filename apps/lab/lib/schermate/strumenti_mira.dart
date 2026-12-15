@@ -7,6 +7,7 @@ import '../servizi/promemoria.dart';
 import '../servizi/strumenti_mira.dart';
 import '../tema.dart';
 import 'pc_mira.dart';
+import 'obiettivi.dart';
 import 'persone.dart';
 import 'sorvegliate.dart';
 import 'spese_macchine.dart';
@@ -289,6 +290,24 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
             if (mounted) setState(() {});
           },
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.flag_outlined),
+          title: const Text('Obiettivi a tappe'),
+          subtitle: const Text('«Il mio obiettivo è…»: Mira lo divide in tappe con una data e il giorno di ogni tappa ti manda '
+              'una notifica per vedere insieme com’è andata.'),
+          value: (_a.leggi(Obiettivi.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Obiettivi.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.checklist),
+          title: const Text('I tuoi obiettivi'),
+          subtitle: const Text('Spunta le tappe fatte o togli un obiettivo.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaObiettivi(surrexi: widget.surrexi))),
+        ),
         ListTile(
           leading: const Icon(Icons.people_outline),
           title: const Text('Persone della tua vita'),
@@ -304,6 +323,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           value: (_a.leggi(MemoriaPersonale.chiaveContraddizioni) ?? '1') != '0',
           onChanged: (v) async {
             await _a.scrivi(MemoriaPersonale.chiaveContraddizioni, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.photo_album_outlined),
+          title: const Text('Album del mese'),
+          subtitle: const Text('«Fammi l’album del mese» (o «di novembre»): Mira racconta il mese dalle chat salvate, '
+              'cosa avete deciso e creato, con le fonti web usate.'),
+          value: (_a.leggi(AlbumMese.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(AlbumMese.chiave, v ? '1' : '0');
             if (mounted) setState(() {});
           },
         ),

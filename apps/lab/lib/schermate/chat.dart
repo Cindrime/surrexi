@@ -614,6 +614,13 @@ class _ChatPageState extends State<ChatPage> {
     } else if (personale && await _comandoPersonale(a.personale, q)) {
       return;
     }
+    // «Fammi l'album del mese» (15/12/2026): Mira racconta il mese dalle chat salvate, con le fonti.
+    final meseAlbum = personale && perModello == null && (a.archivio.leggi(AlbumMese.chiave) ?? '1') != '0'
+        ? AlbumMese.richiesta(q, DateTime.now())
+        : null;
+    if (meseAlbum != null) {
+      perModello = AlbumMese.domanda(q, meseAlbum, [...a.conversazioni.elenco(), ...a.conversazioni.elenco(archiviate: true)]);
+    }
     // «In quale chat abbiamo parlato di…» (15/12/2026): il telefono cerca nelle chat salvate e Mira risponde.
     if (personale && perModello == null && (a.archivio.leggi(CercaChat.chiave) ?? '1') != '0' && CercaChat.richiesta(q)) {
       final tutte = [...a.conversazioni.elenco(), ...a.conversazioni.elenco(archiviate: true)];
@@ -692,6 +699,12 @@ class _ChatPageState extends State<ChatPage> {
         await _ascoltaDocumento(a, docIntero, q, testo == null);
         return;
       }
+    }
+    // «Il mio obiettivo è…» (15/12/2026): piano a tappe con una notifica il giorno di ogni tappa.
+    if (_modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && foto.isEmpty && allegati.isEmpty && !a.prova &&
+        (a.archivio.leggi(Obiettivi.chiave) ?? '1') != '0' && Obiettivi.richiesta(q)) {
+      await _nuovoObiettivo(a, q, testo == null);
+      return;
     }
     // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
     // «Ogni mattina alle 7 dimmi le notizie»: compito programmato, la notifica fa partire Mira (15/12/2026).
@@ -1365,6 +1378,49 @@ class _ChatPageState extends State<ChatPage> {
     setState(() {
       _msgs.removeWhere((m) => m.pensa);
       _msgs.add(Msg(false, esito, documento: allegato));
+      _occupata = false;
+    });
+    a.ricordaScambio(domanda, esito);
+    _salvaConversazione();
+    _giu();
+  }
+
+  Future<void> _nuovoObiettivo(Surrexi a, String domanda, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(true, domanda));
+      _msgs.add(Msg(false, '$_nomeModo divide l’obiettivo in tappe…', pensa: true));
+    });
+    _giu();
+    final oggi = DateTime.now();
+    String esito;
+    try {
+      final o = Obiettivi.leggiPiano(
+          await a.modello.chiediMira(Obiettivi.domandaPiano(domanda, oggi), maxToken: 900, temperatura: 0.3, attesa: const Duration(seconds: 60)),
+          oggi);
+      if (o == null) {
+        esito = 'Non sono riuscita a preparare le tappe: riprova dicendomi anche entro quando vuoi arrivarci.';
+      } else {
+        await Obiettivi(a.archivio).aggiungi(o);
+        String? problema;
+        for (final t in o.tappe) {
+          final quando = DateTime(t.entro.year, t.entro.month, t.entro.day, 18);
+          if (!quando.isAfter(oggi)) continue;
+          problema ??= await PromemoriaLocali.programma(RichiestaPromemoria(quando, Obiettivi.compito(o, t), compito: true));
+        }
+        esito = '${Obiettivi.conferma(o)}${problema == null ? '' : '\n\n$problema'}';
+      }
+    } catch (e) {
+      esito = 'Non sono riuscita a preparare le tappe: $e';
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _msgs.add(Msg(false, esito));
       _occupata = false;
     });
     a.ricordaScambio(domanda, esito);
