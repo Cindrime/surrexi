@@ -48,3 +48,4 @@ jobs:
           st=$(codice https://mira.cindrime.eu/api/surrexi/pc/stato); echo "pc/stato senza admin $st"; test "$st" = 403
           sl=$(codice -X POST https://mira.cindrime.eu/api/surrexi/segui-lavoro -d '{}'); echo "segui-lavoro senza admin $sl"; test "$sl" = 403
           so=$(codice https://mira.cindrime.eu/api/surrexi/sorveglia); echo "sorveglia senza admin $so"; test "$so" = 403
+          sm=$(codice https://mira.cindrime.eu/api/surrexi/spese-macchine); echo "spese-macchine senza admin $sm"; test "$sm" = 403

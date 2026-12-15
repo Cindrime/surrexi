@@ -387,6 +387,7 @@ async function controllaSorvegliate(env) {
 export default {
   async scheduled(evento, env, ctx) {
     ctx.waitUntil(controllaSorvegliate(env).catch(() => {}));
+    ctx.waitUntil(env.CHAT_POD.speseMacchine('controlla').catch(() => {}));
   },
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -701,6 +702,24 @@ export default {
         if(lavoro)return ancoraInCoda(lavoro,'20');
         return errore('Connessione tra il server e il pod non riuscita.',503);
       }
+    }
+    if (url.pathname === '/api/surrexi/spese-macchine') {
+      // Spese delle macchine con soglia (15/12/2026): solo amministratore.
+      const no = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
+      const admin = request.headers.get('x-surrexi-admin') || '';
+      if (!admin || admin.length > 300) return no('Accedi come amministratore.',403);
+      try {
+        if (!(await env.VERIFICA.chiave(admin))?.admin) return no('Solo per l’amministratore.',403);
+      } catch(e) { return no('Impossibile verificare l’accesso admin.',503); }
+      try {
+        if (request.method === 'GET') return Response.json(await env.CHAT_POD.speseMacchine('leggi'),{headers:{'cache-control':'no-store'}});
+        if (request.method !== 'POST') return no('Metodo non consentito.',405);
+        const s = await request.text();
+        if (s.length > 1000) return no('Richiesta troppo lunga.',413);
+        const r = await env.CHAT_POD.speseMacchine('imposta', JSON.parse(s));
+        if (r?.errore) return no(r.errore,400);
+        return Response.json(r,{headers:{'cache-control':'no-store'}});
+      } catch(e) { return no('Server non raggiungibile.',503); }
     }
     if (url.pathname === '/api/surrexi/sorveglia' || url.pathname === '/api/surrexi/sorveglia/togli') {
       // Sorveglia una pagina (15/12/2026): solo amministratore.

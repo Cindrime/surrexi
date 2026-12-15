@@ -614,6 +614,11 @@ class _ChatPageState extends State<ChatPage> {
     } else if (personale && await _comandoPersonale(a.personale, q)) {
       return;
     }
+    // «In quale chat abbiamo parlato di…» (15/12/2026): il telefono cerca nelle chat salvate e Mira risponde.
+    if (personale && perModello == null && (a.archivio.leggi(CercaChat.chiave) ?? '1') != '0' && CercaChat.richiesta(q)) {
+      final tutte = [...a.conversazioni.elenco(), ...a.conversazioni.elenco(archiviate: true)];
+      perModello = CercaChat.domanda(q, CercaChat.trova(tutte, q, esclusa: _conv?.id));
+    }
     if (!mounted || _occupata) return;
     // Senza rete (o con messaggi già in coda in questa chat): il messaggio aspetta.
     final accodabile = foto.isEmpty && allegati.isEmpty && _modo != 'surrexi' && !soloChat && !modoMira;

@@ -9,6 +9,7 @@ import '../tema.dart';
 import 'pc_mira.dart';
 import 'persone.dart';
 import 'sorvegliate.dart';
+import 'spese_macchine.dart';
 
 /// Schermate degli strumenti di Mira (6/12/2026): foglio delle azioni rapide,
 /// richieste salvate, pagina «Strumenti» del menu e statistiche personali.
@@ -307,6 +308,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           },
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.manage_search),
+          title: const Text('Cerca nelle chat vecchie'),
+          subtitle: const Text('«In quale chat abbiamo parlato di Lisbona?», «cosa ti avevo detto sul preventivo?»: Mira cerca '
+              'nelle chat salvate sul telefono e ti dice dove e quando.'),
+          value: (_a.leggi(CercaChat.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(CercaChat.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.edit_document),
           title: const Text('Compila moduli PDF'),
           subtitle: const Text('Allega un modulo PDF compilabile e scrivi «compilalo»: Mira propone i valori con quello che sa '
@@ -506,6 +518,13 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
             await _a.scrivi(EventoCalendario.chiave, v ? '1' : '0');
             if (mounted) setState(() {});
           },
+        ),
+        ListTile(
+          leading: const Icon(Icons.savings_outlined),
+          title: const Text('Spese delle macchine'),
+          subtitle: const Text('Notifica se il saldo RunPod scende sotto una soglia o se le macchine accese costano troppo all’ora.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaSpeseMacchine(surrexi: widget.surrexi))),
         ),
         ListTile(
           leading: const Icon(Icons.visibility_outlined),

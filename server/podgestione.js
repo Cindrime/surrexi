@@ -54,7 +54,7 @@ export async function gestionePod(req, env, percorso) {
 }
 
 // Saldo dell'account RunPod (credito residuo) e spesa all'ora dei pod accesi in questo momento.
-async function saldo(chiave) {
+export async function saldo(chiave) {
   let m;
   try {
     m = (await gql(chiama, chiave, "query { myself { clientBalance currentSpendPerHr spendLimit } }")).myself || {};
