@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'dart:io';
 import 'package:surrexi/main.dart';
+import 'package:surrexi_core/surrexi_core.dart';
 import 'package:surrexi/servizi/impostazioni.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -221,7 +222,23 @@ void main() {
     expect(richieste.last['messages'].toString(),
         isNot(contains('Rispondi con una sola frase.')));
     expect(surrexiGlobale!.personale.voci.single.valore, 'Andrei');
-    // I comandi di gestione restano locali anche con la rete disponibile.
+    // «Cosa ti ricordi di me» (15/12/2026): risponde Mira a parole, con i ricordi nella domanda.
+    final primaRicordi = richieste.length;
+    await tester.enterText(find.byType(TextField).last, 'Cosa ti ricordi di me?');
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Invia'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    for (var i = 0; i < 10 && richieste.length == primaRicordi; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(richieste.length, primaRicordi + 1);
+    expect(richieste.last['messages'].toString(), contains('Chi scrive vuole sapere cosa ricordi di lui'));
+    expect(richieste.last['messages'].toString(), contains('- Mi chiamo Andrei'));
+    // Con l'interruttore spento torna l'elenco, e i comandi di gestione restano locali.
+    await surrexiGlobale!.archivio.scrivi(MemoriaPersonale.chiaveAParole, '0');
     final primaComandi = richieste.length;
     for (final q in ['Cosa ricordi di me?', 'Cosa ti ricordi?',
       'Ma nella memoria personale cosa ti entra?']) {
