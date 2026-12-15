@@ -34,6 +34,7 @@ import 'account.dart';
 import 'admin.dart';
 import 'bolla.dart';
 import 'collegamento.dart';
+import 'canvas.dart';
 import 'confronto_affiancato.dart';
 import 'foto_ritaglio.dart';
 import 'grafico.dart';
@@ -2150,6 +2151,22 @@ class _ChatPageState extends State<ChatPage> {
     await _invia(r.visibile, null, false, false, true, r.perModello);
   }
 
+  /// Canvas (15/12/2026): la risposta si modifica come un documento; «Metti in chat» aggiunge la versione finale.
+  Future<void> _apriCanvas(Msg x) async {
+    final a = _surrexi;
+    if (a == null) return;
+    final sessione = _sessione;
+    final testo = Grafici.senza(x.testo).trim();
+    final finale = await Navigator.of(context)
+        .push<String>(MaterialPageRoute(builder: (_) => SchermataCanvas(surrexi: a, testo: testo, nomeModo: _nomeModo)));
+    if (!mounted || sessione != _sessione || finale == null || finale.trim().isEmpty || finale.trim() == testo) return;
+    setState(() => _msgs.add(Msg(false, finale.trim())));
+    if (a.storia.isNotEmpty) a.storia.add(Turno(false, finale.trim()));
+    UsoFunzioni.conta(a.archivio, 'canvas');
+    _salvaConversazione();
+    _giu();
+  }
+
   /// Confronto tra due risposte: Mira ne scrive una seconda e chi usa l'app sceglie.
   Future<void> _confronta(Msg x) async {
     final a = _surrexi;
@@ -3104,6 +3121,8 @@ class _ChatPageState extends State<ChatPage> {
         tasto(Icons.ios_share, 'Condividi', () => _condividi(x.testo)),
         tasto(Icons.volume_up_outlined, 'Ascolta', () => _ascoltaRisposta(x)),
         if (_modo == 'surrexi2') tasto(Icons.auto_fix_high, 'Azioni rapide', _occupata ? null : () => _azioneRapida(x)),
+        if (_modo == 'surrexi2' && _surrexi != null && (_surrexi!.archivio.leggi(Canvas.chiave) ?? '1') != '0')
+          tasto(Icons.edit_note, 'Apri nel canvas', _occupata ? null : () => _apriCanvas(x)),
         if (_modo == 'surrexi2' && ultima && !x.riprova) tasto(Icons.compare_arrows, 'Confronta due risposte', _occupata ? null : () => _confronta(x)),
         if (_modo == 'surrexi2' && !x.riprova && _surrexi != null && ConfrontoAffiancato.attivo(_surrexi!.archivio))
           tasto(Icons.vertical_split_outlined, 'Affianca a un\'altra cosa', _occupata ? null : () => _affianca(x)),

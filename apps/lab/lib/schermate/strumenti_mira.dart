@@ -278,6 +278,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
         ),
         sezione('Telefono'),
         SwitchListTile(
+          secondary: const Icon(Icons.edit_note),
+          title: const Text('Canvas'),
+          subtitle: const Text('Sotto ogni risposta c’è «Apri nel canvas»: la risposta diventa un documento che modifichi a mano '
+              'o chiedendo a Mira di cambiare tutto o solo il pezzo che selezioni (più breve, più formale, correggi…).'),
+          value: (_a.leggi(Canvas.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Canvas.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.workspaces_outline),
           title: const Text('Progetti'),
           subtitle: const Text('Ogni cartella dello storico può diventare un progetto con istruzioni fisse e fino a 5 documenti: '

@@ -387,6 +387,7 @@ class UsoFunzioni {
     'condividi': 'Condividi con Mira',
     'affianca': 'Confronti affiancati',
     'voce': 'Conversazioni a voce',
+    'canvas': 'Canvas',
   };
 
   static Map<String, int> leggi(Archivio a) {
