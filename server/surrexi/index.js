@@ -574,10 +574,10 @@ export default {
         // (14/12/2026): solo testo, nessun cookie. Sono dati non fidati come le altre fonti.
         const telefono=webAcceso&&!conEstratto&&!modoSpeciale ? fontiDalTelefono(domanda.ricercaTelefono) : null;
         delete domanda.ricercaTelefono;
-        const usaFonti=(fonti,query,limite='')=>{
+        const usaFonti=(fonti,query,limite='',max=11000)=>{
           fontiMostrate=fonti;
           queryFonti=query||testo;
-          domanda.ricercaServer=[istruzioniFonti,limite,fontiNumerate(fonti,query||testo)].filter(Boolean).join('\n');
+          domanda.ricercaServer=[istruzioniFonti,limite,fontiNumerate(fonti,query||testo,max)].filter(Boolean).join('\n');
         };
         if(link) {
           const dalTelefono=telefono?.pagine.find(p=>p.url===link||p.aperta);
@@ -610,7 +610,7 @@ export default {
             const lette=telefono.pagine.filter(p=>p.aperta).length;
             usaFonti(telefono.pagine,telefono.query,telefono.ricerche.length>1
               ? 'Hai navigato in autonomia dal telefono di chi scrive: ricerche fatte '+telefono.ricerche.map(q=>'«'+q+'»').join(', ')+'; pagine lette '+lette+'.'
-              : 'Le pagine sono state cercate e aperte dal telefono di chi scrive.');
+              : 'Le pagine sono state cercate e aperte dal telefono di chi scrive.',telefono.approfondita?22000:11000);
           } else if(!pratico&&telefono?.nessuna) {
             // Il telefono ha già chiesto a Mira se cercare e la risposta era no.
           } else if(!pratico&&telefono?.query) query=telefono.query;

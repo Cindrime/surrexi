@@ -656,6 +656,12 @@ class _ChatPageState extends State<ChatPage> {
       await _revisiona(a, q, usaDoc ? doc : null, estratti, foto, file, testo == null);
       return;
     }
+    // «Fai una ricerca approfondita su…»: più ricerche, fino a 16 pagine, rapporto con fonti (15/12/2026).
+    if (_modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && _ricercaWeb && a.modello.ricercaApprofondita &&
+        !a.prova && !saltaRevisione && !usaDoc && estratti.isEmpty && foto.isEmpty && allegati.isEmpty && RicercaApprofondita.richiesta(q)) {
+      await _ricercaApprofondita(a, q, testo == null);
+      return;
+    }
     final formato = _modo == 'allusive' || foto.isNotEmpty || usaDoc || estratti.isNotEmpty || soloChat || modoMira ? null : FormatoDocumento.richiesto(q);
     if (formato != null) {
       await _creaDocumento(a, q, formato);
@@ -1023,6 +1029,45 @@ class _ChatPageState extends State<ChatPage> {
     await _invia(doc != null ? q : '${foto.isEmpty ? '📎' : '📷'} $nome\n$q', null, false, doc != null, false, finale);
   }
 
+  Future<void> _ricercaApprofondita(Surrexi a, String q, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    void stato(String t) {
+      if (!mounted || sessione != _sessione) return;
+      setState(() {
+        final i = _msgs.lastIndexWhere((m) => m.pensa);
+        if (i >= 0) _msgs[i] = Msg(false, t, pensa: true);
+      });
+    }
+
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(false, '$_nomeModo prepara le ricerche…', pensa: true));
+    });
+    _giu();
+    String? finale;
+    try {
+      a.modello.onRicerca = stato;
+      finale = await a.modello.preparaRicercaApprofondita(q);
+    } catch (_) {
+      finale = null;
+    } finally {
+      a.modello.onRicerca = null;
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _occupata = false;
+    });
+    if (finale == null) {
+      _avviso('La ricerca approfondita non è riuscita: rispondo con una ricerca normale.');
+      _saltaRevisione = true;
+    }
+    await _invia(q, null, false, false, false, finale);
+  }
+
   Future<void> _aggiungiEvento(Surrexi a, EventoCalendario e, String domanda, bool svuota) async {
     final sessione = _sessione;
     if (svuota) _ctl.clear();
@@ -1260,7 +1305,7 @@ class _ChatPageState extends State<ChatPage> {
         }
         stato('$_nomeModo ricontrolla l’immagine…');
         final base = richiesta ?? domanda;
-        final e1 = await a.modello.controllaImmagine(domanda, descrizione ?? '', img);
+        final e1 = await a.modello.controllaImmagine(domanda, descrizione, img);
         if (e1 == null) {
           nota = '';
         } else if (e1.ok) {

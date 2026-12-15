@@ -108,3 +108,13 @@ test('chat: con più ricerche Mira sa di aver navigato in autonomia', async () =
   assert.match(corpi.at(-1).ricercaServer, /«Pixel 11 prezzo ufficiale Italia»/);
   assert.match(corpi.at(-1).ricercaServer, /\[1\] Store/);
 });
+
+test('ricerca approfondita: fino a 16 pagine e 8 ricerche', () => {
+  const pagine = Array.from({length: 20}, (_, i) => ({url: 'https://a.example/' + i, titolo: 't', testo: 'testo abbastanza lungo per contare ' + i}));
+  const normale = fontiDalTelefono({query: 'q', pagine});
+  assert.equal(normale.pagine.length, 8);
+  assert.equal(normale.approfondita, false);
+  const ap = fontiDalTelefono({query: 'q', approfondita: true, ricerche: Array.from({length: 10}, (_, i) => 'r' + i), pagine});
+  assert.equal(ap.pagine.length, 16);
+  assert.equal(ap.ricerche.length, 8);
+});

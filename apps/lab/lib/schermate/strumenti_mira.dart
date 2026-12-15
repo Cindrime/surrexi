@@ -390,6 +390,18 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaSorvegliate(surrexi: widget.surrexi))),
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.travel_explore),
+          title: const Text('Ricerca approfondita con rapporto'),
+          subtitle: const Text('Scrivi «fai una ricerca approfondita su…» o «preparami un rapporto su…»: Mira fa fino a 6 ricerche, '
+              'legge fino a 16 pagine e scrive un rapporto a sezioni con le fonti [n], dove le fonti non concordano e cosa resta '
+              'da verificare. Serve la Ricerca web accesa.'),
+          value: (_a.leggi(RicercaApprofondita.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(RicercaApprofondita.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.fact_check),
           title: const Text('Verifica documenti e foto con fonti'),
           subtitle: const Text('Allega un PDF, un Word o una foto e scrivi «verifica con le fonti» o «è tutto vero?»: Mira sceglie i dati '
