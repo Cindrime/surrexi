@@ -52,4 +52,20 @@ void main() {
     a.scrivi(AzioniPC.chiave, '0');
     expect(Modello(a).pcAttivo, isFalse);
   });
+
+  test('file lunghi per il PC: piano con «genera», scrittura a parti', () {
+    final piano = AzioniPC.leggiPiano('{"azioni":[{"azione":"scrivi_file","percorso":"%USERPROFILE%\\\\Desktop\\\\tetris.html",'
+        '"contenuto":"","genera":"Tetris neon con power-up"},{"azione":"apri","percorso":"%USERPROFILE%\\\\Desktop\\\\tetris.html"}]}');
+    expect(piano.azioni, hasLength(2));
+    expect(piano.azioni.first.genera, 'Tetris neon con power-up');
+    expect(piano.azioni.first.toJson().containsKey('genera'), isFalse);
+    expect(AzioniPC.domandaPiano('crealo sul pc', precedente: '8. Tetris neon edition'), contains('8. Tetris neon edition'));
+    expect(AzioniPC.domandaContenuto(piano.azioni.first, 'crea tetris'), contains('HTML'));
+    expect(AzioniPC.pulisciContenuto('```html\n<html></html>\n```'), '<html></html>');
+    expect(AzioniPC.finito('a.html', '<html>\n</html>\n', 100), isTrue);
+    expect(AzioniPC.finito('a.html', '<html>\n<body>', 100), isFalse);
+    expect(AzioniPC.unisci('riga1\nriga2\nrig', 'riga2\nriga3\n</html>'), 'riga1\nriga2\nriga3\n</html>');
+    expect(AzioniPC.unisci('riga1\nriga2\n', 'riga3'), 'riga1\nriga2\nriga3');
+    expect(piano.azioni.first.conContenuto('x').toJson()['contenuto'], 'x');
+  });
 }

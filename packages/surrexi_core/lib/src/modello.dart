@@ -775,6 +775,14 @@ class Modello {
     return _leggiChat(r);
   }
 
+  /// Come [chiediMira] ma in streaming (15/12/2026): per i testi lunghi (codice, file per il PC).
+  /// Senza streaming il gateway chiude dopo 55 secondi e un file grande non arriva mai.
+  Future<String> chiediMiraFlusso(String testo, {int maxToken = 3500, void Function(String testoFinora)? onPezzo}) {
+    _interrotta = false;
+    return _chiediInStreaming({'personalita':'surrexi2','model':'surrexi','max_tokens':maxToken,
+      'messages':[{'role':'user','content':testo}]}, onPezzo ?? (_) {}, null, const {'x-surrexi-ricerca':'0'});
+  }
+
   /// Mira guarda l'immagine appena creata e dice se corrisponde alla richiesta («manca la neve»).
   /// Null se il controllo non è riuscito (pod occupato, risposta illeggibile): non si dice «verificato».
   Future<EsitoControllo?> controllaImmagine(String richiesta, String descrizione, Uint8List jpeg) async {
@@ -916,10 +924,11 @@ class Modello {
   /// Chat in streaming: legge gli eventi SSE "data: {choices:[{delta:{content}}]}"
   /// del server. Se il server risponde invece con un JSON normale (pod che si
   /// sta caricando, errore), lo si legge come una risposta intera.
-  Future<String> _chiediInStreaming(Map<String, dynamic> corpo, void Function(String) onPezzo, [void Function(int)? onPensiero]) async {
+  Future<String> _chiediInStreaming(Map<String, dynamic> corpo, void Function(String) onPezzo, [void Function(int)? onPensiero, Map<String, String> extra = const {}]) async {
     corpo['stream'] = true;
     final rq = http.Request('POST', Uri.parse('$serverBase${_rottaChat(corpo['personalita'] as String)}'))
       ..headers.addAll(_intestazioniChat(corpo['personalita'] as String))
+      ..headers.addAll(extra)
       ..body = jsonEncode(corpo);
     final r = await _http.send(rq).timeout(const Duration(seconds: 60));
     _verificaPersonalita(corpo['personalita'] as String, r);

@@ -934,6 +934,8 @@ class _ChatPageState extends State<ChatPage> {
     if (svuota) _ctl.clear();
     _imp?.salvaBozza('');
     _vibra();
+    // Il messaggio precedente di Mira serve per «crealo sul pc», «la 8» (15/12/2026).
+    final prec = _msgs.lastWhere((m) => !m.io && !m.pensa && m.testo.trim().isNotEmpty, orElse: () => Msg(false, ''));
     void stato(String t) {
       if (!mounted || sessione != _sessione) return;
       setState(() {
@@ -983,8 +985,8 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted || sessione != _sessione) return;
     ({List<ComandoPC> azioni, String? domanda}) piano;
     try {
-      piano = AzioniPC.leggiPiano(await a.modello.chiediMira(AzioniPC.domandaPiano(q),
-          maxToken: 2500, temperatura: 0.2, attesa: const Duration(seconds: 90)));
+      piano = AzioniPC.leggiPiano(await a.modello.chiediMira(AzioniPC.domandaPiano(q, precedente: prec.testo),
+          maxToken: 3000, temperatura: 0.2, attesa: const Duration(seconds: 90)));
     } catch (_) {
       fine('Non riesco a preparare le azioni per il PC adesso: Mira non risponde. Riprova tra poco.');
       return;
@@ -994,6 +996,36 @@ class _ChatPageState extends State<ChatPage> {
       fine(piano.domanda ?? 'Non ho capito cosa fare sul PC: dimmelo con altre parole (per esempio «sul PC apri Excel»).');
       return;
     }
+    // File lunghi (codice, giochi, documenti): Mira li scrive a parte, in streaming e a più riprese,
+    // perché nel piano non ci stanno (prima: JSON troncato e «Non ho capito»).
+    for (var i = 0; i < piano.azioni.length; i++) {
+      final c = piano.azioni[i];
+      if (c.genera.isEmpty) continue;
+      final nome = c.percorso.split(RegExp(r'[\\/]')).last;
+      var testo = '';
+      var completo = false;
+      try {
+        for (var parte = 1; parte <= 5 && !completo; parte++) {
+          final prima = testo;
+          final pezzo = await a.modello.chiediMiraFlusso(
+              parte == 1 ? AzioniPC.domandaContenuto(c, q) : AzioniPC.domandaContinua(c, testo),
+              onPezzo: (t) => stato('Mira scrive $nome: ${prima.length + t.length} caratteri…'));
+          if (!mounted || sessione != _sessione || a.modello.interrotta) return;
+          testo = parte == 1 ? AzioniPC.pulisciContenuto(pezzo) : AzioniPC.unisci(testo, pezzo);
+          completo = AzioniPC.finito(c.percorso, testo, pezzo.length);
+        }
+      } catch (e) {
+        fine('Non ho fatto niente sul PC: non sono riuscita a scrivere $nome ($e). Riprova tra poco.');
+        return;
+      }
+      if (testo.trim().isEmpty) {
+        fine('Non ho fatto niente sul PC: il file $nome è venuto vuoto. Riprova.');
+        return;
+      }
+      piano.azioni[i] = c.conContenuto(testo);
+      if (!completo) _avviso('$nome è molto lungo: potrebbe essere incompleto, controllalo prima di usarlo.');
+    }
+    if (!mounted || sessione != _sessione) return;
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
