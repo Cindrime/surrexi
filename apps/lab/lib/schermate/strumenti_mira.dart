@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:surrexi_core/surrexi_core.dart';
 
+import '../servizi/condividi.dart';
 import '../servizi/confronto_affiancato.dart';
 import '../servizi/promemoria.dart';
 import '../servizi/strumenti_mira.dart';
@@ -323,6 +324,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           value: (_a.leggi(MemoriaPersonale.chiaveContraddizioni) ?? '1') != '0',
           onChanged: (v) async {
             await _a.scrivi(MemoriaPersonale.chiaveContraddizioni, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.widgets_outlined),
+          title: const Text('Siri e widget della Home'),
+          subtitle: const Text('Di’ «Ehi Siri, chiedi a Mira» oppure aggiungi il widget «Mira» alla Home: '
+              'nuova chat, parla, scatta una foto con un tocco.'),
+          value: (_a.leggi(ComandiMira.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(ComandiMira.chiave, v ? '1' : '0');
             if (mounted) setState(() {});
           },
         ),

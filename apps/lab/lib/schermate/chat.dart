@@ -2345,6 +2345,10 @@ class _ChatPageState extends State<ChatPage> {
   void _riceviCondivisione(Condivisione c) {
     final a = _surrexi;
     if (a == null || !mounted) return;
+    if (c.azione != null) {
+      _comandoMira(c);
+      return;
+    }
     UsoFunzioni.conta(a.archivio, 'condividi');
     var avviso = 'Contenuto condiviso pronto: scrivi cosa vuoi sapere e invia.';
     setState(() {
@@ -2379,6 +2383,38 @@ class _ChatPageState extends State<ChatPage> {
     }
     _focus.requestFocus();
     _avviso(avviso);
+  }
+
+  /// Siri («Chiedi a Mira») e widget della Home: nuova chat, voce, foto o domanda
+  /// da mandare subito. Si spegne con l'interruttore «Siri e widget».
+  Future<void> _comandoMira(Condivisione c) async {
+    final a = _surrexi;
+    if (a == null || !mounted) return;
+    if ((a.archivio.leggi(ComandiMira.chiave) ?? '1') == '0') {
+      _avviso('Siri e widget sono spenti: riaccendili negli Strumenti di Mira.');
+      return;
+    }
+    UsoFunzioni.conta(a.archivio, 'siri-widget');
+    if (_occupata) {
+      if (c.testo.isNotEmpty) setState(() => _ctl.text = c.testo);
+      _avviso('Mira sta ancora rispondendo: la tua domanda è pronta nella casella.');
+      return;
+    }
+    switch (c.azione) {
+      case 'voce':
+        _nuovaChat();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        if (mounted && !_ascolto) await _microfono();
+      case 'foto':
+        await _scegliFoto(ImageSource.camera);
+      case 'chiedi':
+        _nuovaChat();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (mounted) await _invia(c.testo);
+      default:
+        _nuovaChat();
+        _focus.requestFocus();
+    }
   }
 
   /// Tasto sotto la risposta: apre l'app con il testo scritto da Mira (l'invio resta tuo).

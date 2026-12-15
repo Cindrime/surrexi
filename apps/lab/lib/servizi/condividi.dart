@@ -12,8 +12,29 @@ class Condivisione {
   final String testo;
   final List<Uint8List> foto;
   final ({String nome, Uint8List dati})? file;
-  const Condivisione(this.testo, {this.foto = const [], this.file});
-  bool get vuota => testo.trim().isEmpty && foto.isEmpty && file == null;
+
+  /// Comando da Siri o dal widget della Home (surrexi://mira/...):
+  /// 'nuova', 'voce', 'foto' oppure 'chiedi' (domanda in [testo], da inviare subito).
+  final String? azione;
+  const Condivisione(this.testo, {this.foto = const [], this.file, this.azione});
+  bool get vuota => azione == null && testo.trim().isEmpty && foto.isEmpty && file == null;
+}
+
+/// Siri e widget della Home (15/12/2026): l'estensione MiraWidget e i Comandi
+/// rapidi aprono surrexi://mira/<azione>. Interruttore nel pannello Strumenti.
+class ComandiMira {
+  static const chiave = 'mira-siri-widget';
+  static const azioni = {'nuova', 'voce', 'foto', 'chiedi'};
+
+  static Condivisione? leggi(Uri u) {
+    if (u.scheme != 'surrexi' || u.host != 'mira') return null;
+    final seg = u.pathSegments.where((s) => s.isNotEmpty).toList();
+    final azione = seg.isEmpty ? 'nuova' : seg.first;
+    if (!azioni.contains(azione)) return null;
+    final d = (u.queryParameters['d'] ?? '').trim();
+    if (azione == 'chiedi' && d.isEmpty) return const Condivisione('', azione: 'nuova');
+    return Condivisione(d.length > 2000 ? d.substring(0, 2000) : d, azione: azione);
+  }
 }
 
 /// Riceve gli indirizzi surrexi://condividi aperti dall'estensione.
@@ -35,6 +56,8 @@ class RicevitoreCondivisioni {
   void chiudi() => _sub?.cancel();
 
   static Future<Condivisione?> leggi(Uri u) async {
+    final comando = ComandiMira.leggi(u);
+    if (comando != null) return comando;
     if (u.scheme != 'surrexi' || u.host != 'condividi') return null;
     final testo = u.queryParameters['testo'] ?? '';
     if (u.queryParameters['appunti'] != '1') return Condivisione(testo);
