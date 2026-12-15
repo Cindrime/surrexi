@@ -10,9 +10,13 @@ import 'documenti_chat.dart';
 /// (file illeggibile, contenuto perso, tabella storta, simboli grezzi); [testo] è il
 /// contenuto da far rileggere a Mira per confrontarlo con la richiesta.
 class RapportoDocumento {
-  const RapportoDocumento(this.problemi, this.testo);
+  const RapportoDocumento(this.problemi, this.testo, [this.controlli = const []]);
   final List<String> problemi;
   final String testo;
+
+  /// Cosa è stato controllato davvero, da dire a chi ha chiesto il file (15/12/2026):
+  /// «riaperto il PDF: 3 pagine, 412 parole», «2 tabelle (15 righe × 4 colonne)».
+  final List<String> controlli;
 }
 
 /// Mira riapre il file che ha creato prima di dire «fatto» (14/12/2026).
@@ -93,13 +97,63 @@ abstract final class ControlloDocumento {
     } catch (_) {
       return RapportoDocumento(['il $nomeTipo non si riapre: il file risulta danneggiato'], perMira(dati));
     }
+    final controlli = <String>[];
+    final parole = estratto == null ? 0 : RegExp(r'[\p{L}\d]+', unicode: true).allMatches(estratto).length;
+    final pagine = file.nome.toLowerCase().endsWith('.pdf') ? pagineDelPdf(file.byte) : null;
+    final misure = [
+      if (pagine != null) '$pagine ${pagine == 1 ? 'pagina' : 'pagine'}',
+      if (parole > 0) '$parole parole rilette',
+    ];
+    controlli.add(misure.isEmpty ? 'riaperto il file' : 'riaperto il file (${misure.join(', ')})');
+    controlli.addAll(descriviStruttura(dati));
     // Un PDF da cui non esce testo non si può confrontare: niente falso allarme.
     if (estratto != null && !(file.nome.toLowerCase().endsWith('.pdf') && estratto.trim().isEmpty)) {
       final persa = contenutoPerso(stringhe(dati), estratto);
       if (persa != null) problemi.add(persa);
     }
     problemi.addAll(difettiDeiDati(dati));
-    return RapportoDocumento(problemi, perMira(dati));
+    if (problemi.isEmpty) controlli.add('nessun testo perso, righe e colonne a posto');
+    return RapportoDocumento(problemi, perMira(dati), controlli);
+  }
+
+  static int? pagineDelPdf(List<int> b) {
+    try {
+      final doc = PdfDocument(inputBytes: b);
+      try {
+        return doc.pages.count;
+      } finally {
+        doc.dispose();
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Tabelle, paragrafi e slide presenti nei dati, detti in breve.
+  static List<String> descriviStruttura(Map<String, dynamic> dati) {
+    final out = <String>[];
+    final tabelle = <List>[
+      if (dati['righe'] is List) dati['righe'] as List,
+      if (dati['fogli'] is List) for (final f in dati['fogli'] as List) if (f is Map && f['righe'] is List) f['righe'] as List,
+    ].where((t) => t.isNotEmpty).toList();
+    if (tabelle.isNotEmpty) {
+      final misure = [
+        for (final t in tabelle)
+          '${t.length} righe × ${t.map((r) => r is List ? r.length : r is Map ? r.length : 1).fold<int>(0, (a, b) => a > b ? a : b)} colonne',
+      ];
+      out.add(tabelle.length == 1 ? 'tabella di ${misure.single}' : '${tabelle.length} tabelle (${misure.take(3).join(', ')})');
+    }
+    if (dati['paragrafi'] is List && (dati['paragrafi'] as List).isNotEmpty) out.add('${(dati['paragrafi'] as List).length} paragrafi');
+    if (dati['slide'] is List && (dati['slide'] as List).isNotEmpty) out.add('${(dati['slide'] as List).length} slide');
+    return out;
+  }
+
+  /// Riga da accodare quando il file ha passato il controllo.
+  static String notaOk(List<String> controlli, {required bool riletto}) {
+    final parti = [...controlli, if (riletto) 'riletto e confrontato con la tua richiesta'];
+    return parti.isEmpty
+        ? 'L’ho riaperto e ricontrollato: contenuto e impaginazione a posto.'
+        : 'L’ho riaperto e ricontrollato: ${parti.join('; ')}.';
   }
 
   /// Testo letto dal file ricreato da zero (zip di Office/OpenDocument, PDF, testo). Null se il formato non si legge.

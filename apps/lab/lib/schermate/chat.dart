@@ -868,6 +868,7 @@ class _ChatPageState extends State<ChatPage> {
         final mp4 = await a.modello.videoMira(l.domanda, lavoro: l.lavoro);
         allegato = await DocumentiChat.salva(DocumentoGenerato('Video Mira $data.mp4', mp4));
         esito = 'Ecco il video. Tocca per farlo partire.';
+        if (a.modello.controllaProdotti) esito += '\n${ControlloVideo.nota(mp4)}';
       } else {
         final r = await a.modello.immagineMira(l.domanda, lavoro: l.lavoro);
         allegato = await DocumentiChat.salva(DocumentoGenerato('Immagine Mira $data.jpg', r.jpeg));
@@ -944,7 +945,7 @@ class _ChatPageState extends State<ChatPage> {
         if (e1 == null) {
           nota = '';
         } else if (e1.ok) {
-          nota = '\nL’ho ricontrollata: corrisponde a ciò che hai chiesto.';
+          nota = '\n${ControlloProdotti.notaImmagineOk(e1)}';
         } else {
           stato('Nell’immagine non va tutto (${e1.problemi.first}): la rifaccio…');
           try {
@@ -1044,6 +1045,8 @@ class _ChatPageState extends State<ChatPage> {
       allegato = await DocumentiChat.salva(DocumentoGenerato(
           'Video Mira ${ora.year}-${due(ora.month)}-${due(ora.day)} ${due(ora.hour)}.${due(ora.minute)}.mp4', mp4));
       esito = 'Ecco il video. Tocca per farlo partire.';
+      // Mira riapre il video prima di consegnarlo (15/12/2026): durata e dimensioni dal file.
+      if (a.modello.controllaProdotti) esito += '\n${ControlloVideo.nota(mp4)}';
     } catch (e) {
       esito = e is String ? e : 'Non sono riuscita a creare il video. Riprova tra poco.';
     }
@@ -1068,7 +1071,7 @@ class _ChatPageState extends State<ChatPage> {
 
   /// Riapre il file creato e lo confronta con la richiesta: difetti certi (file, tabelle, testo perso)
   /// più la rilettura di Mira. [verificato] è falso se Mira non ha potuto rileggere.
-  Future<({List<String> problemi, bool verificato})> _controllaFile(
+  Future<({List<String> problemi, bool verificato, List<String> controlli})> _controllaFile(
       Surrexi a, String richiesta, DocumentoGenerato file, Map<String, dynamic> dati) async {
     final rapporto = await ControlloDocumento.riapri(file, dati);
     final problemi = [...rapporto.problemi];
@@ -1080,7 +1083,7 @@ class _ChatPageState extends State<ChatPage> {
         problemi.addAll(e.problemi);
       }
     }
-    return (problemi: problemi, verificato: verificato);
+    return (problemi: problemi, verificato: verificato, controlli: rapporto.controlli);
   }
 
   Future<void> _creaDocumento(Surrexi a, String domanda, FormatoDocumento formato) async {
@@ -1174,7 +1177,8 @@ class _ChatPageState extends State<ChatPage> {
                 if (!attiva()) return;
                 if (c2.problemi.isEmpty) {
                   file = file2;
-                  nota = '\nAll’inizio non andava tutto (${c1.problemi.take(2).join('; ')}): l’ho rifatto e ora l’ho riaperto e ricontrollato.';
+                  nota = '\nAll’inizio non andava tutto (${c1.problemi.take(2).join('; ')}): l’ho rifatto. '
+                      '${ControlloDocumento.notaOk(c2.controlli, riletto: c2.verificato)}';
                 } else if (c2.problemi.length <= c1.problemi.length) {
                   file = file2;
                   nota = '\n${ControlloProdotti.dichiara(c2.problemi, immagine: false)}';
@@ -1187,8 +1191,8 @@ class _ChatPageState extends State<ChatPage> {
             } catch (_) {
               nota = '\n${ControlloProdotti.dichiara(c1.problemi, immagine: false)}';
             }
-          } else if (c1.verificato) {
-            nota = '\nL’ho riaperto e ricontrollato: contenuto e impaginazione a posto.';
+          } else {
+            nota = '\n${ControlloDocumento.notaOk(c1.controlli, riletto: c1.verificato)}';
           }
         }
         allegato = await DocumentiChat.salva(file);
@@ -1267,6 +1271,24 @@ class _ChatPageState extends State<ChatPage> {
       _offline = false;
     }
     if (!mounted) return;
+    // Mira ricontrolla fonti e grafico prima di consegnare (15/12/2026): rimandi [n] a pagine
+    // non aperte tolti, numeri non ritrovati nel passo segnalati, dati del grafico coerenti.
+    final perVoce = r.testo;
+    if (_modo == 'surrexi2' && r.fonte == Fonte.modello && !r.fermata && a.modello.controllaProdotti) {
+      final note = <String>[];
+      var testo = r.testo;
+      if (r.fonti.isNotEmpty) {
+        final e = ControlloFonti.controlla(testo, [for (final f in r.fonti) f.passo]);
+        testo = e.testo;
+        if (e.nota != null) note.add(e.nota!);
+      }
+      final g = Grafici.controlla(testo);
+      if (g != null) note.add(g);
+      if (note.isNotEmpty) {
+        r = Risposta('${testo.trimRight()}\n\n${note.join('\n')}', r.fonte,
+            ms: r.ms, fermata: r.fermata, motivo: r.motivo, fonti: r.fonti, ricordi: r.ricordi);
+      }
+    }
     final risposta = Msg.daRisposta(r, domanda, admin: _admin) ..partiPersonali = MemoriaPersonale.intervalli(r.testo, personali);
     setState(() {
       _msgs.removeWhere((x) => x.pensa || x.inDiretta);
@@ -1287,7 +1309,7 @@ class _ChatPageState extends State<ChatPage> {
     if (parla && r.fonte == Fonte.modello) {
       // Interrompere Mira a voce: il microfono ascolta già mentre lei legge.
       if (_conversazione && InterruzioneVoce.attiva(a.archivio)) _ascoltaMentreParla(r.testo);
-      errore = await _lettore?.concludi(Grafici.senza(r.testo));
+      errore = await _lettore?.concludi(Grafici.senza(perVoce));
     } else if (parla) {
       await _lettore?.ferma();
     }

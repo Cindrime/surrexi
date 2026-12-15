@@ -623,7 +623,7 @@ class Modello {
     try {
       final r = await _http.post(Uri.parse('$serverBase${_rottaChat("surrexi2")}'),
         headers: {..._intestazioniChat('surrexi2'), 'x-surrexi-ricerca':'0'},
-        body: jsonEncode({'personalita':'surrexi2','model':'surrexi','stream':false,'max_tokens':250,'temperature':0,
+        body: jsonEncode({'personalita':'surrexi2','model':'surrexi','stream':false,'max_tokens':350,'temperature':0,
           'messages':[{'role':'user','content':[
             {'type':'text','text':ControlloProdotti.domandaImmagine(richiesta, descrizione)},
             {'type':'image_url','image_url':{'url':'data:image/jpeg;base64,${base64Encode(jpeg)}'}},

@@ -26,6 +26,45 @@ abstract final class Grafici {
   /// Il testo senza i blocchi del grafico (per la voce): anche un blocco ancora
   /// aperto durante lo streaming viene tolto fino alla fine.
   static String senza(String testo) => testo.contains('```grafico') ? testo.replaceAll(_blocco, '') : testo;
+
+  static final _bloccoChiuso = RegExp(r'```grafico[^\n]*\n([\s\S]*?)```');
+
+  /// Mira ricontrolla il grafico che ha scritto (15/12/2026): una voce per ogni etichetta,
+  /// solo numeri, torta senza parti negative e percentuali che fanno 100.
+  /// null se nella risposta non c'è un grafico.
+  static String? controlla(String testo) {
+    final m = _bloccoChiuso.firstMatch(testo);
+    if (m == null) return null;
+    final difetti = <String>[];
+    Map? j;
+    try {
+      final v = jsonDecode(m.group(1)!.trim());
+      if (v is Map) j = v;
+    } catch (_) {}
+    final dati = DatiGrafico.leggi(m.group(1)!);
+    if (j == null || dati == null) return 'Attenzione: i dati del grafico non sono validi, quindi non si può disegnare. Chiedimelo di nuovo.';
+    final etichette = (j['etichette'] as List?)?.length ?? 0;
+    for (final s in (j['serie'] as List? ?? const []).whereType<Map>().take(3)) {
+      final nome = '${s['nome'] ?? ''}'.trim();
+      final chi = nome.isEmpty ? 'una serie' : 'la serie «$nome»';
+      final valori = s['valori'] is List ? s['valori'] as List : const [];
+      if (valori.length != etichette) difetti.add('$chi ha ${valori.length} valori per $etichette voci');
+      final nonNumeri = valori.where((v) => v is! num && double.tryParse('$v'.replaceAll(',', '.')) == null).length;
+      if (nonNumeri > 0) difetti.add('$chi ha $nonNumeri valori che non sono numeri');
+    }
+    if (dati.tipo == 'torta') {
+      final valori = dati.serie.first.valori;
+      if (valori.any((v) => v < 0)) difetti.add('la torta ha parti negative');
+      final somma = valori.fold<double>(0, (a, b) => a + b);
+      if ('${dati.titolo} ${dati.serie.first.nome}'.contains('%') && (somma - 100).abs() > 1.5) {
+        difetti.add('le percentuali fanno ${somma.toStringAsFixed(1).replaceAll('.', ',')} invece di 100');
+      }
+    }
+    if (difetti.isNotEmpty) return 'Attenzione, nel grafico: ${difetti.take(3).join('; ')}.';
+    final serie = dati.serie.length;
+    return 'Grafico ricontrollato: ${dati.etichette.length} voci${serie > 1 ? ' e $serie serie' : ''}, ogni valore è un numero'
+        '${dati.tipo == 'torta' ? ' e le parti tornano' : ''}.';
+  }
 }
 
 class DatiGrafico {

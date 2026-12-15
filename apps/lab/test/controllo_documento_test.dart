@@ -41,6 +41,13 @@ void main() {
     final doc = {'titolo': 'Relazione', 'paragrafi': ['Introduzione generale', 'Il progetto riguarda la sistemazione completa del giardino comunale']};
     final pdf = await DocumentiChat.genera(FormatoDocumento.pdf, doc);
     expect((await ControlloDocumento.riapri(pdf, doc)).problemi, isEmpty);
+    // Mira dice cosa ha controllato davvero (15/12/2026).
+    final rp = await ControlloDocumento.riapri(pdf, doc);
+    expect(rp.controlli.first, matches(RegExp(r'^riaperto il file \(1 pagina, \d+ parole rilette\)$')));
+    expect(rp.controlli, contains('2 paragrafi'));
+    final xls = await ControlloDocumento.riapri(await DocumentiChat.genera(FormatoDocumento.excel, dati), dati);
+    expect(xls.controlli, contains('tabella di 5 righe × 2 colonne'));
+    expect(ControlloDocumento.notaOk(xls.controlli, riletto: true), endsWith('riletto e confrontato con la tua richiesta.'));
   });
 
   test('Un file danneggiato o che ha perso il contenuto viene segnalato', () async {

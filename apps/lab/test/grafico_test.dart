@@ -46,4 +46,15 @@ void main() {
       expect(t.takeException(), isNull);
     }
   });
+
+  test('Mira ricontrolla il grafico che ha scritto', () {
+    expect(Grafici.controlla('Nessun grafico qui'), isNull);
+    expect(Grafici.controlla(risposta), 'Grafico ricontrollato: 5 voci, ogni valore è un numero e le parti tornano.');
+    final storto = Grafici.controlla('```grafico\n{"tipo":"barre","etichette":["a","b","c"],"serie":[{"nome":"x","valori":[1,"due"]}]}\n```')!;
+    expect(storto, contains('la serie «x» ha 2 valori per 3 voci'));
+    expect(storto, contains('1 valori che non sono numeri'));
+    final perc = Grafici.controlla('```grafico\n{"tipo":"torta","titolo":"Quote %","etichette":["a","b"],"serie":[{"nome":"q","valori":[60,30]}]}\n```')!;
+    expect(perc, contains('fanno 90,0 invece di 100'));
+    expect(Grafici.controlla('```grafico\n{rotto\n```'), startsWith('Attenzione: i dati del grafico non sono validi'));
+  });
 }

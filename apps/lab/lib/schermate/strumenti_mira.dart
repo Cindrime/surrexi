@@ -315,6 +315,7 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           title: const Text('Ricontrolla ciò che crea'),
           subtitle: const Text('Prima di dire «fatto» Mira guarda l’immagine che ha disegnato e riapre il file che ha creato '
               '(Word, PDF, Excel…): se manca qualcosa, per esempio la neve, o una tabella è storta, lo corregge una volta oppure te lo dice. '
+              'Controlla anche video, grafici e fonti citate (i numeri devono comparire nel passo della pagina) e ti dice che controllo ha fatto. '
               'Ci mette qualche secondo in più. Spento: consegna subito.'),
           value: (_a.leggi(Modello.kControllaProdotti) ?? '1') != '0',
           onChanged: (v) async {
