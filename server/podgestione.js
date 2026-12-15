@@ -20,8 +20,8 @@ const idSicuro = (id) => String(id || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 
 // stringhe messe dentro la query GraphQL: si usano le regole di JSON, che GraphQL accetta
 const S = (v) => JSON.stringify(String(v == null ? "" : v));
 const chiama = (url, opz) => fetch(url, opz);
-// Il modello di Surrexi in 4 bit usa ~10 GB; l'addestramento con Surrexi accesa ne vuole ~24.
-const VRAM_MINIMA = 16;
+// Mira (Qwen4-35B-A3B Q4_K_M) occupa ~22 GB di VRAM fissi, più contesto e visione: sotto i 32 GB finirebbe sulla CPU.
+const VRAM_MINIMA = 32;
 
 export async function gestionePod(req, env, percorso) {
   const u = new URL(req.url);
@@ -91,7 +91,7 @@ async function offerte(chiave, cloud) {
         prezzoOra: prezzo > 0 ? prezzo : null,
         disponibilita: p.stockStatus || null, // High, Medium, Low o None
         // A Surrexi bastano ~10 GB; con 40 GB e più l'addestramento gira con la chat accesa
-        adatta: Number(t.memoryInGb) >= 40 ? "chat e addestramento insieme" : Number(t.memoryInGb) >= 24 ? "chat e addestramento (a turno)" : "solo chat",
+        adatta: Number(t.memoryInGb) >= 70 ? "Mira con contesto lungo" : "Mira",
       };
     })
     .filter((g) => g.disponibilita !== "None")

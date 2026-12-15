@@ -159,6 +159,9 @@ def avvia(p):
     token = ((p.get("hf") or {}).get("token") if isinstance(p, dict) else None)
     if token and not env.get("HF_TOKEN"):
         env["HF_TOKEN"] = token
+    repo = ((p.get("hf") or {}).get("repo") if isinstance(p, dict) else None)
+    if repo and not env.get("HF_REPO"):
+        env["HF_REPO"] = repo
     return subprocess.Popen(["bash", str(Path(__file__).with_name("inferenza.sh"))], start_new_session=True, env=env)
 
 
