@@ -70,7 +70,11 @@ abstract final class AzioniPC {
   static const download = 'https://aehtra.cindrime.eu/pc/MiraPC.exe';
 
   static final _richiesta = RegExp(
-      r"(?<![\p{L}])(?:sul|nel|dal|al)\s+(?:mio\s+)?(?:pc|computer|portatile|desktop\s+del\s+pc)(?![\p{L}])|^\s*pc\s*:",
+      r"(?<![\p{L}])(?:sul|nel|dal|al)\s+(?:mio\s+)?(?:pc|computer|portatile|desktop\s+del\s+pc)(?![\p{L}])|^\s*pc\s*:"
+      // Sul telefono non ci sono Desktop né cartelle da creare: «crea una cartella sul desktop» è per il PC.
+      r"|(?<![\p{L}])(?:crea|creami|scrivi|scrivimi|salva|salvami|metti|mettimi|apri|aprimi|copia|sposta|fammi|fai)(?![\p{L}])"
+      r".*(?<![\p{L}])(?:sul|nel|sulla|nella|dal|dalla)\s+(?:mio\s+|mia\s+)?(?:desktop|scrivania)(?![\p{L}])"
+      r"|(?<![\p{L}])(?:crea|creami|creare|fammi|fai)\s+(?:una\s+|la\s+|nuova\s+|una\s+nuova\s+)?cartell[ae](?![\p{L}])",
       caseSensitive: false, unicode: true);
 
   /// La frase chiede di fare qualcosa sul PC?
@@ -115,7 +119,16 @@ abstract final class AzioniPC {
     };
     final out = output.trim();
     final mostra = (c.azione == 'elenca' || c.azione == 'leggi_file' || c.azione == 'esegui' || stato == 'errore') && out.isNotEmpty;
-    return '$segno ${c.descrizione}${dettaglio.isEmpty ? '' : ' — $dettaglio'}'
+    // Per crea/scrivi/apri il PC risponde con il percorso completo vero (es. il Desktop di OneDrive).
+    final riga = !mostra && stato == 'fatto' && out.isNotEmpty && !out.contains('\n') ? '\n   $out' : '';
+    return '$segno ${c.descrizione}${dettaglio.isEmpty ? '' : ' — $dettaglio'}$riga'
         '${mostra ? '\n```\n${out.length > 1500 ? '${out.substring(0, 1500)}\n[…]' : out}\n```' : ''}';
+  }
+
+  /// Prima riga del riepilogo: «fatto» solo se il PC ha confermato tutte le azioni.
+  static String titoloEsito(int fatte, int totali) {
+    if (totali > 0 && fatte == totali) return 'Fatto sul PC (confermato dal programma Mira sul PC):';
+    if (fatte == 0) return 'Sul PC non è stato fatto niente:';
+    return 'Sul PC ho fatto solo $fatte azioni su $totali:';
   }
 }

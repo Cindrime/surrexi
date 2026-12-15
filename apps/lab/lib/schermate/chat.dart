@@ -709,7 +709,7 @@ class _ChatPageState extends State<ChatPage> {
     }
     // «Sul PC crea una cartella…»: Mira prepara le azioni, tu le approvi, il programma sul PC le fa (15/12/2026).
     if (_modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && foto.isEmpty && allegati.isEmpty && !a.prova &&
-        a.modello.pcAttivo && AzioniPC.richiesta(q)) {
+        AzioniPC.richiesta(q)) {
       await _fattiSulPC(a, q, testo == null);
       return;
     }
@@ -961,6 +961,26 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(Msg(false, '$_nomeModo prepara le azioni per il PC…', pensa: true));
     });
     _giu();
+    // Mai «fatto» a parole: se il PC non può ricevere le azioni, lo si dice subito.
+    if (!a.modello.pcAttivo) {
+      fine('Non ho fatto niente sul PC: «Mira sul PC» è spento in Strumenti di Mira. Accendilo lì, poi chiedimelo di nuovo.');
+      return;
+    }
+    try {
+      final st = await a.modello.pcStato();
+      final pcs = [for (final p in (st['collegati'] as List? ?? const [])) if (p is Map) p];
+      if (pcs.isEmpty) {
+        fine('Non ho fatto niente sul PC: nessun PC è collegato. Apri Strumenti di Mira › Mira sul PC, scarica MiraPC.exe '
+            'e collegalo con il codice di 6 cifre, poi chiedimelo di nuovo.');
+        return;
+      }
+      if (!pcs.any((p) => p['acceso'] == true)) {
+        fine('Non ho fatto niente sul PC: il PC «${pcs.last['nome']}» è collegato ma non risponde da più di un minuto. '
+            'Accendilo e apri il programma Mira sul PC (MiraPC.exe), poi chiedimelo di nuovo.');
+        return;
+      }
+    } catch (_) {/* stato non leggibile: le azioni dicono comunque se il PC le ha fatte */}
+    if (!mounted || sessione != _sessione) return;
     ({List<ComandoPC> azioni, String? domanda}) piano;
     try {
       piano = AzioniPC.leggiPiano(await a.modello.chiediMira(AzioniPC.domandaPiano(q),
@@ -1016,6 +1036,7 @@ class _ChatPageState extends State<ChatPage> {
       return;
     }
     final righe = <String>[];
+    var fatte = 0;
     for (var i = 0; i < piano.azioni.length; i++) {
       final c = piano.azioni[i];
       stato('Sul PC: ${c.descrizione} (${i + 1} di ${piano.azioni.length})…');
@@ -1036,6 +1057,7 @@ class _ChatPageState extends State<ChatPage> {
           } catch (_) {}
         }
         righe.add(AzioniPC.esito(c, s, output));
+        if (s == 'fatto') fatte++;
         // Se un'azione non va, le successive (che spesso dipendono da lei) non partono.
         if (s != 'fatto') {
           if (i < piano.azioni.length - 1) righe.add('Mi sono fermata qui: le altre ${piano.azioni.length - i - 1} azioni non le ho mandate.');
@@ -1046,7 +1068,7 @@ class _ChatPageState extends State<ChatPage> {
         break;
       }
     }
-    fine('Ecco cosa ho fatto sul PC:\n${righe.join('\n')}');
+    fine('${AzioniPC.titoloEsito(fatte, piano.azioni.length)}\n${righe.join('\n')}');
   }
 
   /// Revisione con fonti: Mira sceglie i dati del documento (o della foto), il telefono li cerca sul web,

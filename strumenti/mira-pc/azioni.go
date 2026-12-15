@@ -63,7 +63,38 @@ func percorsoVero(p string) string {
 		}
 		p = filepath.Join(casa, p)
 	}
-	return filepath.Clean(p)
+	return cartelleSpostate(filepath.Clean(p), casa)
+}
+
+// C:\Users\nome\Desktop\x diventa il Desktop vero (per esempio quello di OneDrive), così la cartella
+// compare davvero sul Desktop che si vede.
+func cartelleSpostate(p, casa string) string {
+	if casa == "" {
+		return p
+	}
+	for _, c := range []struct {
+		nomi []string
+		nota string
+	}{
+		{[]string{"Desktop", "Scrivania"}, "desktop"},
+		{[]string{"Documents", "Documenti"}, "documents"},
+		{[]string{"Downloads", "Download", "Scaricati"}, "downloads"},
+	} {
+		vera := cartellaNota(c.nota)
+		if vera == "" {
+			continue
+		}
+		for _, n := range c.nomi {
+			base := filepath.Join(casa, n)
+			if strings.EqualFold(p, base) {
+				return vera
+			}
+			if len(p) > len(base) && strings.EqualFold(p[:len(base)+1], base+string(filepath.Separator)) {
+				return filepath.Join(vera, p[len(base)+1:])
+			}
+		}
+	}
+	return p
 }
 
 // Un nome senza cartelle (notepad, chrome, excel) è un programma da aprire.
@@ -130,10 +161,18 @@ func esegui(c Comando) (string, error) {
 		return "Aperto: " + bersaglio, nil
 	case "crea_cartella":
 		p := percorsoVero(c.Percorso)
+		_, prima := os.Stat(p)
 		if err := os.MkdirAll(p, 0o755); err != nil {
 			return "", err
 		}
-		return "Cartella pronta: " + p, nil
+		// Si ricontrolla: «fatto» solo se la cartella c'è davvero.
+		if info, err := os.Stat(p); err != nil || !info.IsDir() {
+			return "", fmt.Errorf("la cartella %s non risulta creata", p)
+		}
+		if prima == nil {
+			return "Cartella già presente: " + p, nil
+		}
+		return "Cartella creata e ricontrollata: " + p, nil
 	case "scrivi_file":
 		p := percorsoVero(c.Percorso)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
