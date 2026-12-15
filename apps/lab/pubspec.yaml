@@ -1,7 +1,7 @@
 name: surrexi
 description: Surrexi by Cindrime — IA di uso quotidiano (e autrice degli enigmi di AFFINITY).
 publish_to: none
-version: 0.22.1+91
+version: 0.22.2+92
 environment:
   sdk: ">=3.0.0 <4.0.0"
 dependencies:
