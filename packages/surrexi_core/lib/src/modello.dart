@@ -16,6 +16,7 @@ import 'quaderno.dart';
 import 'lavori_in_corso.dart';
 import 'server.dart';
 import 'esplora.dart';
+import 'revisione.dart';
 import 'naviga.dart';
 
 /// Un turno della conversazione.
@@ -307,6 +308,47 @@ class Modello {
     }
   }
 
+  /// Pagine già pronte per la prossima domanda (revisione con fonti): sostituiscono la ricerca.
+  Map<String, dynamic>? ricercaPronta;
+
+  bool get revisioneFonti => _archivio.leggi(RevisioneConFonti.chiave) != '0';
+
+  /// Revisione con fonti (15/12/2026): Mira sceglie i dati del documento da verificare, il telefono
+  /// li cerca sul web e prepara [ricercaPronta] con i passi del documento («📎») e le pagine.
+  /// Restituisce la domanda da mandare a Mira, o null se non c'è nulla da verificare.
+  Future<String?> preparaRevisione(String nome, String testo, String domanda, {bool foto = false}) async {
+    final risposta = await chiediMira(RevisioneConFonti.domandaDati(nome, testo, domanda),
+        maxToken: 600, temperatura: 0, attesa: const Duration(seconds: 60));
+    final dati = RevisioneConFonti.leggiDati(risposta);
+    if (dati.isEmpty) return null;
+    final pagine = <Map<String, dynamic>>[];
+    final passiVisti = <String>{};
+    for (final d in dati) {
+      final p = RevisioneConFonti.passo(testo, d.frase.isNotEmpty ? d.frase : d.dato);
+      if (p != null && passiVisti.add(p.testo)) pagine.add(RevisioneConFonti.paginaDocumento(nome, pagine.length + 1, p));
+    }
+    // Al massimo 8 fonti in tutto: il resto alle pagine web, divise tra i dati.
+    final perDato = ((8 - pagine.length) / dati.length).floor().clamp(1, 2);
+    final ricerche = <String>[];
+    final urlVisti = <String>{};
+    for (final d in dati) {
+      if (_interrotta) break;
+      ricerche.add(d.cerca);
+      onRicerca?.call('Mira verifica «${d.dato}» sul web…');
+      try {
+        final trovate = await navigatore.naviga(d.cerca, daAprire: perDato).timeout(const Duration(seconds: 20));
+        for (final w in trovate.where((w) => urlVisti.add(w.url)).take(perDato)) {
+          if (pagine.length < 8) pagine.add(w.toJson());
+        }
+      } catch (_) {
+        // Una ricerca che non va non ferma le altre.
+      }
+    }
+    final finale = RevisioneConFonti.domandaFinale(nome, domanda, dati, foto: foto);
+    ricercaPronta = {'query': ricerche.first, 'ricerche': ricerche, 'pagine': pagine, '_per': finale};
+    return finale;
+  }
+
   /// Vero solo se l'ultimo controllo di salute ha detto che la voce del pod è pronta.
   bool voceDisponibile = false;
 
@@ -501,7 +543,13 @@ class Modello {
       if (personalita == 'surrexi2') 'chiarimenti': Stile(_archivio).chiarimenti,
     };
     final ultimo = storia.isNotEmpty ? storia.last : null;
-    if (personalita == 'surrexi2' && conversazione != null && extraMira == null && ultimo != null && ultimo.io && ultimo.foto.isEmpty &&
+    // Revisione con fonti (15/12/2026): pagine e passi già pronti, si usano una volta sola.
+    final pronta = ricercaPronta;
+    final perQuesta = pronta != null && ultimo != null && ultimo.io && ultimo.testo.contains('${pronta['_per']}');
+    if (personalita == 'surrexi2' && perQuesta) {
+      ricercaPronta = null;
+      corpo['ricercaTelefono'] = Map.of(pronta)..remove('_per');
+    } else if (personalita == 'surrexi2' && conversazione != null && extraMira == null && ultimo != null && ultimo.io && ultimo.foto.isEmpty &&
         !ultimo.testo.contains('Considera questo estratto del file') &&
         _archivio.leggi('ricerca-web') != '0' && ricercaDalTelefono) {
       final messaggi = [

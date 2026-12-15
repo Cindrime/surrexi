@@ -324,6 +324,18 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           },
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.fact_check),
+          title: const Text('Verifica documenti e foto con fonti'),
+          subtitle: const Text('Allega un PDF, un Word o una foto e scrivi «verifica con le fonti» o «è tutto vero?»: Mira sceglie i dati '
+              'principali, li cerca sul web con la tua connessione e ti dice quali sono confermati o smentiti. Ogni dato ha il suo '
+              'passo del documento (📎) e le pagine web [n]: toccali per vedere da dove viene. Serve la Ricerca web accesa.'),
+          value: (_a.leggi(RevisioneConFonti.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(RevisioneConFonti.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.notifications_active_outlined),
           title: const Text('Avvisami quando finisce'),
           subtitle: const Text('Se chiudi l’app mentre Mira prepara un’immagine o un video, il server lo segue e ti manda '

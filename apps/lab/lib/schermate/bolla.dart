@@ -488,10 +488,16 @@ class _Fonti extends StatelessWidget {
         for (var i = 0; i < fonti.length; i++)
           InkWell(
             borderRadius: BorderRadius.circular(8),
-            onTap: () => anteprima && fonti[i].passo != null ? mostraFonte(context, fonti[i], i + 1) : _apri(context, fonti[i].url),
+            onTap: () => (anteprima || RevisioneConFonti.delDocumento(fonti[i].url)) && fonti[i].passo != null
+                ? mostraFonte(context, fonti[i], i + 1)
+                : RevisioneConFonti.delDocumento(fonti[i].url)
+                    ? null
+                    : _apri(context, fonti[i].url),
             onLongPress: () {
-              Clipboard.setData(ClipboardData(text: fonti[i].url));
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copiato'), duration: Duration(seconds: 1)));
+              final doc = RevisioneConFonti.delDocumento(fonti[i].url);
+              Clipboard.setData(ClipboardData(text: doc ? fonti[i].passo ?? fonti[i].titolo : fonti[i].url));
+              ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(doc ? 'Passo copiato' : 'Link copiato'), duration: const Duration(seconds: 1)));
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
@@ -507,10 +513,12 @@ class _Fonti extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 13.5 * scala, color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline,
                             decorationColor: Theme.of(context).colorScheme.primary.withValues(alpha: .4))),
-                    Text(_sito(fonti[i].url), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5 * scala, color: t.testo3)),
+                    Text(RevisioneConFonti.delDocumento(fonti[i].url) ? 'dal tuo documento' : _sito(fonti[i].url),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5 * scala, color: t.testo3)),
                   ]),
                 ),
-                Icon(Icons.open_in_new_rounded, size: 14 * scala, color: t.testo3),
+                Icon(RevisioneConFonti.delDocumento(fonti[i].url) ? Icons.description_outlined : Icons.open_in_new_rounded,
+                    size: 14 * scala, color: t.testo3),
               ]),
             ),
           ),
@@ -675,7 +683,9 @@ class _FotoGrandeState extends State<_FotoGrande> {
 Future<void> mostraFonte(BuildContext context, FonteWeb f, int n) {
   final t = Tinte.di(context);
   final colore = Theme.of(context).colorScheme.primary;
-  final sito = (Uri.tryParse(f.url)?.host ?? f.url).replaceFirst(RegExp(r'^www\.'), '');
+  // Passo del documento o della foto dell'utente (revisione con fonti): niente pagina da aprire.
+  final delDocumento = RevisioneConFonti.delDocumento(f.url);
+  final sito = delDocumento ? 'Dal tuo documento: è il passo da cui viene il dato' : (Uri.tryParse(f.url)?.host ?? f.url).replaceFirst(RegExp(r'^www\.'), '');
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -703,7 +713,7 @@ Future<void> mostraFonte(BuildContext context, FonteWeb f, int n) {
           else
             Text('Per questa fonte non ho un passo da mostrare: puoi aprire la pagina.', style: TextStyle(fontSize: 14, color: t.testo3)),
           const SizedBox(height: 14),
-          SizedBox(
+          if (!delDocumento) SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
               icon: const Icon(Icons.open_in_new_rounded, size: 18),

@@ -28,3 +28,4 @@ export 'src/quaderno.dart';
 export 'src/lavori_in_corso.dart';
 export 'src/diario_mira.dart';
 export 'src/promemoria.dart';
+export 'src/revisione.dart';

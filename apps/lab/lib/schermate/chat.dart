@@ -80,6 +80,8 @@ class _ChatPageState extends State<ChatPage> {
   // solo file vale il documento lungo (Mira riceve le parti utili); con più file
   // partono insieme degli estratti, tagliati secondo quanti sono.
   final _file2InAttesa = <DocumentoLungo>[];
+  /// Revisione con fonti non riuscita: la domanda riparte una volta come domanda normale.
+  bool _saltaRevisione = false;
   List<({String nome, String testo, bool troncato})> get _estrattiFile => [
         for (final f in _file2InAttesa)
           AllegatiSurrexi2.preparaFile(f.nome, f.testo, byte: AllegatiSurrexi2.byteOgniFile(_file2InAttesa.length)),
@@ -563,6 +565,8 @@ class _ChatPageState extends State<ChatPage> {
   /// nella chat resta visibile [testo].
   Future<void> _invia([String? testo, String? lunghezza, bool dettata = false, bool conDocumento = false, bool soloChat = false, String? perModello]) async {
     final a = _surrexi;
+    final saltaRevisione = _saltaRevisione;
+    _saltaRevisione = false;
     if (a == null || _occupata) return;
     final foto = List<Uint8List>.from(_fotoInAttesa);
     // Un solo file: documento lungo. Più file: estratti tagliati che partono insieme.
@@ -610,6 +614,12 @@ class _ChatPageState extends State<ChatPage> {
     final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira ? RichiestaPromemoria.leggi(q) : null;
     if (promemoria != null) {
       await _creaPromemoria(promemoria, q, testo == null);
+      return;
+    }
+    // «Verifica questo documento con le fonti»: revisione con i passi del documento e le pagine web (15/12/2026).
+    if (_modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && _ricercaWeb && a.modello.revisioneFonti && !a.prova &&
+        !saltaRevisione && (usaDoc || estratti.isNotEmpty || foto.isNotEmpty) && RevisioneConFonti.richiesta(q)) {
+      await _revisiona(a, q, usaDoc ? doc : null, estratti, foto, file, testo == null);
       return;
     }
     final formato = _modo == 'allusive' || foto.isNotEmpty || usaDoc || estratti.isNotEmpty || soloChat || modoMira ? null : FormatoDocumento.richiesto(q);
@@ -788,6 +798,74 @@ class _ChatPageState extends State<ChatPage> {
             azione:SnackBarAction(label:'Annulla',onPressed:()=>a.personale.annulla(cambi)));
       } catch (_) { /* La risposta della chat è già stata consegnata. */ }
     }
+  }
+
+  /// Revisione con fonti: Mira sceglie i dati del documento (o della foto), il telefono li cerca sul web,
+  /// poi la risposta dice per ogni dato se è confermato, con il passo «📎» del documento e le pagine [n].
+  Future<void> _revisiona(Surrexi a, String q, DocumentoLungo? doc, List<({String nome, String testo, bool troncato})> estratti,
+      List<Uint8List> foto, DocumentoLungo? file, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    final nome = doc?.nome ??
+        (estratti.isNotEmpty ? estratti.map((e) => e.nome).join(', ') : (foto.length == 1 ? 'la foto' : 'le foto'));
+    void stato(String t) {
+      if (!mounted || sessione != _sessione) return;
+      setState(() {
+        final i = _msgs.lastIndexWhere((m) => m.pensa);
+        if (i >= 0) _msgs[i] = Msg(false, t, pensa: true);
+      });
+    }
+
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _fotoInAttesa.clear();
+      _file2InAttesa.clear();
+      _msgs.add(Msg(false, '$_nomeModo legge ${foto.isEmpty ? 'il documento' : 'la foto'} e sceglie i dati da verificare…', pensa: true));
+    });
+    _giu();
+    if (file != null) a.allegaDocumento(file);
+    String? finale;
+    try {
+      var testo = doc?.testo ?? estratti.map((e) => '${e.nome}\n${e.testo}').join('\n\n');
+      if (foto.isNotEmpty) {
+        final letti = <String>[];
+        for (var i = 0; i < foto.length; i++) {
+          stato('$_nomeModo legge il testo della foto${foto.length > 1 ? ' ${i + 1} di ${foto.length}' : ''}…');
+          letti.add(await a.modello.chiedi([
+            Turno(true, RevisioneConFonti.istruzioneFoto, ['data:image/jpeg;base64,${base64Encode(AllegatiSurrexi2.preparaFoto(foto[i]))}'])
+          ], maxToken: 1500, personalita: 'surrexi2'));
+          if (!mounted || sessione != _sessione) return;
+        }
+        testo = letti.join('\n\n');
+      }
+      a.modello.onRicerca = stato;
+      stato('$_nomeModo sceglie i dati da verificare…');
+      finale = await a.modello.preparaRevisione(nome, testo, q, foto: foto.isNotEmpty);
+    } catch (_) {
+      finale = null;
+    } finally {
+      a.modello.onRicerca = null;
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _occupata = false;
+    });
+    if (finale == null) {
+      // Niente da verificare sul web (o Mira non raggiungibile): risposta normale con gli allegati.
+      _avviso('Non ho trovato dati da verificare sul web: rispondo usando solo il contenuto.');
+      setState(() {
+        _fotoInAttesa.addAll(foto);
+        if (doc == null) _file2InAttesa.addAll([for (final e in estratti) DocumentoLungo(e.nome, e.testo)]);
+      });
+      _saltaRevisione = true;
+      await _invia(q, null, false, doc != null);
+      return;
+    }
+    // Il documento singolo resta attivo nella chat (domande dopo); gli altri si citano solo con il nome.
+    await _invia(doc != null ? q : '${foto.isEmpty ? '📎' : '📷'} $nome\n$q', null, false, doc != null, false, finale);
   }
 
   Future<void> _creaPromemoria(RichiestaPromemoria r, String domanda, bool svuota) async {
