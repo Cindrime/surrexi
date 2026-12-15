@@ -99,17 +99,8 @@ class _ChatPageState extends State<ChatPage> {
   String? _secondaRisposta;
   int _rispostePerConfronto = 0;
   final _condivisioni = RicevitoreCondivisioni();
-  String get _modo => _surrexi?.personalita ?? 'surrexi';
+  String get _modo => _surrexi?.personalita ?? 'surrexi2';
   String get _nomeModo => nomePersonalitaChat(_modo);
-
-  void _cambiaModo(String modo) {
-    final a = _surrexi;
-    if (a == null || modo == _modo) return;
-    _salvaConversazione();
-    _nuovaChat();
-    setState(() => a.personalita = modo);
-    a.archivio.scrivi('chat-personalita', modo);
-  }
 
   String? _ultimaVoce;
   // Richiesta dell'ultima immagine creata in questa chat, per «rifalla con la neve».
@@ -242,7 +233,7 @@ class _ChatPageState extends State<ChatPage> {
     };
     setState(() {
       _surrexi = a;
-      a.personalita = normalizzaPersonalitaChat(a.archivio.leggi('chat-personalita'));
+      a.personalita = 'surrexi2'; // dal 15/12/2026 l'app parla solo con Mira
       _imp = imp;
       // La voce parte spenta: parla solo se chi usa l'app la accende.
       _voceAttiva = a.archivio.leggi('voce-attiva') == '1';
@@ -259,6 +250,7 @@ class _ChatPageState extends State<ChatPage> {
         _conv = c;
         _msgs.addAll(c.messaggi.map(Msg.daSalvato));
         a.riprendi(c);
+        a.personalita = 'surrexi2'; // anche le vecchie conversazioni si continuano con Mira
       }
     });
     _caricaCoda();
@@ -2357,7 +2349,8 @@ class _ChatPageState extends State<ChatPage> {
     _cambiaSessione();
     a.interrompi();
     a.riprendi(c);
-    a.archivio.scrivi('chat-personalita', c.personalita);
+    a.personalita = 'surrexi2'; // anche le vecchie conversazioni si continuano con Mira
+    a.archivio.scrivi('chat-personalita', 'surrexi2');
     setState(() {
       _conv = c;
       _occupata = false;
@@ -2934,20 +2927,7 @@ class _ChatPageState extends State<ChatPage> {
           onPressed: () => _chiaveScaffold.currentState?.openDrawer(),
         ),
         titleSpacing: 4,
-        title: PopupMenuButton<String>(
-          tooltip: 'Seleziona personalità: $_nomeModo',
-          initialValue: _modo,
-          onSelected: _cambiaModo,
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'surrexi', child: Text('Surrexi')),
-            PopupMenuItem(value: 'allusive', child: Text('Allusive')),
-            PopupMenuItem(value: 'surrexi2', child: Text('Mira')),
-          ],
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(_nomeModo))),
-            const Icon(Icons.arrow_drop_down),
-          ]),
-        ),
+        title: Text(_nomeModo),
         actions: [
           if (_admin) IconButton(tooltip: 'Collegamento al modello · ${_statoModello ?? ""} · $_aggiornati file aggiornati', icon: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.circle, size: 7, color: _coloreStato), _iconaConnessione()]), onPressed: _apriCollegamento),
           if ((_lettore?.parlando ?? false))

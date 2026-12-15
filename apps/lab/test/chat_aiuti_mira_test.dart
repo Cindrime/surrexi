@@ -101,7 +101,7 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 500));
         }, () => client));
     await tester.pump();
-    expect(find.byTooltip('Seleziona personalità: Mira'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Mira'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     Map<String, dynamic> conv() {
       final id = prefs.getString('app-conv-aperta')!;

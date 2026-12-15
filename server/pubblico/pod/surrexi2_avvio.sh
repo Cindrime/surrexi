@@ -29,14 +29,8 @@ until curl --fail --silent --max-time 5 http://127.0.0.1:8000/salute |
   sleep 10
 done
 
-# Strati di Mira sulla GPU: tutti se c'è posto (solo Mira, oppure almeno 30 GB liberi
-# dopo che Surrexi si è caricata), altrimenti 10 come prima per lasciare memoria a Surrexi.
-strati_gpu() {
-  if [[ ${SURREXI_MODELLI:-entrambe} == mira ]]; then echo 999; return; fi
-  local libera
-  libera=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -dc 0-9)
-  if [[ -n $libera ]] && (( libera >= 30000 )); then echo 999; else echo 10; fi
-}
+# Strati di Mira sulla GPU: tutti (dal 15/12/2026 sulla macchina c'è solo Mira).
+strati_gpu() { echo 999; }
 
 revision=06c1bf24df22f0045948928730f4ac8169a81f30
 runtime=1579b02545274244eb159d204218d8dfab37baf0

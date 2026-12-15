@@ -7,8 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import '../tema.dart';
-import 'personalita.dart';
-import 'file_addestramento.dart';
 import '../servizi/dispositivo.dart';
 import 'indietro.dart';
 import 'istanze_thunder.dart';
@@ -365,20 +363,6 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
   /// mano dalla console del fornitore (RunPod non offre un'API per crearle).
   Future<void> _azioneChiave(Map<String, dynamic> corpo) async {
     if (await _postAdmin('/api/surrexi/chiavi', corpo)) await _carica();
-  }
-
-  /// "Avvia riaddestramento ora": accende l'interruttore che il pod legge e
-  /// consuma da solo nel suo ciclo (ogni 10 minuti), saltando l'attesa delle
-  /// 2 ore e la soglia minima di esempi — ma solo se c'è almeno un esempio
-  /// in coda, altrimenti non succede nulla al prossimo giro del pod.
-  Future<void> _forzaRiaddestramento() async {
-    final ok = await _postAdmin('/api/surrexi/forza-riaddestramento');
-    if (!mounted) return;
-    if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Fatto: Surrexi se ne accorgerà entro 10 minuti, al prossimo giro del pod.')),
-      );
-    }
   }
 
   /// Imposta o toglie il messaggio di manutenzione: mentre è impostato, chi
@@ -1807,20 +1791,6 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
     ]);
   }
 
-  /// Personalità di Surrexi (era nella scheda Pod). Gli enigmi dal 2/12/2026 si gestiscono
-  /// dall'app di AFFINITY: l'ecosistema di Surrexi non ne parla più.
-  List<Widget> _sezioneAethra() => [
-        _titolo('Surrexi'),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.face_retouching_natural, color: kOro),
-          title: Text('Carattere e voce di Surrexi', style: TextStyle(color: _cTesto, fontSize: 14)),
-          subtitle: Text('Come risponde e come suona', style: TextStyle(color: _cTesto60, fontSize: 12)),
-          trailing: Icon(Icons.chevron_right, color: _cTesto38),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PersonalitaPage(surrexi: widget.surrexi))),
-        ),
-      ];
-
   Widget _tabAddestramento(Map<String, dynamic> d) {
     final addestramento = d['addestramento'] as Map<String, dynamic>?;
     final domande = (addestramento?['domandeFrequenti'] as List?) ?? const [];
@@ -1830,18 +1800,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
     final tempoRispostaCampione = (addestramento?['tempoRispostaCampione'] as num?)?.toInt() ?? 0;
     final confronto = addestramento?['confrontoRiaddestramento'] as Map<String, dynamic>?;
     return ListView(children: [
-      // 1/12/2026: file d'addestramento dall'app, «Addestra adesso» e avanzamento in diretta
-      PannelloFileAddestramento(surrexi: widget.surrexi),
-      ..._sezioneAethra(),
       _titolo('Azioni dirette'),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton(
-          onPressed: _forzaRiaddestramento,
-          child: const Text('Avvia riaddestramento ora', style: TextStyle(fontSize: 12)),
-        ),
-      ),
-      const SizedBox(height: 6),
       Align(
         alignment: Alignment.centerLeft,
         child: OutlinedButton.icon(

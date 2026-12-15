@@ -166,7 +166,7 @@ export async function assicuraImpostazioniPod(cx, pod) {
   if (!cx.scrivi) return pod;
   const PT = await cx.env.VERIFICA.tokenPod();
   const porteNuove = Array.from(new Set([...(pod.ports || []), "8000/http"]));
-  const comando = pod.args===COMANDO_AVVIO_DUALE || (await cx.st.get("istanzaAttiva"))?.id === pod.id ? COMANDO_AVVIO_DUALE : COMANDO_AVVIO_POD;
+  const comando = COMANDO_AVVIO_DUALE; // dal 15/12/2026 ogni pod parte solo con Mira
   const envNuovo = { ...(pod.env || {}), AFFINITY_TOKEN: PT };
   const r = await runpodFetch(`https://api.runpod.io/v2/pods/${pod.id}`, {
     method: "PATCH", headers: intest(cx, { "content-type": "application/json" }),

@@ -49,7 +49,7 @@ test('backup automatico ogni 30 minuti su Hugging Face, ultimo backup nel pannel
   const piano=await (await dati.pianoFile(key,{azione:'leggi'})).json();
   assert.equal(piano.lavoro.tipo,'periodico');
   assert.equal(piano.hf.cartella,'macchine/runpod-macchina');
-  assert.equal(piano.modelli,'entrambe');
+  assert.equal(piano.modelli,'mira');
   let stato=await (await chiama('/api/aehtra/istanze-stato')).json();
   assert.equal(stato.ultimoBackup,null);
   assert.equal(stato.intervalloBackup,30);
@@ -68,50 +68,31 @@ test('backup automatico ogni 30 minuti su Hugging Face, ultimo backup nel pannel
   assert.equal((await (await chiama('/api/aehtra/istanze-stato')).json()).intervalloBackup,0);
 });
 
-test('acquisto solo Mira o solo Surrexi: si sposta solo la chat scelta',async t=>{
+test('acquisto: si sposta solo la chat di Mira, anche con vecchi ordini «surrexi» o «entrambe»',async t=>{
   const {st,dati}=ambiente();
-  // Situazione precedente: entrambe le chat sulla stessa macchina.
   st.put('istanzaAttiva',{provider:'runpod',id:'vecchio',token:'v'});
   const salute={};
   t.mock.method(globalThis,'fetch',async u=>{
     const h=new URL(u).hostname.split('-')[0];
     if(u.endsWith('/pronto')) return Response.json(salute[h]);
-    if(u.endsWith('/salute')) return Response.json({pronto:salute[h].surrexi});
     assert.fail(u);
   });
-  salute.solomira={surrexi:false,qwen4:true};
+  salute.solomira={qwen4:true};
   await pronta(dati,{provider:'runpod',id:'solomira',token:'m',modelli:'mira'});
   assert.equal((await (await dati.pianoFile(await hashToken('m'),{azione:'leggi'})).json()).modelli,'mira');
   await controllaIstanza(st,{});
   assert.equal((await dati.chatAttiva()).id,'solomira');
-  assert.equal(st.get('podurl'),'https://prima-8000.proxy.runpod.net','Surrexi resta dov’era');
   assert.equal(st.get('istanzaAttiva').id,'vecchio');
 
-  salute.solosurrexi={surrexi:true,qwen4:false};
-  await pronta(dati,{provider:'runpod',id:'solosurrexi',token:'s',modelli:'surrexi'});
-  await controllaIstanza(st,{});
-  assert.equal(st.get('podurl'),'https://solosurrexi-8000.proxy.runpod.net');
-  assert.equal((await dati.chatAttiva()).id,'solomira','Mira resta dov’era');
-
-  // Compatibilità: prima esisteva solo istanzaAttiva per entrambe le chat.
-  st.delete('istanzaMira');
-  st.put('istanzaAttiva',{provider:'runpod',id:'duale',token:'d'});
-  salute.nuovasurrexi={surrexi:true,qwen4:false};
-  await pronta(dati,{provider:'runpod',id:'nuovasurrexi',token:'n',modelli:'surrexi'});
-  await controllaIstanza(st,{});
-  assert.equal(st.get('istanzaAttiva').id,'nuovasurrexi');
-  assert.equal((await dati.chatAttiva()).id,'duale');
-
-  // Macchina per entrambe: attende tutti e due i modelli.
   // La macchina in uso salverebbe prima i suoi file: qui si sceglie una copia già fatta.
   st.put('fileScelta','b'.repeat(40));
-  salute.tutte={surrexi:true,qwen4:false};
+  salute.tutte={qwen4:false};
   await pronta(dati,{provider:'runpod',id:'tutte',token:'e',modelli:'entrambe'});
+  assert.equal((await (await dati.pianoFile(await hashToken('e'),{azione:'leggi'})).json()).modelli,'mira');
   await controllaIstanza(st,{});
   assert.ok(st.get('istanzaInAttesa'));
-  salute.tutte={surrexi:true,qwen4:true};
+  salute.tutte={qwen4:true};
   await controllaIstanza(st,{});
-  assert.equal(st.get('istanzaAttiva').id,'tutte');
   assert.equal((await dati.chatAttiva()).id,'tutte');
 });
 
