@@ -109,6 +109,12 @@ def salute():
     # «disattivata»: nessun modello classico su questa macchina; fa partire subito gli altri servizi (surrexi2_avvio.sh).
     risposta = {"pronto": False, "errore": None, "motore": None, "disattivata": True}
     risposta["spazioDisco"] = _spazio_disco()
+    # Adattatore di Mira scelto all'avvio (g9, oppure base con il motivo): scritto da surrexi2_avvio.sh.
+    try:
+        with open(os.environ.get("AEHTRA_DIR", "/workspace/aehtra") + "/mira-adattatore.json") as f:
+            risposta["adattatore"] = json.load(f)
+    except Exception:
+        risposta["adattatore"] = None
     risposta["voce"] = _stato_voce()
     return risposta
 

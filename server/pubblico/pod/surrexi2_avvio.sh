@@ -181,14 +181,49 @@ case ${SURREXI_PROFILO:-normale} in
 esac
 args=(-m Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf --mmproj mmproj-Qwen4-35B-A3B-Q8_0.gguf
       --host 127.0.0.1 --port 8086 --alias Qwen4-35B-A3B -c "$contesto" -t 6 --parallel "$posti")
-# Adattatore di Mira (addestramento dal 7/12/2026): se c'è, llama-server lo applica sopra il Q4_K_M
-# senza toccare il modello base. Si toglie cancellando (o rinominando) il file e riavviando llama-server.
-lora=/workspace/mira-addestramento/attivo/mira-lora.gguf
-# Dall'8/12/2026 solo se APPROVATO: accanto al file deve esserci mira-lora.approvato con la sua impronta sha256
-# (scritto solo dopo la prova di generazione vera). Un adattatore non provato non va mai davanti agli utenti.
-if [[ -s $lora && -s $lora.approvato ]] && [[ "$(sha256sum "$lora" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$lora.approvato")" ]]; then
-  args+=(--lora "$lora"); echo "Adattatore di Mira attivo: $lora"
-elif [[ -s $lora ]]; then echo "Adattatore $lora NON approvato: Mira parte senza." >&2; fi
+# INIZIO-ADATTATORE
+# Adattatore di Mira: dal 15/12/2026 Mira parte SEMPRE con l'adattatore g9 (megatron8), scelta di Andrei.
+# Ordine: file g9 già presente sul disco con md5 giusto -> altrimenti scarico da Hugging Face (solo se c'è la chiave
+# HF_TOKEN nell'ambiente) -> altrimenti Mira base, e il motivo resta nel registro (surrexi2.log) e in
+# /workspace/aehtra/mira-adattatore.json (letto da /salute). La chiave non viene mai scritta nei registri.
+# MIRA_ADATTATORE=base spegne l'adattatore (prove); MIRA_LORA=<file.gguf> ne indica un altro, solo se approvato (vedi sotto).
+G9_NOME=mira-lora-g9-megatron8.gguf
+G9_MD5=${MIRA_G9_MD5:-eef5aa85c635ed2e55d5deec5e8c24c7}   # le variabili servono solo alle prove
+G9_DIM=${MIRA_G9_DIM:-50167136}
+G9_URL="https://huggingface.co/datasets/Kokkob/surrexi-macchine/resolve/main/mira-addestramento/megatron8-20261215/gguf_a40/$G9_NOME"
+stato_lora() { # $1 = esito (g9|base|altro), $2 = nota
+  mkdir -p /workspace/aehtra 2>/dev/null
+  printf '{"adattatore":"%s","nota":"%s","md5":"%s"}\n' "$1" "$2" "$G9_MD5" > /workspace/aehtra/mira-adattatore.json 2>/dev/null || true
+  echo "Adattatore di Mira: $1 — $2" >&2
+}
+g9_valido() { [[ -s $1 ]] && [[ "$(stat -c %s "$1" 2>/dev/null)" == "$G9_DIM" ]] && [[ "$(md5sum "$1" | cut -d' ' -f1)" == "$G9_MD5" ]]; }
+trova_g9() {
+  local f
+  for f in /workspace/mira-addestramento/attivo/$G9_NOME /workspace/mira/$G9_NOME /workspace/mira-addestramento/$G9_NOME "$root/$G9_NOME"; do
+    if g9_valido "$f"; then G9_FILE=$f; return 0; fi
+  done
+  local token=${HF_TOKEN:-${HUGGING_FACE_HUB_TOKEN:-}}
+  if [[ -z $token ]]; then G9_MOTIVO="file g9 non sul disco e nessuna chiave Hugging Face nell'ambiente"; return 1; fi
+  mkdir -p "$root" && f="$root/$G9_NOME"
+  # La chiave passa da un file di configurazione temporaneo: non compare tra i processi né nei registri.
+  if curl -fsSL --retry 3 --connect-timeout 20 -K <(printf 'header = "Authorization: Bearer %s"\n' "$token") -o "$f.tmp" "$G9_URL" 2>/dev/null &&
+     g9_valido "$f.tmp"; then
+    mv -f "$f.tmp" "$f"; G9_FILE=$f; return 0
+  fi
+  rm -f "$f.tmp"; G9_MOTIVO="scarico di g9 da Hugging Face non riuscito o md5 diverso da $G9_MD5"; return 1
+}
+if [[ ${MIRA_ADATTATORE:-g9} == base ]]; then
+  stato_lora base "spento con MIRA_ADATTATORE=base"
+elif [[ -n ${MIRA_LORA:-} ]]; then
+  if [[ -s $MIRA_LORA && -s $MIRA_LORA.approvato ]] && [[ "$(sha256sum "$MIRA_LORA" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$MIRA_LORA.approvato")" ]]; then
+    args+=(--lora "$MIRA_LORA"); stato_lora altro "$MIRA_LORA"
+  else stato_lora base "MIRA_LORA non approvato"; fi
+else
+  G9_FILE=""; G9_MOTIVO=""
+  if trova_g9; then args+=(--lora "$G9_FILE"); stato_lora g9 "attivo da $G9_FILE"
+  else stato_lora base "ATTENZIONE Mira parte senza g9: $G9_MOTIVO"; fi
+fi
+# FINE-ADATTATORE
 # Una sola istanza per testo e visione, per lasciare memoria a Surrexi.
 while true; do
   if (( layers > 0 )); then

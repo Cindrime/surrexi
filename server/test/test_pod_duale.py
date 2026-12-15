@@ -163,3 +163,45 @@ fi''')
                 finally:
                     os.killpg(proc.pid,signal.SIGTERM)
                     proc.wait()
+
+
+class AdattatoreG9(unittest.TestCase):
+    def esegui(self, work, env_extra, curl_ok):
+        blocco = (POD/'surrexi2_avvio.sh').read_text()
+        blocco = blocco[blocco.index('# INIZIO-ADATTATORE'):blocco.index('# FINE-ADATTATORE')]
+        script = work/'blocco.sh'
+        script.write_text('set -euo pipefail\nroot="$ROOT"\nargs=(-m x)\n' + blocco + 'echo "ARGS: ${args[*]}"\n')
+        curl = work/'curl'
+        curl.write_text('#!/bin/bash\n' + ('while [[ "$1" != -o ]]; do shift; done; printf contenuto-g9 > "$2"\n' if curl_ok else 'exit 22\n'))
+        curl.chmod(0o700)
+        env = {'PATH': str(work)+':'+os.environ['PATH'], 'ROOT': str(work/'radice'), 'HOME': str(work), **env_extra}
+        return subprocess.run(['bash', str(script)], env=env, capture_output=True, text=True, cwd=work)
+
+    def prova(self, md5=None, env=None, curl_ok=True):
+        md5 = md5 or hashlib.md5(b'contenuto-g9').hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            r = self.esegui(work, {'MIRA_G9_MD5': md5, 'MIRA_G9_DIM': '12', **(env or {})}, curl_ok)
+            stato = Path('/workspace/aehtra/mira-adattatore.json')
+            return r, (stato.read_text() if stato.exists() else '')
+
+    def test_scarica_g9_con_chiave_e_md5_giusto_senza_stampare_la_chiave(self):
+        r, stato = self.prova(env={'HF_TOKEN': 'hf_segretissima'})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('--lora', r.stdout)
+        self.assertIn('mira-lora-g9-megatron8.gguf', r.stdout)
+        self.assertNotIn('hf_segretissima', r.stdout + r.stderr + stato)
+
+    def test_senza_chiave_o_con_md5_diverso_parte_mira_base_e_lo_dice(self):
+        r, _ = self.prova()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('--lora', r.stdout)
+        self.assertIn('ATTENZIONE', r.stderr)
+        r, _ = self.prova(md5='0'*32, env={'HF_TOKEN': 'x'})
+        self.assertNotIn('--lora', r.stdout)
+        r, _ = self.prova(env={'HF_TOKEN': 'x'}, curl_ok=False)
+        self.assertNotIn('--lora', r.stdout)
+
+    def test_adattatore_spento_per_le_prove(self):
+        r, _ = self.prova(env={'HF_TOKEN': 'x', 'MIRA_ADATTATORE': 'base'})
+        self.assertNotIn('--lora', r.stdout)
