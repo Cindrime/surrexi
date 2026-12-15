@@ -232,3 +232,31 @@ abstract final class ControlloVideo {
     return 'L’ho riaperto e controllato: MP4 valido, dura $sec s$dim.';
   }
 }
+
+/// Video in chat (15/12/2026): il telefono prende alcuni fotogrammi distribuiti nel video e Mira
+/// li guarda in ordine, come una sequenza.
+abstract final class FotogrammiVideo {
+  static const chiave = 'mira-video-fotogrammi';
+  static const massimo = 8;
+
+  /// Istanti (in millisecondi) dei fotogrammi: distribuiti, evitando il primo e l'ultimo mezzo secondo.
+  static List<int> istanti(Duration durata, {int quanti = massimo}) {
+    final ms = durata.inMilliseconds;
+    if (ms <= 0) return const [0];
+    final n = ms < 4000 ? (ms ~/ 1000).clamp(1, quanti) : quanti;
+    final inizio = ms > 1500 ? 500 : 0, fine = ms > 1500 ? ms - 500 : ms;
+    if (n == 1) return [ms ~/ 2];
+    return [for (var i = 0; i < n; i++) inizio + ((fine - inizio) * i / (n - 1)).round()];
+  }
+
+  static String _t(int ms) {
+    final s = ms ~/ 1000;
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  /// Nota per Mira con i tempi dei fotogrammi.
+  static String nota(String nome, Duration durata, List<int> istanti) =>
+      '\n\n[Le foto allegate sono ${istanti.length} fotogrammi del video «$nome» (durata ${_t(durata.inMilliseconds)}), '
+      'in ordine, presi ai secondi ${istanti.map(_t).join(', ')}. Trattali come un video: descrivi cosa succede nel tempo, '
+      'chi o cosa si muove, testi o scritte che compaiono, e rispondi alla domanda. Non hai l\'audio: se serve, dillo.]';
+}

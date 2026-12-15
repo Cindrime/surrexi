@@ -9,6 +9,7 @@ import { COPPIE_CALIBRA, RIPETUTE_CALIBRA } from "./calibra.js";
 import { destinazioneChat2 } from "./destinazione-chat2.js";
 import { pcMira } from "./pc-mira.js";
 import { sorvegliaDO } from "./surrexi/sorveglia.js";
+import { PREDEFINITE, soglieValide, valutaSpese } from "./spese-macchine.js";
 import { idPodDaUrl, leggiStoricoCosti, riconciliaPod, podUrlAggiornato, spegniSeAcceso, spegniMiraSeInattiva, storicoAdd, inviaNotifichePush } from "./pod.js";
 
 import {gql} from "./runpod.js";
@@ -184,6 +185,26 @@ export class Dati extends DurableObject {
     if (metodo === "avvisa") return inviaNotifichePush(this.cxPod(), ...arg);
     if (!["elenco", "aggiungi", "togli", "aggiorna"].includes(metodo)) return null;
     return sorvegliaDO[metodo](this.ctx.storage, ...arg);
+  }
+  // Spese delle macchine con soglia (15/12/2026): vedi spese-macchine.js.
+  async speseMacchine(metodo, arg) {
+    const st = this.ctx.storage;
+    const soglie = {...PREDEFINITE, attivo: true, ...((await st.get("spese-soglie")) || {})};
+    if (metodo === "leggi") return {soglie, ultimo: (await st.get("spese-ultimo")) || null};
+    if (metodo === "imposta") {
+      const v = soglieValide(arg);
+      if (!v) return {errore: "Soglie non valide."};
+      await st.put("spese-soglie", v);
+      return {soglie: v};
+    }
+    if (metodo === "controlla") {
+      const {avviso, avvisi} = valutaSpese(arg, soglie, (await st.get("spese-avvisi")) || {});
+      await st.put("spese-avvisi", avvisi);
+      await st.put("spese-ultimo", {...arg, quando: Date.now()});
+      if (avviso) await inviaNotifichePush(this.cxPod(), avviso.titolo, avviso.corpo);
+      return {avviso};
+    }
+    return null;
   }
   async pcDalPC(token, metodo, ...arg) {
     const pc = await pcMira.pcDaToken(this.ctx.storage, token);

@@ -2,12 +2,16 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:surrexi_core/surrexi_core.dart';
 
+import '../servizi/condividi.dart';
 import '../servizi/confronto_affiancato.dart';
 import '../servizi/promemoria.dart';
 import '../servizi/strumenti_mira.dart';
 import '../tema.dart';
 import 'pc_mira.dart';
+import 'obiettivi.dart';
+import 'persone.dart';
 import 'sorvegliate.dart';
+import 'spese_macchine.dart';
 
 /// Schermate degli strumenti di Mira (6/12/2026): foglio delle azioni rapide,
 /// richieste salvate, pagina «Strumenti» del menu e statistiche personali.
@@ -278,6 +282,149 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
         ),
         sezione('Telefono'),
         SwitchListTile(
+          secondary: const Icon(Icons.record_voice_over_outlined),
+          title: const Text('«Cosa ti ricordi di me»: risponde Mira'),
+          subtitle: const Text('Mira ti racconta a parole quello che ricorda di te. Spento: si apre l’elenco della memoria.'),
+          value: (_a.leggi(MemoriaPersonale.chiaveAParole) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(MemoriaPersonale.chiaveAParole, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.flag_outlined),
+          title: const Text('Obiettivi a tappe'),
+          subtitle: const Text('«Il mio obiettivo è…»: Mira lo divide in tappe con una data e il giorno di ogni tappa ti manda '
+              'una notifica per vedere insieme com’è andata.'),
+          value: (_a.leggi(Obiettivi.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Obiettivi.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.checklist),
+          title: const Text('I tuoi obiettivi'),
+          subtitle: const Text('Spunta le tappe fatte o togli un obiettivo.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaObiettivi(surrexi: widget.surrexi))),
+        ),
+        ListTile(
+          leading: const Icon(Icons.people_outline),
+          title: const Text('Persone della tua vita'),
+          subtitle: const Text('Mira raggruppa i ricordi per persona, con la sua storia. «Dimentica» cancella tutto di quella persona.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaPersone(surrexi: widget.surrexi))),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.sync_problem_outlined),
+          title: const Text('Dimmi quando cambio versione'),
+          subtitle: const Text('Se dici una cosa diversa da quella che Mira ricordava, te lo fa notare con garbo in chat '
+              'e puoi tenere il ricordo di prima con «Annulla».'),
+          value: (_a.leggi(MemoriaPersonale.chiaveContraddizioni) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(MemoriaPersonale.chiaveContraddizioni, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.widgets_outlined),
+          title: const Text('Siri e widget della Home'),
+          subtitle: const Text('Di’ «Ehi Siri, chiedi a Mira» oppure aggiungi il widget «Mira» alla Home: '
+              'nuova chat, parla, scatta una foto con un tocco.'),
+          value: (_a.leggi(ComandiMira.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(ComandiMira.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.photo_album_outlined),
+          title: const Text('Album del mese'),
+          subtitle: const Text('«Fammi l’album del mese» (o «di novembre»): Mira racconta il mese dalle chat salvate, '
+              'cosa avete deciso e creato, con le fonti web usate.'),
+          value: (_a.leggi(AlbumMese.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(AlbumMese.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.manage_search),
+          title: const Text('Cerca nelle chat vecchie'),
+          subtitle: const Text('«In quale chat abbiamo parlato di Lisbona?», «cosa ti avevo detto sul preventivo?»: Mira cerca '
+              'nelle chat salvate sul telefono e ti dice dove e quando.'),
+          value: (_a.leggi(CercaChat.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(CercaChat.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.edit_document),
+          title: const Text('Compila moduli PDF'),
+          subtitle: const Text('Allega un modulo PDF compilabile e scrivi «compilalo»: Mira propone i valori con quello che sa '
+              'di te e quello che le scrivi, tu li controlli e il telefono riempie il PDF.'),
+          value: (_a.leggi(ModuloPdf.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(ModuloPdf.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.translate),
+          title: const Text('Traduci un documento intero'),
+          subtitle: const Text('Allega un file e scrivi «traduci tutto in inglese»: Mira lo traduce parte per parte e ti dà un Word.'),
+          value: (_a.leggi(TraduciDocumento.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(TraduciDocumento.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.headphones_outlined),
+          title: const Text('Ascolta un documento'),
+          subtitle: const Text('Allega un PDF o un Word e scrivi «leggimelo»: la voce del telefono te lo legge tutto.'),
+          value: (_a.leggi(AscoltaDocumento.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(AscoltaDocumento.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.receipt_long_outlined),
+          title: const Text('Scontrini nel foglio spese'),
+          subtitle: const Text('Manda la foto di uno o più scontrini e scrivi «aggiungili alle spese»: Mira legge negozio, data, '
+              'totale e voci. «Foglio spese in Excel» ti dà il file con scontrini, voci e totali per mese e categoria.'),
+          value: (_a.leggi(FoglioSpese.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(FoglioSpese.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.movie_outlined),
+          title: const Text('Mira guarda i video'),
+          subtitle: const Text('Nel menu + c’è «Un video»: il telefono prende fino a 8 fotogrammi distribuiti nel video e Mira li '
+              'guarda in ordine con i loro tempi (senza audio). Le schermate si mandano come foto.'),
+          value: (_a.leggi(FotogrammiVideo.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(FotogrammiVideo.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.school_outlined),
+          title: const Text('Ripasso a intervalli'),
+          subtitle: const Text('Quando finisci un ripasso, Mira ti riporta lo stesso materiale dopo 1, 3, 7, 14 e 30 giorni '
+              'con una notifica, partendo dalle cose da ripassare.'),
+          value: (_a.leggi(RipassoIntervalli.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(RipassoIntervalli.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.edit_note),
           title: const Text('Canvas'),
           subtitle: const Text('Sotto ogni risposta c’è «Apri nel canvas»: la risposta diventa un documento che modifichi a mano '
@@ -413,6 +560,13 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
             await _a.scrivi(EventoCalendario.chiave, v ? '1' : '0');
             if (mounted) setState(() {});
           },
+        ),
+        ListTile(
+          leading: const Icon(Icons.savings_outlined),
+          title: const Text('Spese delle macchine'),
+          subtitle: const Text('Notifica se il saldo RunPod scende sotto una soglia o se le macchine accese costano troppo all’ora.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaSpeseMacchine(surrexi: widget.surrexi))),
         ),
         ListTile(
           leading: const Icon(Icons.visibility_outlined),

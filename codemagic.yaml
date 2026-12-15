@@ -88,6 +88,40 @@ workflows:
           sed -i '' "s/VERSIONE_APP/${V%%+*}/; s/BUILD_APP/${V##*+}/" ios/CondividiConMira/Info.plist
           gem list -i xcodeproj >/dev/null 2>&1 || gem install xcodeproj --no-document
           ruby ios_extra/aggiungi_condividi.rb
+      - name: Widget e Siri di Mira
+        working_directory: apps/lab
+        script: |
+          set -e
+          # Widget «Mira» (Home e schermata bloccata) e «Ehi Siri, chiedi a Mira» (15/12/2026).
+          # Ogni parte entra solo se il suo Swift si compila: un errore qui non deve mai fermare la build.
+          # Per saltarle: SENZA_WIDGET=1 e/o SENZA_SIRI=1 all'avvio della build.
+          V=$(grep '^version:' pubspec.yaml | sed 's/version: *//')
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          PARTI=""
+          if [ "${SENZA_WIDGET:-0}" != "1" ]; then
+            if xcrun --sdk iphoneos swiftc -typecheck -parse-as-library -application-extension -sdk "$SDK" -target arm64-apple-ios14.0 ios_extra/MiraWidget/MiraWidget.swift; then
+              rm -rf ios/MiraWidget && cp -R ios_extra/MiraWidget ios/MiraWidget
+              sed -i '' "s/VERSIONE_APP/${V%%+*}/; s/BUILD_APP/${V##*+}/" ios/MiraWidget/Info.plist
+              PARTI="$PARTI widget"
+            else
+              echo "ATTENZIONE: MiraWidget.swift non si compila, widget saltato"
+            fi
+          fi
+          if [ "${SENZA_SIRI:-0}" != "1" ]; then
+            if xcrun --sdk iphoneos swiftc -typecheck -parse-as-library -sdk "$SDK" -target arm64-apple-ios13.0 ios_extra/SiriMira/ChiediAMira.swift; then
+              cp ios_extra/SiriMira/ChiediAMira.swift ios/Runner/ChiediAMira.swift
+              PARTI="$PARTI siri"
+            else
+              echo "ATTENZIONE: ChiediAMira.swift non si compila, Siri saltato"
+            fi
+          fi
+          if [ -n "$PARTI" ]; then
+            gem list -i xcodeproj >/dev/null 2>&1 || gem install xcodeproj --no-document
+            ruby ios_extra/aggiungi_mira_widget.rb $PARTI
+            if echo "$PARTI" | grep -q siri; then
+              /usr/libexec/PlistBuddy -c "Set :CFBundleDevelopmentRegion it" ios/Runner/Info.plist || true
+            fi
+          fi
       - name: Dipendenze, icona e avvio
         working_directory: apps/lab
         script: |
@@ -111,6 +145,8 @@ workflows:
             /usr/libexec/PlistBuddy -c "Print :NSExtension" Payload/Runner.app/PlugIns/CondividiConMira.appex/Info.plist
             echo "Estensione presente: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/Runner.app/PlugIns/CondividiConMira.appex/Info.plist) $(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' Payload/Runner.app/PlugIns/CondividiConMira.appex/Info.plist)"
           fi
+          if [ -f Payload/Runner.app/PlugIns/MiraWidget.appex/MiraWidget ]; then echo "Widget Mira presente"; else echo "ATTENZIONE: widget Mira assente"; fi
+          if [ -d Payload/Runner.app/Metadata.appintents ]; then echo "Siri: comandi rapidi presenti"; else echo "ATTENZIONE: comandi Siri assenti"; fi
           cp firebase/GoogleService-Info.plist Payload/Runner.app/GoogleService-Info.plist
           zip -qr "Surrexi-$V.ipa" Payload
           test $(stat -f%z "Surrexi-$V.ipa") -gt 1000000

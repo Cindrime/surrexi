@@ -5,7 +5,7 @@ import { archivioSurrexi } from "./archivio.js";
 // I file in pubblico/ (gli script del pod) li serve Cloudflare prima di arrivare qui.
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { Dati, gruppoDi } from "./dati.js";
-import { rottaGestionePod, gestionePod } from "./podgestione.js";
+import { rottaGestionePod, gestionePod, saldo } from "./podgestione.js";
 export { Dati };
 import { destinazioneChat2 } from "./destinazione-chat2.js";
 
@@ -19,6 +19,15 @@ export class ChatPod extends WorkerEntrypoint {
   async pc(metodo, ...arg) { return archivioSurrexi(this.env).pc(metodo, ...arg); }
   async pcDalPC(token, metodo, ...arg) { return archivioSurrexi(this.env).pcDalPC(token, metodo, ...arg); }
   async sorveglia(metodo, ...arg) { return archivioSurrexi(this.env).sorveglia(metodo, ...arg); }
+  // Spese delle macchine con soglia (15/12/2026): «controlla» legge il saldo RunPod qui, dove sta la chiave.
+  async speseMacchine(metodo, arg) {
+    if (metodo === "controlla") {
+      const chiave = String(this.env.RUNPOD_API_KEY || "");
+      if (!chiave) return null;
+      return archivioSurrexi(this.env).speseMacchine("controlla", await saldo(chiave));
+    }
+    return archivioSurrexi(this.env).speseMacchine(metodo, arg);
+  }
 }
 
 // Chiamate a RunPod (1/12/2026): la chiave RUNPOD_API_KEY sta SOLO qui. Il Worker del gioco

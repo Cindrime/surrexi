@@ -397,6 +397,19 @@ class Modello {
     return finale;
   }
 
+  /// Spese delle macchine con soglia (15/12/2026): il server avvisa con una notifica.
+  Future<Map<String, dynamic>> speseMacchine([Map<String, dynamic>? soglie]) async {
+    final u = Uri.parse('$serverBase/api/surrexi/spese-macchine');
+    final r = await (soglie == null
+            ? _http.get(u, headers: _intestazioniAutomatiche)
+            : _http.post(u, headers: _intestazioniAutomatiche, body: jsonEncode(soglie)))
+        .timeout(const Duration(seconds: 20));
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    if (j is! Map<String, dynamic>) throw 'Risposta non valida dal server.';
+    if (r.statusCode != 200) throw '${j['errore'] ?? 'Errore ${r.statusCode}'}';
+    return j;
+  }
+
   bool get ricercaApprofondita => _archivio.leggi(RicercaApprofondita.chiave) != '0';
 
   /// Ricerca approfondita (15/12/2026): Mira sceglie le ricerche, il telefono le fa tutte e prepara
