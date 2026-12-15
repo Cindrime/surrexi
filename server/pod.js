@@ -167,7 +167,9 @@ export async function assicuraImpostazioniPod(cx, pod) {
   const PT = await cx.env.VERIFICA.tokenPod();
   const porteNuove = Array.from(new Set([...(pod.ports || []), "8000/http"]));
   const comando = COMANDO_AVVIO_DUALE; // dal 15/12/2026 ogni pod parte solo con Mira
-  const envNuovo = { ...(pod.env || {}), AFFINITY_TOKEN: PT };
+  // HF_TOKEN: chiave ristretta al dataset delle macchine, serve a scaricare l'adattatore g9 se manca sul disco.
+  const hf = String(cx.env.HF_ARCHIVIO_TOKEN_MACCHINE || "");
+  const envNuovo = { ...(pod.env || {}), AFFINITY_TOKEN: PT, ...(hf && !(pod.env || {}).HF_TOKEN ? { HF_TOKEN: hf } : {}) };
   const r = await runpodFetch(`https://api.runpod.io/v2/pods/${pod.id}`, {
     method: "PATCH", headers: intest(cx, { "content-type": "application/json" }),
     body: JSON.stringify({ ports: porteNuove, env: envNuovo, args: comando }), signal: AbortSignal.timeout(15000),

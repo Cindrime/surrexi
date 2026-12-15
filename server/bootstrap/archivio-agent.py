@@ -13,10 +13,23 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+import urllib.error
+import hmac
+import hashlib
 
 ROOT = Path(os.environ.get("SURREXI_VOLUME", "/workspace"))
 BASE = os.environ.get("SURREXI_ARCHIVIO_URL", "https://aehtra.cindrime.eu/archivio-istanze/").rstrip("/") + "/"
-TOKEN = os.environ["SURREXI2_TOKEN"]
+def _token():
+    """Chiave della macchina verso il server. Un pod adottato dal Worker (non comprato dal pannello) ha solo
+    AFFINITY_TOKEN: la chiave si ricava come fa il gateway (HMAC dell'id del pod), invece di fermarsi con KeyError."""
+    t = os.environ.get("SURREXI2_TOKEN", "")
+    if not t and os.environ.get("AFFINITY_TOKEN") and os.environ.get("RUNPOD_POD_ID"):
+        t = hmac.new(os.environ["AFFINITY_TOKEN"].encode(), ("surrexi2-pod:" + os.environ["RUNPOD_POD_ID"]).encode(),
+                     hashlib.sha256).hexdigest()
+    return t
+
+
+TOKEN = _token()
 STATO = ROOT / ".surrexi-volume.json"
 # File che si riscaricano da soli o che cambiano di continuo: non vanno nel backup.
 # (huggingface_hub usa fnmatch: «*» attraversa anche le sottocartelle.)
@@ -187,7 +200,18 @@ def giro(stato):
     backup fallisce non si perde, e non si rilancia inferenza.sh a ogni giro (visto il 7/12: un tentativo
     di avvio ogni 40 s con «address already in use»)."""
     processo = stato.get("processo")
-    p = piano("leggi", occupata=occupata()) if THUNDER else piano("leggi")
+    try:
+        p = piano("leggi", occupata=occupata()) if THUNDER else piano("leggi")
+    except urllib.error.HTTPError as errore:
+        if errore.code not in (401, 403, 404):
+            raise
+        # Pod non registrato nel servizio di backup (adottato dal Worker): niente copie su Hugging Face,
+        # ma Mira parte lo stesso e si rilancia se si ferma.
+        if processo is None or processo.poll() is not None:
+            print("Pod non registrato per il backup: avvio Mira senza archivio.", flush=True)
+            processo = avvia({})
+        stato["processo"] = processo
+        return processo
     if p.get("attendi"):
         return processo
     locale = json.loads(STATO.read_text()) if STATO.exists() else {}
