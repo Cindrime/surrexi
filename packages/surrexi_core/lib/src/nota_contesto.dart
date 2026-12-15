@@ -16,7 +16,8 @@ class NotaContesto {
       'Il quaderno di Mira contiene note che hai scritto tu nelle chat precedenti: l’indice di tutti gli argomenti e il testo di quelli aperti. ';
   static const _etichettaLavori =
       'I lavori in corso sono cose rimaste a metà in chat precedenti. Se la domanda non li riguarda, accennane uno solo, '
-      'in breve e a fine risposta («l’altra volta stavamo… vuoi riprendere?»), senza imporlo; se la domanda li riguarda già, usali; '
+      'in breve e a fine risposta («l’altra volta stavamo… vuoi riprendere adesso, o te lo ricordo domani?»), senza imporlo; '
+      'se la domanda li riguarda già, usali; '
       'se l’utente non vuole riprenderli, non riproporli. ';
   static const _etichettaRicordi =
       'I ricordi dalle chat passate sono scambi di altre conversazioni, con data e titolo: usali solo se servono alla domanda. ';

@@ -16,6 +16,8 @@ import 'quaderno.dart';
 import 'lavori_in_corso.dart';
 import 'server.dart';
 import 'esplora.dart';
+import 'revisione.dart';
+import 'pc.dart';
 import 'naviga.dart';
 
 /// Un turno della conversazione.
@@ -216,6 +218,25 @@ class Modello {
   static const kControllaProdotti = 'mira-controlla-prodotti';
   bool get controllaProdotti => _archivio.leggi(kControllaProdotti) != '0';
 
+  /// Notifica quando un'immagine o un video finisce con l'app chiusa (15/12/2026): l'app passa
+  /// al server i lavori in coda quando va in secondo piano. Acceso di default.
+  static const kAvvisoFineLavoro = 'mira-avviso-fine-lavoro';
+  bool get avvisoFineLavoro => _archivio.leggi(kAvvisoFineLavoro) != '0';
+
+  /// Chiede al server di seguire un lavoro in coda ([smetti]: l'app è tornata aperta e lo segue da sé).
+  Future<bool> seguiLavoro(String tipo, String lavoro, {String testo = '', bool smetti = false}) async {
+    try {
+      final r = await _http
+          .post(Uri.parse('$serverBase/api/surrexi/segui-lavoro'), headers: _intestazioniAutomatiche,
+              body: jsonEncode({'tipo': tipo, 'lavoro': lavoro, if (smetti) 'smetti': true,
+                if (!smetti) 'testo': testo.length > 120 ? testo.substring(0, 120) : testo}))
+          .timeout(const Duration(seconds: 10));
+      return r.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Ricordi usati per l'ultima risposta di [chiedi]: voci personali, note del quaderno
   /// e scambi di chat passate, già in forma leggibile («Ricordo: …», «Nota: …», «Chat: …»).
   List<String> ultimiRicordi = const [];
@@ -286,6 +307,72 @@ class Modello {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Mira sul PC (15/12/2026): chiamate al server per abbinare il PC e mandargli i comandi.
+  bool get pcAttivo => _archivio.leggi(AzioniPC.chiave) != '0';
+
+  Future<Map<String, dynamic>> _pc(String rotta, [Map<String, dynamic>? corpo]) async {
+    final u = Uri.parse('$serverBase/api/surrexi/pc/$rotta');
+    final r = await (corpo == null
+            ? _http.get(u, headers: _intestazioniAutomatiche)
+            : _http.post(u, headers: _intestazioniAutomatiche, body: jsonEncode(corpo)))
+        .timeout(const Duration(seconds: 15));
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    if (j is! Map<String, dynamic>) throw 'Risposta non valida dal server.';
+    if (r.statusCode != 200) throw '${j['errore'] ?? 'Errore ${r.statusCode}'}';
+    return j;
+  }
+
+  Future<({String codice, DateTime scade})> pcAbbina() async {
+    final j = await _pc('abbina', {});
+    return (codice: '${j['codice']}', scade: DateTime.fromMillisecondsSinceEpoch((j['scade'] as num).toInt()));
+  }
+
+  Future<Map<String, dynamic>> pcStato() => _pc('stato');
+  Future<void> pcScollega() => _pc('scollega', {});
+  Future<String> pcComando(ComandoPC c) async => '${(await _pc('comando', c.toJson()))['id']}';
+  Future<Map<String, dynamic>> pcEsito(String id) => _pc('comando?id=${Uri.encodeQueryComponent(id)}');
+
+  /// Pagine già pronte per la prossima domanda (revisione con fonti): sostituiscono la ricerca.
+  Map<String, dynamic>? ricercaPronta;
+
+  bool get revisioneFonti => _archivio.leggi(RevisioneConFonti.chiave) != '0';
+
+  /// Revisione con fonti (15/12/2026): Mira sceglie i dati del documento da verificare, il telefono
+  /// li cerca sul web e prepara [ricercaPronta] con i passi del documento («📎») e le pagine.
+  /// Restituisce la domanda da mandare a Mira, o null se non c'è nulla da verificare.
+  Future<String?> preparaRevisione(String nome, String testo, String domanda, {bool foto = false}) async {
+    final risposta = await chiediMira(RevisioneConFonti.domandaDati(nome, testo, domanda),
+        maxToken: 600, temperatura: 0, attesa: const Duration(seconds: 60));
+    final dati = RevisioneConFonti.leggiDati(risposta);
+    if (dati.isEmpty) return null;
+    final pagine = <Map<String, dynamic>>[];
+    final passiVisti = <String>{};
+    for (final d in dati) {
+      final p = RevisioneConFonti.passo(testo, d.frase.isNotEmpty ? d.frase : d.dato);
+      if (p != null && passiVisti.add(p.testo)) pagine.add(RevisioneConFonti.paginaDocumento(nome, pagine.length + 1, p));
+    }
+    // Al massimo 8 fonti in tutto: il resto alle pagine web, divise tra i dati.
+    final perDato = ((8 - pagine.length) / dati.length).floor().clamp(1, 2);
+    final ricerche = <String>[];
+    final urlVisti = <String>{};
+    for (final d in dati) {
+      if (_interrotta) break;
+      ricerche.add(d.cerca);
+      onRicerca?.call('Mira verifica «${d.dato}» sul web…');
+      try {
+        final trovate = await navigatore.naviga(d.cerca, daAprire: perDato).timeout(const Duration(seconds: 20));
+        for (final w in trovate.where((w) => urlVisti.add(w.url)).take(perDato)) {
+          if (pagine.length < 8) pagine.add(w.toJson());
+        }
+      } catch (_) {
+        // Una ricerca che non va non ferma le altre.
+      }
+    }
+    final finale = RevisioneConFonti.domandaFinale(nome, domanda, dati, foto: foto);
+    ricercaPronta = {'query': ricerche.first, 'ricerche': ricerche, 'pagine': pagine, '_per': finale};
+    return finale;
   }
 
   /// Vero solo se l'ultimo controllo di salute ha detto che la voce del pod è pronta.
@@ -482,7 +569,13 @@ class Modello {
       if (personalita == 'surrexi2') 'chiarimenti': Stile(_archivio).chiarimenti,
     };
     final ultimo = storia.isNotEmpty ? storia.last : null;
-    if (personalita == 'surrexi2' && conversazione != null && extraMira == null && ultimo != null && ultimo.io && ultimo.foto.isEmpty &&
+    // Revisione con fonti (15/12/2026): pagine e passi già pronti, si usano una volta sola.
+    final pronta = ricercaPronta;
+    final perQuesta = pronta != null && ultimo != null && ultimo.io && ultimo.testo.contains('${pronta['_per']}');
+    if (personalita == 'surrexi2' && perQuesta) {
+      ricercaPronta = null;
+      corpo['ricercaTelefono'] = Map.of(pronta)..remove('_per');
+    } else if (personalita == 'surrexi2' && conversazione != null && extraMira == null && ultimo != null && ultimo.io && ultimo.foto.isEmpty &&
         !ultimo.testo.contains('Considera questo estratto del file') &&
         _archivio.leggi('ricerca-web') != '0' && ricercaDalTelefono) {
       final messaggi = [
@@ -623,7 +716,7 @@ class Modello {
     try {
       final r = await _http.post(Uri.parse('$serverBase${_rottaChat("surrexi2")}'),
         headers: {..._intestazioniChat('surrexi2'), 'x-surrexi-ricerca':'0'},
-        body: jsonEncode({'personalita':'surrexi2','model':'surrexi','stream':false,'max_tokens':250,'temperature':0,
+        body: jsonEncode({'personalita':'surrexi2','model':'surrexi','stream':false,'max_tokens':350,'temperature':0,
           'messages':[{'role':'user','content':[
             {'type':'text','text':ControlloProdotti.domandaImmagine(richiesta, descrizione)},
             {'type':'image_url','image_url':{'url':'data:image/jpeg;base64,${base64Encode(jpeg)}'}},

@@ -6,10 +6,59 @@
 class RichiestaPromemoria {
   final DateTime quando;
   final String testo;
-  const RichiestaPromemoria(this.quando, this.testo);
+
+  /// Promemoria che si ripete (15/12/2026): 'giorno', 'settimana' o 'mese'; null = una volta sola.
+  /// [quando] è la prima volta.
+  final String? ripeti;
+
+  /// Chat da riaprire toccando la notifica (15/12/2026): «ricordami domani di riprendere questo lavoro».
+  final String? conversazione;
+  const RichiestaPromemoria(this.quando, this.testo, {this.ripeti, this.conversazione});
+
+  /// Il promemoria parla di riprendere il lavoro di questa chat?
+  static bool riguardaQuestaChat(String testo) => RegExp(
+          r"\b(?:riprend\w*|continu\w*|finir\w*|completar\w*|torn\w*\s+(?:su|a))\b.*\b(?:quest[oa]|lavoro|chat|discorso|qui|dove\s+eravamo|da\s+dove)\b|"
+          r"\b(?:te\s+lo|me\s+lo)\s+ricord\w*",
+          caseSensitive: false)
+      .hasMatch(testo);
+
+  /// Lo stesso promemoria legato a una chat, con il titolo della chat nel testo.
+  RichiestaPromemoria perChat(String id, String titolo) {
+    final t = titolo.trim();
+    return RichiestaPromemoria(quando, t.isEmpty ? testo : 'Riprendere «${t.length > 80 ? '${t.substring(0, 79)}…' : t}»',
+        ripeti: ripeti, conversazione: id);
+  }
+
+  /// Dati salvati nella notifica: «quando|ripeti|chat».
+  String get payload => [quando.toIso8601String(), ripeti ?? '', conversazione ?? ''].join('|').replaceFirst(RegExp(r'\|+$'), '');
 
   @override
-  String toString() => 'RichiestaPromemoria($quando, $testo)';
+  String toString() => 'RichiestaPromemoria($quando, $testo${ripeti == null ? '' : ', ogni $ripeti'})';
+
+  // «ogni giorno», «tutti i giorni», «ogni mattina», «ogni lunedì», «tutti i venerdì», «ogni settimana»,
+  // «ogni mese il 5», «il 5 di ogni mese».
+  static final _ripeti = RegExp(
+      r"\b(?:(?:il\s+)?(\d{1,2})\s+(?:di\s+)?ogni\s+mese|ogni\s+mese(?:\s+(?:il\s+)?(\d{1,2})\b)?|"
+      r"(?:ogni|tutti\s+i|tutte\s+le)\s+(giorn[oi]|mattin[ae]|ser[ae]|settiman[ae]|"
+      r"luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabat[oi]|domenich?e|domenica))(?=$|[\s,.;:!?])",
+      caseSensitive: false);
+
+  /// La volta dopo [q] per un promemoria che si ripete.
+  static DateTime prossima(DateTime q, String ripeti) => switch (ripeti) {
+        'giorno' => DateTime(q.year, q.month, q.day + 1, q.hour, q.minute),
+        'settimana' => DateTime(q.year, q.month, q.day + 7, q.hour, q.minute),
+        _ => DateTime(q.year, q.month + 1, q.day, q.hour, q.minute),
+      };
+
+  /// La prossima volta, a partire da [adesso], di un promemoria iniziato a [inizio].
+  static DateTime prossimaDopo(DateTime inizio, String? ripeti, DateTime adesso) {
+    if (ripeti == null) return inizio;
+    var q = inizio;
+    for (var i = 0; i < 2000 && !q.isAfter(adesso); i++) {
+      q = prossima(q, ripeti);
+    }
+    return q;
+  }
 
   static final _inizio = RegExp(
       r"^\s*(?:(?:ehi\s+|ciao\s+)?mira\s*[,:!]?\s*)?(?:per\s+favore\s+|per\s+piacere\s+)?"
@@ -62,6 +111,39 @@ class RichiestaPromemoria {
     if (m == null) return null;
     var resto = frase.substring(m.end).trim();
     if (resto.isEmpty || _domanda.hasMatch(resto)) return null;
+    String? ripeti;
+    final rp = _ripeti.firstMatch(resto);
+    if (rp != null) {
+      final giornoMese = rp.group(1) ?? rp.group(2);
+      final w = (rp.group(3) ?? '').toLowerCase();
+      String sostituto;
+      if (rp.group(0)!.toLowerCase().contains('mese')) {
+        ripeti = 'mese';
+        if (giornoMese != null) {
+          final n = int.parse(giornoMese);
+          if (n < 1 || n > 28) return null; // 29-31 non esistono tutti i mesi
+          // Questo mese se il giorno non è passato, altrimenti il prossimo (l'orario si controlla dopo).
+          final mese = n >= ora0.day ? ora0.month : ora0.month % 12 + 1;
+          sostituto = 'il $n ${_mesi.keys.elementAt(mese - 1)}';
+        } else {
+          sostituto = 'il ${ora0.day.clamp(1, 28)} ${_mesi.keys.elementAt(ora0.month - 1)}';
+        }
+      } else if (w.startsWith('giorn') || w.startsWith('mattin') || w.startsWith('ser')) {
+        ripeti = 'giorno';
+        sostituto = w.startsWith('mattin') ? ' stamattina ' : w.startsWith('ser') ? ' stasera ' : ' oggi ';
+      } else if (w.startsWith('settiman')) {
+        ripeti = 'settimana';
+        sostituto = ' oggi ';
+      } else {
+        ripeti = 'settimana';
+        sostituto = ' ${w.startsWith('sabat') ? 'sabato' : w.startsWith('domenic') ? 'domenica' : w} ';
+      }
+      resto = resto.replaceRange(rp.start, rp.end, sostituto).trim();
+      // Senza orario: mattina alle 9, sera alle 20, altrimenti alle 9.
+      if (_ora.firstMatch(resto) == null && _mezzogiorno.firstMatch(resto) == null) {
+        resto = '$resto ${w.startsWith('ser') ? 'alle 20' : 'alle 9 di mattina'}';
+      }
+    }
     final tolti = <Match>[];
     DateTime? quando;
     String? parteGiorno;
@@ -175,9 +257,11 @@ class RichiestaPromemoria {
       } else {
         quando = DateTime(giorno.year, giorno.month, giorno.day, h, min);
         if (!quando.isAfter(ora0)) {
-          if (giorno == DateTime(ora0.year, ora0.month, ora0.day) && h < 12 && o?.group(5) == null &&
+          if (ripeti == null && giorno == DateTime(ora0.year, ora0.month, ora0.day) && h < 12 && o?.group(5) == null &&
               quando.add(const Duration(hours: 12)).isAfter(ora0) && parteGiorno != 'mattina') {
             quando = quando.add(const Duration(hours: 12));
+          } else if (ripeti != null) {
+            quando = prossimaDopo(quando, ripeti, ora0);
           } else {
             return null;
           }
@@ -197,12 +281,27 @@ class RichiestaPromemoria {
     if (resto.isEmpty) resto = 'Promemoria';
     resto = resto[0].toUpperCase() + resto.substring(1);
     if (resto.length > 180) resto = '${resto.substring(0, 177)}…';
-    return RichiestaPromemoria(quando, resto);
+    return RichiestaPromemoria(quando, resto, ripeti: ripeti);
   }
 
   /// Frase di conferma mostrata in chat.
-  String conferma(DateTime adesso) => 'Fatto: ti ricorderò «$testo» ${descriviQuando(quando, adesso)}. '
-      'Arriverà come notifica sul telefono, anche con l’app chiusa.';
+  String conferma(DateTime adesso) => ripeti == null
+      ? 'Fatto: ti ricorderò «$testo» ${descriviQuando(quando, adesso)}. '
+          'Arriverà come notifica sul telefono, anche con l’app chiusa.'
+      : 'Fatto: ti ricorderò «$testo» ${descriviRipeti(quando, ripeti!)}, la prima volta ${descriviQuando(quando, adesso)}. '
+          'Arriverà come notifica sul telefono, anche con l’app chiusa; lo togli dal menu ☰ › Promemoria.';
+
+  /// Conferma con la chat da riaprire.
+  String confermaConChat(DateTime adesso) => '${conferma(adesso)} Toccando la notifica si riapre questa chat.';
+
+  static String descriviRipeti(DateTime q, String ripeti) {
+    final ora = '${q.hour.toString().padLeft(2, '0')}:${q.minute.toString().padLeft(2, '0')}';
+    return switch (ripeti) {
+      'giorno' => 'ogni giorno alle $ora',
+      'settimana' => 'ogni ${_nomiGiorni[q.weekday - 1]} alle $ora',
+      _ => 'il ${q.day} di ogni mese alle $ora',
+    };
+  }
 
   static const _nomiGiorni = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
   static const _nomiMesi = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto',

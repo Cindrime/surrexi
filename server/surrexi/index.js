@@ -682,6 +682,80 @@ export default {
         return errore('Connessione tra il server e il pod non riuscita.',503);
       }
     }
+    if (url.pathname.startsWith('/api/surrexi/pc/')) {
+      // Mira sul PC (15/12/2026). Dall'app (amministratore): abbina, stato, comando, scollega.
+      // Dal programma sul PC (token del PC): collega (con il codice), prossimo, esito.
+      const no = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
+      const si = (o) => Response.json(o,{headers:{'cache-control':'no-store'}});
+      const rotta = url.pathname.slice('/api/surrexi/pc/'.length);
+      let d = {};
+      if (request.method === 'POST') {
+        try {
+          const s = await request.text();
+          if (s.length > 260*1024) return no('Richiesta troppo lunga.',413);
+          d = s ? JSON.parse(s) : {};
+        } catch { return no('Richiesta non valida.',400); }
+        if (!d || typeof d !== 'object' || Array.isArray(d)) return no('Richiesta non valida.',400);
+      } else if (request.method !== 'GET') return no('Metodo non consentito.',405);
+      try {
+        if (rotta === 'collega' && request.method === 'POST') {
+          if (typeof d.codice !== 'string' || !/^\d{6}$/.test(d.codice.trim())) return no('Scrivi il codice di 6 cifre.',400);
+          const r = await env.CHAT_POD.pc('collega', d.codice, typeof d.nome === 'string' ? d.nome : 'PC');
+          return r.errore ? no(r.errore,403) : si(r);
+        }
+        if (rotta === 'prossimo' || rotta === 'esito') {
+          if (request.method !== 'POST') return no('Metodo non consentito.',405);
+          const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+          const r = rotta === 'prossimo'
+            ? await env.CHAT_POD.pcDalPC(token, 'prossimo')
+            : await env.CHAT_POD.pcDalPC(token, 'esito', String(d.id || ''), {stato: d.stato, output: d.output});
+          if (!r || r.nonAutorizzato) return no('PC non collegato: abbinalo di nuovo dall’app.',401);
+          return si(r);
+        }
+        const admin = request.headers.get('x-surrexi-admin') || '';
+        if (!admin || admin.length > 300) return no('Accedi come amministratore.',403);
+        try {
+          if (!(await env.VERIFICA.chiave(admin))?.admin) return no('Solo per l’amministratore.',403);
+        } catch(e) { return no('Impossibile verificare l’accesso admin.',503); }
+        if (rotta === 'abbina' && request.method === 'POST') return si(await env.CHAT_POD.pc('abbina'));
+        if (rotta === 'stato') return si(await env.CHAT_POD.pc('stato'));
+        if (rotta === 'scollega' && request.method === 'POST') { await env.CHAT_POD.pc('scollega'); return si({ok:true}); }
+        if (rotta === 'comando' && request.method === 'POST') {
+          const r = await env.CHAT_POD.pc('comando', d);
+          return r.errore ? no(r.errore,400) : si(r);
+        }
+        if (rotta === 'comando' && request.method === 'GET') {
+          const r = await env.CHAT_POD.pc('leggiComando', url.searchParams.get('id') || '');
+          return r ? si(r) : no('Comando non trovato.',404);
+        }
+        return no('Rotta non trovata.',404);
+      } catch(e) { return no('Server non raggiungibile.',503); }
+    }
+    if (url.pathname === '/api/surrexi/segui-lavoro') {
+      // L'app va in secondo piano con un'immagine o un video in coda (15/12/2026): il server lo segue e
+      // manda una notifica quando è pronto. {smetti:true} quando l'app torna aperta e lo riprende da sola.
+      const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
+      if(request.method!=='POST')return errore('Metodo non consentito.',405);
+      const admin=request.headers.get('x-surrexi-admin')||'';
+      if(!admin||admin.length>300)return errore('Accedi come amministratore.',403);
+      try{
+        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Solo per l’amministratore.',403);
+      }catch(e){return errore('Impossibile verificare l’accesso admin.',503);}
+      let d;
+      try{
+        const s=await request.text();
+        if(s.length>2048)return errore('Richiesta troppo lunga.',413);
+        d=JSON.parse(s);
+      }catch{return errore('Richiesta non valida.',400);}
+      const lavoro=typeof d?.lavoro==='string'&&/^[0-9a-f]{12}$/.test(d.lavoro)?d.lavoro:null;
+      if(!lavoro)return errore('Lavoro non valido.',400);
+      try{
+        if(d.smetti===true){await env.CHAT_POD.smettiDiSeguire(lavoro);return Response.json({ok:true});}
+        const tipo=d.tipo==='video'?'video':'immagine';
+        const ok=await env.CHAT_POD.seguiLavoro({tipo,lavoro,testo:typeof d.testo==='string'?d.testo:''});
+        return Response.json({ok},{headers:{'cache-control':'no-store'}});
+      }catch(e){return errore('Server non raggiungibile.',503);}
+    }
     if (url.pathname === '/api/surrexi/video-qwen4') {
       // Video di Mira (LTX-Video 13B sulla macchina Thunder, 6/12/2026): solo amministratore, come le immagini, e solo sulla
       // macchina Thunder con la scheda grande. Su RunPod non si contatta nemmeno il pod.

@@ -5,6 +5,7 @@ import 'package:surrexi_core/surrexi_core.dart';
 import '../servizi/confronto_affiancato.dart';
 import '../servizi/strumenti_mira.dart';
 import '../tema.dart';
+import 'pc_mira.dart';
 
 /// Schermate degli strumenti di Mira (6/12/2026): foglio delle azioni rapide,
 /// richieste salvate, pagina «Strumenti» del menu e statistiche personali.
@@ -315,10 +316,42 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           title: const Text('Ricontrolla ciò che crea'),
           subtitle: const Text('Prima di dire «fatto» Mira guarda l’immagine che ha disegnato e riapre il file che ha creato '
               '(Word, PDF, Excel…): se manca qualcosa, per esempio la neve, o una tabella è storta, lo corregge una volta oppure te lo dice. '
+              'Controlla anche video, grafici e fonti citate (i numeri devono comparire nel passo della pagina) e ti dice che controllo ha fatto. '
               'Ci mette qualche secondo in più. Spento: consegna subito.'),
           value: (_a.leggi(Modello.kControllaProdotti) ?? '1') != '0',
           onChanged: (v) async {
             await _a.scrivi(Modello.kControllaProdotti, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.computer_outlined),
+          title: const Text('Mira sul PC'),
+          subtitle: const Text('Collega il tuo PC Windows: Mira apre programmi, crea cartelle e file e lancia script, '
+              'sempre con la tua conferma per le cose delicate.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaPC(surrexi: widget.surrexi))),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.fact_check),
+          title: const Text('Verifica documenti e foto con fonti'),
+          subtitle: const Text('Allega un PDF, un Word o una foto e scrivi «verifica con le fonti» o «è tutto vero?»: Mira sceglie i dati '
+              'principali, li cerca sul web con la tua connessione e ti dice quali sono confermati o smentiti. Ogni dato ha il suo '
+              'passo del documento (📎) e le pagine web [n]: toccali per vedere da dove viene. Serve la Ricerca web accesa.'),
+          value: (_a.leggi(RevisioneConFonti.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(RevisioneConFonti.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.notifications_active_outlined),
+          title: const Text('Avvisami quando finisce'),
+          subtitle: const Text('Se chiudi l’app mentre Mira prepara un’immagine o un video, il server lo segue e ti manda '
+              'una notifica appena è pronto. Riaprendo l’app lo trovi nella sua chat. Spento: lo vedi solo quando riapri.'),
+          value: (_a.leggi(Modello.kAvvisoFineLavoro) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Modello.kAvvisoFineLavoro, v ? '1' : '0');
             if (mounted) setState(() {});
           },
         ),
