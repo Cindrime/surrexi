@@ -17,7 +17,9 @@ import 'lavori_in_corso.dart';
 import 'server.dart';
 import 'esplora.dart';
 import 'revisione.dart';
+import 'ricerca_approfondita.dart';
 import 'pc.dart';
+import 'sorveglia.dart';
 import 'naviga.dart';
 
 /// Un turno della conversazione.
@@ -334,6 +336,26 @@ class Modello {
   Future<String> pcComando(ComandoPC c) async => '${(await _pc('comando', c.toJson()))['id']}';
   Future<Map<String, dynamic>> pcEsito(String id) => _pc('comando?id=${Uri.encodeQueryComponent(id)}');
 
+  /// Sorveglia una pagina (15/12/2026): il server la riapre ogni 30 minuti e avvisa con una notifica.
+  bool get sorvegliaAttiva => _archivio.leggi(SorvegliaPagina.chiave) != '0';
+
+  Future<Map<String, dynamic>> _sorveglia(String rotta, [Map<String, dynamic>? corpo]) async {
+    final u = Uri.parse('$serverBase/api/surrexi/sorveglia$rotta');
+    final r = await (corpo == null
+            ? _http.get(u, headers: _intestazioniAutomatiche)
+            : _http.post(u, headers: _intestazioniAutomatiche, body: jsonEncode(corpo)))
+        .timeout(const Duration(seconds: 30));
+    final j = jsonDecode(utf8.decode(r.bodyBytes));
+    if (j is! Map<String, dynamic>) throw 'Risposta non valida dal server.';
+    if (r.statusCode != 200) throw '${j['errore'] ?? 'Errore ${r.statusCode}'}';
+    return j;
+  }
+
+  Future<List<Map<String, dynamic>>> sorvegliate() async =>
+      [for (final v in (await _sorveglia(''))['voci'] as List? ?? const []) if (v is Map<String, dynamic>) v];
+  Future<Map<String, dynamic>> sorvegliaAggiungi(SorvegliaPagina p) => _sorveglia('', p.toJson());
+  Future<void> sorvegliaTogli(String id) => _sorveglia('/togli', {'id': id});
+
   /// Pagine già pronte per la prossima domanda (revisione con fonti): sostituiscono la ricerca.
   Map<String, dynamic>? ricercaPronta;
 
@@ -372,6 +394,36 @@ class Modello {
     }
     final finale = RevisioneConFonti.domandaFinale(nome, domanda, dati, foto: foto);
     ricercaPronta = {'query': ricerche.first, 'ricerche': ricerche, 'pagine': pagine, '_per': finale};
+    return finale;
+  }
+
+  bool get ricercaApprofondita => _archivio.leggi(RicercaApprofondita.chiave) != '0';
+
+  /// Ricerca approfondita (15/12/2026): Mira sceglie le ricerche, il telefono le fa tutte e prepara
+  /// [ricercaPronta] con fino a 16 pagine. Restituisce la domanda finale, o null se non riesce.
+  Future<String?> preparaRicercaApprofondita(String domanda) async {
+    final risposta = await chiediMira(RicercaApprofondita.domandaPiano(domanda, DateTime.now()),
+        maxToken: 400, temperatura: 0, attesa: const Duration(seconds: 60));
+    final ricerche = RicercaApprofondita.leggiPiano(risposta);
+    if (ricerche.isEmpty) return null;
+    final perRicerca = (RicercaApprofondita.maxPagine / ricerche.length).ceil().clamp(2, 4);
+    final pagine = <Map<String, dynamic>>[];
+    final urlVisti = <String>{};
+    for (var i = 0; i < ricerche.length; i++) {
+      if (_interrotta || pagine.length >= RicercaApprofondita.maxPagine) break;
+      onRicerca?.call('Mira cerca «${ricerche[i]}» (${i + 1} di ${ricerche.length})…');
+      try {
+        final trovate = await navigatore.naviga(ricerche[i], daAprire: perRicerca).timeout(const Duration(seconds: 25));
+        for (final w in trovate.where((w) => urlVisti.add(w.url)).take(perRicerca)) {
+          if (pagine.length < RicercaApprofondita.maxPagine) pagine.add(w.toJson());
+        }
+      } catch (_) {
+        // Una ricerca che non va non ferma le altre.
+      }
+    }
+    if (pagine.isEmpty) return null;
+    final finale = RicercaApprofondita.domandaFinale(domanda, ricerche);
+    ricercaPronta = {'query': ricerche.first, 'ricerche': ricerche, 'pagine': pagine, 'approfondita': true, '_per': finale};
     return finale;
   }
 

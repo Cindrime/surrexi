@@ -68,8 +68,8 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REVERSED" $P
           /usr/libexec/PlistBuddy -c "Add :GIDClientID string $CLIENTID" $P
           # Strumenti di Mira (6/12/2026): calendario, voce a schermo bloccato, indirizzo surrexi://
-          /usr/libexec/PlistBuddy -c "Add :NSCalendarsUsageDescription string 'Mira legge i tuoi eventi solo quando le chiedi cosa hai in programma.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSCalendarsFullAccessUsageDescription string 'Mira legge i tuoi eventi solo quando le chiedi cosa hai in programma.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSCalendarsUsageDescription string 'Mira legge i tuoi eventi quando le chiedi cosa hai in programma e aggiunge quelli che le chiedi, dopo la tua conferma.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSCalendarsFullAccessUsageDescription string 'Mira legge i tuoi eventi quando le chiedi cosa hai in programma e aggiunge quelli che le chiedi, dopo la tua conferma.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P
           /usr/libexec/PlistBuddy -c "Add :FlutterDeepLinkingEnabled bool false" $P || true

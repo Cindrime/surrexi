@@ -34,6 +34,7 @@ import 'account.dart';
 import 'admin.dart';
 import 'bolla.dart';
 import 'collegamento.dart';
+import 'canvas.dart';
 import 'confronto_affiancato.dart';
 import 'foto_ritaglio.dart';
 import 'grafico.dart';
@@ -82,6 +83,8 @@ class _ChatPageState extends State<ChatPage> {
   final _file2InAttesa = <DocumentoLungo>[];
   /// Revisione con fonti non riuscita: la domanda riparte una volta come domanda normale.
   bool _saltaRevisione = false;
+  /// Cartella-progetto della prossima chat nuova (15/12/2026).
+  String _cartellaNuova = '';
   List<({String nome, String testo, bool troncato})> get _estrattiFile => [
         for (final f in _file2InAttesa)
           AllegatiSurrexi2.preparaFile(f.nome, f.testo, byte: AllegatiSurrexi2.byteOgniFile(_file2InAttesa.length)),
@@ -195,6 +198,9 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void dispose() {
     PromemoriaLocali.chatDaAprire.removeListener(_apriChatDaPromemoria);
+    PromemoriaLocali.buongiornoToccato.removeListener(_buongiornoToccato);
+    PromemoriaLocali.compitoDaFare.removeListener(_compitoToccato);
+    if (AvvisoFineLavoro.alRitorno == _filoEBuongiorno) AvvisoFineLavoro.alRitorno = null;
     _timerPezzo?.cancel();
     _orologio?.cancel();
     _timerRisveglio?.cancel();
@@ -259,6 +265,10 @@ class _ChatPageState extends State<ChatPage> {
     _riprendiLavori();
     AvvisoFineLavoro.installa(a);
     PromemoriaLocali.chatDaAprire.addListener(_apriChatDaPromemoria);
+    PromemoriaLocali.buongiornoToccato.addListener(_buongiornoToccato);
+    PromemoriaLocali.compitoDaFare.addListener(_compitoToccato);
+    AvvisoFineLavoro.alRitorno = _filoEBuongiorno;
+    unawaited(_filoEBuongiorno());
     unawaited(PromemoriaLocali.avvia().then((_) => _apriChatDaPromemoria()));
     _aggiornaTema();
     _giu(anima: false);
@@ -610,8 +620,29 @@ class _ChatPageState extends State<ChatPage> {
       await _creaImmagine(a, q, testo == null, richiesta: ImmaginiMira.conCorrezione(precedente, q));
       return;
     }
+    // «Avvisami quando il prezzo di https://… scende sotto 50 €»: il server la riapre ogni mezz'ora (15/12/2026).
+    final sorveglia = _modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && foto.isEmpty && allegati.isEmpty &&
+            !a.prova && a.modello.sorvegliaAttiva
+        ? SorvegliaPagina.leggi(q)
+        : null;
+    if (sorveglia != null) {
+      await _sorvegliaPagina(a, sorveglia, q, testo == null);
+      return;
+    }
+    // «Mettimi in calendario il dentista giovedì alle 15»: evento nel calendario del telefono, con conferma (15/12/2026).
+    final evento = _modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && foto.isEmpty && allegati.isEmpty &&
+            (a.archivio.leggi(EventoCalendario.chiave) ?? '1') != '0'
+        ? EventoCalendario.leggi(q)
+        : null;
+    if (evento != null) {
+      await _aggiungiEvento(a, evento, q, testo == null);
+      return;
+    }
     // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
-    final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira ? RichiestaPromemoria.leggi(q) : null;
+    // «Ogni mattina alle 7 dimmi le notizie»: compito programmato, la notifica fa partire Mira (15/12/2026).
+    final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira && perModello == null
+        ? RichiestaPromemoria.leggi(q) ?? RichiestaPromemoria.leggiCompito(q)
+        : null;
     if (promemoria != null) {
       await _creaPromemoria(promemoria, q, testo == null);
       return;
@@ -626,6 +657,12 @@ class _ChatPageState extends State<ChatPage> {
     if (_modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && _ricercaWeb && a.modello.revisioneFonti && !a.prova &&
         !saltaRevisione && (usaDoc || estratti.isNotEmpty || foto.isNotEmpty) && RevisioneConFonti.richiesta(q)) {
       await _revisiona(a, q, usaDoc ? doc : null, estratti, foto, file, testo == null);
+      return;
+    }
+    // «Fai una ricerca approfondita su…»: più ricerche, fino a 16 pagine, rapporto con fonti (15/12/2026).
+    if (_modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && _ricercaWeb && a.modello.ricercaApprofondita &&
+        !a.prova && !saltaRevisione && !usaDoc && estratti.isEmpty && foto.isEmpty && allegati.isEmpty && RicercaApprofondita.richiesta(q)) {
+      await _ricercaApprofondita(a, q, testo == null);
       return;
     }
     final formato = _modo == 'allusive' || foto.isNotEmpty || usaDoc || estratti.isNotEmpty || soloChat || modoMira ? null : FormatoDocumento.richiesto(q);
@@ -654,8 +691,26 @@ class _ChatPageState extends State<ChatPage> {
     }
     final domanda = q;
     // Grafici (6/12/2026): con Mira, se si chiede un grafico, si chiede anche il blocco di dati da disegnare.
-    final grafico = _modo == 'surrexi2' && Grafici.richiesto(domanda);
-    final chiesta = grafico ? '$domanda${Grafici.istruzione}' : domanda;
+    // Analisi dati (15/12/2026): con un CSV o un Excel i conti li fa il telefono su tutte le righe
+    // e Mira riceve i numeri esatti da spiegare e disegnare.
+    var analisi = '';
+    if (_modo == 'surrexi2' && perModello == null && !modoMira && (a.archivio.leggi(TabellaDati.chiave) ?? '1') != '0') {
+      final chiede = TabellaDati.richiesta(domanda);
+      for (final f in usaDoc ? [doc] : allegati) {
+        final foglio = RegExp(r'\.(csv|tsv|xlsx|ods)$', caseSensitive: false).hasMatch(f.nome);
+        if (!foglio && !chiede) continue;
+        final tabelle = TabellaDati.leggi(f.testo);
+        if (tabelle.isNotEmpty) analisi += TabellaDati.perDomanda(f.nome, tabelle);
+      }
+    }
+    final grafico = _modo == 'surrexi2' && (Grafici.richiesto(domanda) || (analisi.isNotEmpty && TabellaDati.richiesta(domanda)));
+    // Progetti (15/12/2026): istruzioni fisse e parti utili dei documenti della cartella.
+    final cartella = _conv?.cartella ?? _cartellaNuova;
+    final progetto = _modo == 'surrexi2' && perModello == null && !modoMira && cartella.isNotEmpty &&
+            (a.archivio.leggi(Progetto.chiaveAttiva) ?? '1') != '0'
+        ? Progetto.leggi(a.archivio, cartella).perDomanda(domanda, conDocumenti: !usaDoc && allegati.isEmpty)
+        : '';
+    final chiesta = '$progetto$domanda$analisi${grafico ? Grafici.istruzione : ''}';
     final domandaModello = perModello ?? (usaDoc ? doc.perDomanda(chiesta) : AllegatiSurrexi2.domandaConFile(chiesta, estratti));
     final domandaVisibile = usaDoc
         ? '📎 ${doc.nome}\n$domanda'
@@ -995,6 +1050,114 @@ class _ChatPageState extends State<ChatPage> {
     await _invia(doc != null ? q : '${foto.isEmpty ? '📎' : '📷'} $nome\n$q', null, false, doc != null, false, finale);
   }
 
+  Future<void> _ricercaApprofondita(Surrexi a, String q, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    void stato(String t) {
+      if (!mounted || sessione != _sessione) return;
+      setState(() {
+        final i = _msgs.lastIndexWhere((m) => m.pensa);
+        if (i >= 0) _msgs[i] = Msg(false, t, pensa: true);
+      });
+    }
+
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(false, '$_nomeModo prepara le ricerche…', pensa: true));
+    });
+    _giu();
+    String? finale;
+    try {
+      a.modello.onRicerca = stato;
+      finale = await a.modello.preparaRicercaApprofondita(q);
+    } catch (_) {
+      finale = null;
+    } finally {
+      a.modello.onRicerca = null;
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _occupata = false;
+    });
+    if (finale == null) {
+      _avviso('La ricerca approfondita non è riuscita: rispondo con una ricerca normale.');
+      _saltaRevisione = true;
+    }
+    await _invia(q, null, false, false, false, finale);
+  }
+
+  Future<void> _aggiungiEvento(Surrexi a, EventoCalendario e, String domanda, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    _vibra();
+    setState(() {
+      _azioniAperte = null;
+      _msgs.add(Msg(true, domanda));
+    });
+    _giu();
+    final adesso = DateTime.now();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Calendario'),
+        content: Text(e.domanda(adesso)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annulla')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Aggiungi')),
+        ],
+      ),
+    );
+    String esito;
+    if (ok != true) {
+      esito = 'Va bene, non ho aggiunto niente al calendario.';
+    } else {
+      try {
+        esito = e.fatto(adesso, await CalendarioTelefono.aggiungi(e));
+      } catch (err) {
+        esito = 'Non sono riuscita ad aggiungerlo: $err';
+      }
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() => _msgs.add(Msg(false, esito)));
+    a.ricordaScambio(domanda, esito);
+    _salvaConversazione();
+    _giu();
+  }
+
+  Future<void> _sorvegliaPagina(Surrexi a, SorvegliaPagina p, String domanda, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    _vibra();
+    setState(() {
+      _occupata = true;
+      _azioniAperte = null;
+      _msgs.add(Msg(true, domanda));
+      _msgs.add(Msg(false, '$_nomeModo apre la pagina per la prima volta…', pensa: true));
+    });
+    _giu();
+    String esito;
+    try {
+      final j = await a.modello.sorvegliaAggiungi(p);
+      esito = p.conferma('${j['titolo'] ?? ''}', (j['stato'] as Map?)?.cast<String, dynamic>() ?? const {});
+    } catch (e) {
+      esito = 'Non sono riuscita a sorvegliare la pagina: $e';
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() {
+      _msgs.removeWhere((m) => m.pensa);
+      _msgs.add(Msg(false, esito));
+      _occupata = false;
+    });
+    a.ricordaScambio(domanda, esito);
+    _salvaConversazione();
+    _giu();
+  }
+
   Future<void> _creaPromemoria(RichiestaPromemoria r, String domanda, bool svuota) async {
     final sessione = _sessione;
     if (svuota) _ctl.clear();
@@ -1008,7 +1171,7 @@ class _ChatPageState extends State<ChatPage> {
     _giu();
     // «Ricordami domani alle 10 di riprendere questo lavoro»: la notifica riapre questa chat (15/12/2026).
     var legata = false;
-    if (RichiestaPromemoria.riguardaQuestaChat(r.testo) || RichiestaPromemoria.riguardaQuestaChat(domanda)) {
+    if (!r.compito && (RichiestaPromemoria.riguardaQuestaChat(r.testo) || RichiestaPromemoria.riguardaQuestaChat(domanda))) {
       if (_conv == null) await _salvaConversazione();
       final c = _conv;
       if (c != null && _msgs.length > 1) {
@@ -1021,7 +1184,8 @@ class _ChatPageState extends State<ChatPage> {
     setState(() {
       _occupata = false;
       if (sessione == _sessione) {
-        _msgs.add(Msg(false, errore ?? (legata ? r.confermaConChat(DateTime.now()) : r.conferma(DateTime.now()))));
+        _msgs.add(Msg(false, errore ??
+            (r.compito ? r.confermaCompito(DateTime.now()) : legata ? r.confermaConChat(DateTime.now()) : r.conferma(DateTime.now()))));
       }
     });
     if (sessione != _sessione) return;
@@ -1162,7 +1326,7 @@ class _ChatPageState extends State<ChatPage> {
         }
         stato('$_nomeModo ricontrolla l’immagine…');
         final base = richiesta ?? domanda;
-        final e1 = await a.modello.controllaImmagine(domanda, descrizione ?? '', img);
+        final e1 = await a.modello.controllaImmagine(domanda, descrizione, img);
         if (e1 == null) {
           nota = '';
         } else if (e1.ok) {
@@ -1987,6 +2151,22 @@ class _ChatPageState extends State<ChatPage> {
     await _invia(r.visibile, null, false, false, true, r.perModello);
   }
 
+  /// Canvas (15/12/2026): la risposta si modifica come un documento; «Metti in chat» aggiunge la versione finale.
+  Future<void> _apriCanvas(Msg x) async {
+    final a = _surrexi;
+    if (a == null) return;
+    final sessione = _sessione;
+    final testo = Grafici.senza(x.testo).trim();
+    final finale = await Navigator.of(context)
+        .push<String>(MaterialPageRoute(builder: (_) => SchermataCanvas(surrexi: a, testo: testo, nomeModo: _nomeModo)));
+    if (!mounted || sessione != _sessione || finale == null || finale.trim().isEmpty || finale.trim() == testo) return;
+    setState(() => _msgs.add(Msg(false, finale.trim())));
+    if (a.storia.isNotEmpty) a.storia.add(Turno(false, finale.trim()));
+    UsoFunzioni.conta(a.archivio, 'canvas');
+    _salvaConversazione();
+    _giu();
+  }
+
   /// Confronto tra due risposte: Mira ne scrive una seconda e chi usa l'app sceglie.
   Future<void> _confronta(Msg x) async {
     final a = _surrexi;
@@ -2059,7 +2239,7 @@ class _ChatPageState extends State<ChatPage> {
     if (salvabili.isEmpty) return;
     final primo = salvabili.firstWhere((m) => m.io, orElse: () => salvabili.first).testo;
     final ora = DateTime.now().millisecondsSinceEpoch;
-    final c = _conv ??= Conversazione(Conversazioni.nuovoId(), '', ora, ora, [], personalita: _modo);
+    final c = _conv ??= Conversazione(Conversazioni.nuovoId(), '', ora, ora, [], personalita: _modo, cartella: _cartellaNuova);
     if (c.titolo.isEmpty) c.titolo = _titoloDa(primo);
     c.aggiornata = ora;
     // Fissata, cartella e archivio si cambiano dallo storico su un'altra copia: si tengono quelli salvati.
@@ -2078,9 +2258,19 @@ class _ChatPageState extends State<ChatPage> {
     if (_conv?.id == c.id) await imp.impostaConversazioneAperta(c.id);
   }
 
+  /// Nuova chat dentro una cartella-progetto (15/12/2026): si salva già in quella cartella.
+  void _nuovaChatIn(String cartella) {
+    _nuovaChat();
+    _cartellaNuova = cartella;
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nuova chat nel progetto «$cartella».')));
+    }
+  }
+
   void _nuovaChat() {
     final a = _surrexi;
     if (a == null) return;
+    _cartellaNuova = '';
     _cambiaSessione();
     a.interrompi();
     a.nuovaChat();
@@ -2095,6 +2285,55 @@ class _ChatPageState extends State<ChatPage> {
     });
     _imp?.impostaConversazioneAperta('');
     _vibra();
+  }
+
+  /// All'apertura (15/12/2026): Mira ricorda il lavoro rimasto a metà se l'app non si apriva da
+  /// qualche ora, e prepara il Buongiorno delle prossime mattine con il testo aggiornato.
+  Future<void> _filoEBuongiorno() async {
+    final a = _surrexi;
+    if (a == null || a.prova || _modo != 'surrexi2') return;
+    final adesso = DateTime.now().millisecondsSinceEpoch;
+    final ultima = int.tryParse(a.archivio.leggi(RipresaFilo.chiaveUltima) ?? '');
+    await a.archivio.scrivi(RipresaFilo.chiaveUltima, '$adesso');
+    final lavori = a.lavori.attivo ? a.lavori.lavori : const <LavoroInCorso>[];
+    if (a.archivio.leggi(RipresaFilo.chiave) != '0') {
+      final l = RipresaFilo.daRiprendere(lavori, ultima, adesso);
+      if (l != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(RipresaFilo.testo(l)),
+          duration: const Duration(seconds: 12),
+          action: SnackBarAction(label: 'Riprendi', onPressed: () {
+            final c = a.conversazioni.leggi(l.chat);
+            if (c != null) {
+              _apriConversazione(c);
+            } else {
+              _nuovaChat();
+            }
+            _ctl.text = RipresaFilo.domanda(l);
+            _focus.requestFocus();
+          }),
+        ));
+      }
+    }
+    final giorni = await CalendarioTelefono.impegniPerGiorno(a.archivio, DateTime.now(), Buongiorno.giorni + 1);
+    await PromemoriaLocali.programmaBuongiorno(a.archivio, lavori: lavori, impegni: giorni);
+  }
+
+  /// Tocco su un compito programmato: chat nuova e Mira lo fa.
+  void _compitoToccato() {
+    final t = PromemoriaLocali.compitoDaFare.value;
+    if (t == null || t.trim().isEmpty || _surrexi == null || !mounted || _occupata) return;
+    PromemoriaLocali.compitoDaFare.value = null;
+    _nuovaChat();
+    _invia(t);
+  }
+
+  /// Tocco sul Buongiorno: chat nuova con il riepilogo del giorno.
+  void _buongiornoToccato() {
+    if (!PromemoriaLocali.buongiornoToccato.value || _surrexi == null || !mounted || _occupata) return;
+    PromemoriaLocali.buongiornoToccato.value = false;
+    _nuovaChat();
+    _invia(Buongiorno.domanda);
   }
 
   /// Tocco su un promemoria legato a una chat: si riapre quella chat.
@@ -2114,6 +2353,7 @@ class _ChatPageState extends State<ChatPage> {
   void _apriConversazione(Conversazione c) {
     final a = _surrexi;
     if (a == null) return;
+    _cartellaNuova = '';
     _cambiaSessione();
     a.interrompi();
     a.riprendi(c);
@@ -2678,6 +2918,7 @@ class _ChatPageState extends State<ChatPage> {
               apertaId: _conv?.id ?? '',
               onApri: _apriConversazione,
               onNuova: _nuovaChat,
+              onNuovaIn: _nuovaChatIn,
               onEliminata: (id) {
                 if (_conv?.id == id) _nuovaChat();
               },
@@ -2880,6 +3121,8 @@ class _ChatPageState extends State<ChatPage> {
         tasto(Icons.ios_share, 'Condividi', () => _condividi(x.testo)),
         tasto(Icons.volume_up_outlined, 'Ascolta', () => _ascoltaRisposta(x)),
         if (_modo == 'surrexi2') tasto(Icons.auto_fix_high, 'Azioni rapide', _occupata ? null : () => _azioneRapida(x)),
+        if (_modo == 'surrexi2' && _surrexi != null && (_surrexi!.archivio.leggi(Canvas.chiave) ?? '1') != '0')
+          tasto(Icons.edit_note, 'Apri nel canvas', _occupata ? null : () => _apriCanvas(x)),
         if (_modo == 'surrexi2' && ultima && !x.riprova) tasto(Icons.compare_arrows, 'Confronta due risposte', _occupata ? null : () => _confronta(x)),
         if (_modo == 'surrexi2' && !x.riprova && _surrexi != null && ConfrontoAffiancato.attivo(_surrexi!.archivio))
           tasto(Icons.vertical_split_outlined, 'Affianca a un\'altra cosa', _occupata ? null : () => _affianca(x)),

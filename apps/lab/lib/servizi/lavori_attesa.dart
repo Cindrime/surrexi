@@ -67,6 +67,9 @@ class AvvisoFineLavoro with WidgetsBindingObserver {
   final _affidati = <String, String>{}; // lavoro -> tipo
   static AvvisoFineLavoro? _attivo;
 
+  /// Chiamata quando l'app torna aperta dopo essere stata in secondo piano (filo e buongiorno).
+  static void Function()? alRitorno;
+
   static void installa(Surrexi a) {
     if (_attivo != null) WidgetsBinding.instance.removeObserver(_attivo!);
     _attivo = AvvisoFineLavoro._(a);
@@ -79,6 +82,7 @@ class AvvisoFineLavoro with WidgetsBindingObserver {
       affida();
     } else if (stato == AppLifecycleState.resumed) {
       riprendi();
+      alRitorno?.call();
     }
   }
 

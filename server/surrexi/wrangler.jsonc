@@ -3,6 +3,8 @@
   "main": "index.js",
   "compatibility_date": "2025-11-01",
   "workers_dev": false,
+  // Sorveglia una pagina (15/12/2026): ogni 30 minuti si riaprono le pagine sorvegliate.
+  "triggers": {"crons": ["*/30 * * * *"]},
   "services": [
     {"binding": "VERIFICA", "service": "affinity", "entrypoint": "Verifica"},
     {"binding": "CHAT_POD", "service": "aehtra", "entrypoint": "ChatPod"}

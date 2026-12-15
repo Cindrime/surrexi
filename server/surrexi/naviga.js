@@ -177,7 +177,9 @@ export function titoloPertinente(titolo, q) {
 export function fontiDalTelefono(ricerca) {
   if (!ricerca || typeof ricerca !== 'object' || Array.isArray(ricerca)) return null;
   const query = typeof ricerca.query === 'string' ? ricerca.query.replace(/\s+/g, ' ').trim().slice(0, 200) : null;
-  const pagine = (Array.isArray(ricerca.pagine) ? ricerca.pagine : []).slice(0, 8).flatMap(p => {
+  // Ricerca approfondita (15/12/2026): più ricerche e più pagine, per un rapporto.
+  const approfondita = ricerca.approfondita === true;
+  const pagine = (Array.isArray(ricerca.pagine) ? ricerca.pagine : []).slice(0, approfondita ? 16 : 8).flatMap(p => {
     try {
       const url = new URL(String(p?.url || ''));
       if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.href.length > 600) return [];
@@ -189,8 +191,8 @@ export function fontiDalTelefono(ricerca) {
   });
   // Navigazione autonoma: le ricerche fatte dal telefono, per dirle a Mira.
   const ricerche = (Array.isArray(ricerca.ricerche) ? ricerca.ricerche : []).filter(q => typeof q === 'string')
-    .map(q => q.replace(/\s+/g, ' ').trim().slice(0, 160)).filter(Boolean).slice(0, 6);
-  return {query, pagine, ricerche, nessuna: ricerca.query === null};
+    .map(q => q.replace(/\s+/g, ' ').trim().slice(0, 160)).filter(Boolean).slice(0, approfondita ? 8 : 6);
+  return {query, pagine, ricerche, nessuna: ricerca.query === null, approfondita};
 }
 
 /** Le fonti come le legge Mira: numerate, con il testo, entro [max] caratteri in tutto. */

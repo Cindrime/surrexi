@@ -8,6 +8,7 @@ import { DurableObject } from "cloudflare:workers";
 import { COPPIE_CALIBRA, RIPETUTE_CALIBRA } from "./calibra.js";
 import { destinazioneChat2 } from "./destinazione-chat2.js";
 import { pcMira } from "./pc-mira.js";
+import { sorvegliaDO } from "./surrexi/sorveglia.js";
 import { idPodDaUrl, leggiStoricoCosti, riconciliaPod, podUrlAggiornato, spegniSeAcceso, spegniMiraSeInattiva, storicoAdd, inviaNotifichePush } from "./pod.js";
 
 import {gql} from "./runpod.js";
@@ -177,6 +178,12 @@ export class Dati extends DurableObject {
   async pc(metodo, ...arg) {
     if (!["abbina", "collega", "stato", "scollega", "comando", "leggiComando"].includes(metodo)) return null;
     return pcMira[metodo](this.ctx.storage, ...arg);
+  }
+  // Sorveglia una pagina (15/12/2026): vedi surrexi/sorveglia.js. avvisa manda la notifica push.
+  async sorveglia(metodo, ...arg) {
+    if (metodo === "avvisa") return inviaNotifichePush(this.cxPod(), ...arg);
+    if (!["elenco", "aggiungi", "togli", "aggiorna"].includes(metodo)) return null;
+    return sorvegliaDO[metodo](this.ctx.storage, ...arg);
   }
   async pcDalPC(token, metodo, ...arg) {
     const pc = await pcMira.pcDaToken(this.ctx.storage, token);

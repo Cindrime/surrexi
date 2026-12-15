@@ -13,7 +13,28 @@ class RichiestaPromemoria {
 
   /// Chat da riaprire toccando la notifica (15/12/2026): «ricordami domani di riprendere questo lavoro».
   final String? conversazione;
-  const RichiestaPromemoria(this.quando, this.testo, {this.ripeti, this.conversazione});
+
+  /// Compito programmato (15/12/2026): «ogni mattina alle 7 dimmi le notizie»: toccando la notifica
+  /// Mira fa [testo] in una chat nuova.
+  final bool compito;
+  const RichiestaPromemoria(this.quando, this.testo, {this.ripeti, this.conversazione, this.compito = false});
+
+  static final _imperativo = RegExp(
+      r"^(?:cercami|cerca|dimmi|fammi|trovami|trova|riassumi|riassumimi|controlla|preparami|prepara|scrivimi|scrivi|"
+      r"mandami|elencami|spiegami|aggiornami|leggimi|consigliami|calcola|traduci)\b",
+      caseSensitive: false);
+  static final _inizioTempo = RegExp(
+      r"^\s*(?:ogni|tutti\s+i|tutte\s+le|domani|dopodomani|stasera|stamattina|domattina|oggi|alle|tra|fra|luned|marted|mercoled|gioved|venerd|sabato|domenica|il\s+\d)",
+      caseSensitive: false);
+
+  /// «Ogni mattina alle 7 dimmi le notizie sull'Italia»: un compito per Mira a un'ora data.
+  static RichiestaPromemoria? leggiCompito(String frase, [DateTime? adesso]) {
+    final f = frase.trim().replaceFirst(RegExp(r'^(?:(?:ehi\s+|ciao\s+)?mira\s*[,:!]?\s*)', caseSensitive: false), '');
+    if (!_inizioTempo.hasMatch(f)) return null;
+    final r = leggi('ricordami $f', adesso);
+    if (r == null || !_imperativo.hasMatch(r.testo)) return null;
+    return RichiestaPromemoria(r.quando, r.testo, ripeti: r.ripeti, compito: true);
+  }
 
   /// Il promemoria parla di riprendere il lavoro di questa chat?
   static bool riguardaQuestaChat(String testo) => RegExp(
@@ -29,8 +50,13 @@ class RichiestaPromemoria {
         ripeti: ripeti, conversazione: id);
   }
 
-  /// Dati salvati nella notifica: «quando|ripeti|chat».
-  String get payload => [quando.toIso8601String(), ripeti ?? '', conversazione ?? ''].join('|').replaceFirst(RegExp(r'\|+$'), '');
+  /// Conferma di un compito programmato.
+  String confermaCompito(DateTime adesso) => 'Fatto: ${ripeti == null ? descriviQuando(quando, adesso) : descriviRipeti(quando, ripeti!)} '
+      'ti arriva una notifica; toccandola faccio questo: «$testo». Lo togli dal menu ☰ › Promemoria.';
+
+  /// Dati salvati nella notifica: «quando|ripeti|chat|c» (c = compito per Mira).
+  String get payload =>
+      [quando.toIso8601String(), ripeti ?? '', conversazione ?? '', if (compito) ...['c', testo]].join('|').replaceFirst(RegExp(r'\|+$'), '');
 
   @override
   String toString() => 'RichiestaPromemoria($quando, $testo${ripeti == null ? '' : ', ogni $ripeti'})';

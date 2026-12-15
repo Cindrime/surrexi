@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:surrexi_core/surrexi_core.dart';
 
 import '../servizi/confronto_affiancato.dart';
+import '../servizi/promemoria.dart';
 import '../servizi/strumenti_mira.dart';
 import '../tema.dart';
 import 'pc_mira.dart';
+import 'sorvegliate.dart';
 
 /// Schermate degli strumenti di Mira (6/12/2026): foglio delle azioni rapide,
 /// richieste salvate, pagina «Strumenti» del menu e statistiche personali.
@@ -276,6 +278,39 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
         ),
         sezione('Telefono'),
         SwitchListTile(
+          secondary: const Icon(Icons.edit_note),
+          title: const Text('Canvas'),
+          subtitle: const Text('Sotto ogni risposta c’è «Apri nel canvas»: la risposta diventa un documento che modifichi a mano '
+              'o chiedendo a Mira di cambiare tutto o solo il pezzo che selezioni (più breve, più formale, correggi…).'),
+          value: (_a.leggi(Canvas.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Canvas.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.workspaces_outline),
+          title: const Text('Progetti'),
+          subtitle: const Text('Ogni cartella dello storico può diventare un progetto con istruzioni fisse e fino a 5 documenti: '
+              'Mira li usa in tutte le chat della cartella. Apri lo storico, tocca la cartella e poi «Progetto».'),
+          value: (_a.leggi(Progetto.chiaveAttiva) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Progetto.chiaveAttiva, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.query_stats),
+          title: const Text('Analisi di CSV ed Excel'),
+          subtitle: const Text('Allega un CSV o un Excel e chiedi «analizzalo» o «fammi un grafico delle spese per mese»: il telefono '
+              'fa i conti su tutte le righe (somme, medie, totali per categoria e per mese) e Mira li spiega con i grafici.'),
+          value: (_a.leggi(TabellaDati.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(TabellaDati.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.travel_explore),
           title: const Text('Naviga con la mia connessione'),
           subtitle: const Text('Quando serve cercare sul web, il telefono cerca e apre le pagine con la tua connessione '
@@ -324,6 +359,42 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
             if (mounted) setState(() {});
           },
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.wb_sunny_outlined),
+          title: const Text('Buongiorno ogni mattina'),
+          subtitle: Text('Alle ${(_a.leggi(Buongiorno.chiaveOra) ?? '8:00')} una notifica con gli impegni del calendario, i promemoria '
+              'del giorno e un lavoro rimasto a metà. Toccandola Mira ti fa il riepilogo con il meteo. L’ora si cambia qui sotto.'),
+          value: (_a.leggi(Buongiorno.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(Buongiorno.chiave, v ? '1' : '0');
+            await PromemoriaLocali.programmaBuongiorno(_a, lavori: widget.surrexi.lavori.lavori);
+            if (mounted) setState(() {});
+          },
+        ),
+        ListTile(
+          dense: true,
+          leading: const SizedBox(width: 24),
+          title: const Text('Ora del buongiorno'),
+          trailing: Text(_a.leggi(Buongiorno.chiaveOra) ?? '8:00'),
+          onTap: () async {
+            final (h, m) = Buongiorno.ora(_a.leggi(Buongiorno.chiaveOra));
+            final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: h, minute: m));
+            if (t == null) return;
+            await _a.scrivi(Buongiorno.chiaveOra, '${t.hour}:${t.minute.toString().padLeft(2, '0')}');
+            await PromemoriaLocali.programmaBuongiorno(_a, lavori: widget.surrexi.lavori.lavori);
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.replay_outlined),
+          title: const Text('Riprendi il filo quando apro l’app'),
+          subtitle: const Text('Se non apri Mira da qualche ora e c’è un lavoro rimasto a metà, te lo ricorda con il tasto «Riprendi».'),
+          value: (_a.leggi(RipresaFilo.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(RipresaFilo.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
         ListTile(
           leading: const Icon(Icons.computer_outlined),
           title: const Text('Mira sul PC'),
@@ -331,6 +402,37 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
               'sempre con la tua conferma per le cose delicate.'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaPC(surrexi: widget.surrexi))),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.event_available_outlined),
+          title: const Text('Aggiungi eventi al calendario'),
+          subtitle: const Text('«Mettimi in calendario il dentista giovedì alle 15» o «dalle 9 alle 11»: Mira ti mostra l’evento '
+              'e, se tocchi Aggiungi, lo scrive nel calendario del telefono.'),
+          value: (_a.leggi(EventoCalendario.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(EventoCalendario.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.visibility_outlined),
+          title: const Text('Pagine sorvegliate'),
+          subtitle: const Text('«Avvisami quando il prezzo di https://… scende sotto 50 €»: Mira ricontrolla la pagina ogni '
+              'mezz’ora e ti manda una notifica. Qui vedi l’elenco e le togli.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaSorvegliate(surrexi: widget.surrexi))),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.travel_explore),
+          title: const Text('Ricerca approfondita con rapporto'),
+          subtitle: const Text('Scrivi «fai una ricerca approfondita su…» o «preparami un rapporto su…»: Mira fa fino a 6 ricerche, '
+              'legge fino a 16 pagine e scrive un rapporto a sezioni con le fonti [n], dove le fonti non concordano e cosa resta '
+              'da verificare. Serve la Ricerca web accesa.'),
+          value: (_a.leggi(RicercaApprofondita.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(RicercaApprofondita.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
         ),
         SwitchListTile(
           secondary: const Icon(Icons.fact_check),

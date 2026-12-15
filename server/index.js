@@ -18,6 +18,7 @@ export class ChatPod extends WorkerEntrypoint {
   // Mira sul PC (15/12/2026): vedi pc-mira.js.
   async pc(metodo, ...arg) { return archivioSurrexi(this.env).pc(metodo, ...arg); }
   async pcDalPC(token, metodo, ...arg) { return archivioSurrexi(this.env).pcDalPC(token, metodo, ...arg); }
+  async sorveglia(metodo, ...arg) { return archivioSurrexi(this.env).sorveglia(metodo, ...arg); }
 }
 
 // Chiamate a RunPod (1/12/2026): la chiave RUNPOD_API_KEY sta SOLO qui. Il Worker del gioco
