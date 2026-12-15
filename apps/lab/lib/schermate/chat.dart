@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:io' show File;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:fc_native_video_thumbnail/fc_native_video_thumbnail.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:surrexi_core/surrexi_core.dart';
 import 'package:flutter/material.dart';
@@ -83,6 +86,8 @@ class _ChatPageState extends State<ChatPage> {
   final _file2InAttesa = <DocumentoLungo>[];
   /// Revisione con fonti non riuscita: la domanda riparte una volta come domanda normale.
   bool _saltaRevisione = false;
+  /// Fotogrammi di un video in attesa (15/12/2026): la nota con i tempi va a Mira con le foto.
+  String? _notaVideo;
   /// Cartella-progetto della prossima chat nuova (15/12/2026).
   String _cartellaNuova = '';
   List<({String nome, String testo, bool troncato})> get _estrattiFile => [
@@ -720,7 +725,9 @@ class _ChatPageState extends State<ChatPage> {
             (a.archivio.leggi(Progetto.chiaveAttiva) ?? '1') != '0'
         ? Progetto.leggi(a.archivio, cartella).perDomanda(domanda, conDocumenti: !usaDoc && allegati.isEmpty)
         : '';
-    final chiesta = '$progetto$domanda$analisi${grafico ? Grafici.istruzione : ''}';
+    final notaVideo = foto.isNotEmpty ? (_notaVideo ?? '') : '';
+    _notaVideo = null;
+    final chiesta = '$progetto$domanda$notaVideo$analisi${grafico ? Grafici.istruzione : ''}';
     final domandaModello = perModello ?? (usaDoc ? doc.perDomanda(chiesta) : AllegatiSurrexi2.domandaConFile(chiesta, estratti));
     final domandaVisibile = usaDoc
         ? '📎 ${doc.nome}\n$domanda'
@@ -3303,6 +3310,8 @@ class _ChatPageState extends State<ChatPage> {
             _richiesteSalvate();
           } else if (v == 'traduci-foto') {
             _traduciFoto();
+          } else if (v == 'video') {
+            _scegliVideo();
           } else {
             _scegliFoto(v == 'fotocamera' ? ImageSource.camera : ImageSource.gallery);
           }
@@ -3311,6 +3320,8 @@ class _ChatPageState extends State<ChatPage> {
           const PopupMenuItem(value: 'fotocamera', child: Text('Scatta una foto')),
           const PopupMenuItem(value: 'galleria', child: Text('Foto dalla galleria')),
           if (_modo != 'allusive') const PopupMenuItem(value: 'file', child: Text('File (PDF, Word, Excel, CSV, testo)')),
+          if (_modo == 'surrexi2' && _surrexi != null && (_surrexi!.archivio.leggi(FotogrammiVideo.chiave) ?? '1') != '0')
+            const PopupMenuItem(value: 'video', child: Text('Un video (Mira guarda i fotogrammi)')),
           if (_modo == 'surrexi2') const PopupMenuItem(value: 'ripasso', child: Text('Ripasso da un documento')),
           if (_modo == 'surrexi2') const PopupMenuItem(value: 'interprete', child: Text('Interprete')),
           if (_modo == 'surrexi2') const PopupMenuItem(value: 'scansione', child: Text('Scansiona un documento')),
@@ -3321,6 +3332,51 @@ class _ChatPageState extends State<ChatPage> {
           if (_modo != 'allusive') CheckedPopupMenuItem(value: 'web', checked: _ricercaWeb, child: const Text('Ricerca web')),
         ],
       );
+
+  /// Video in chat (15/12/2026): fino a 8 fotogrammi distribuiti nel video, con i loro tempi per Mira.
+  Future<void> _scegliVideo() async {
+    final sessione = _sessione;
+    final posto = Surrexi.limiteFoto(_modo) - _fotoInAttesa.length;
+    if (posto < 2) {
+      _avviso('Togli qualche foto: per un video servono almeno 2 posti.');
+      return;
+    }
+    try {
+      final x = await ImagePicker().pickVideo(source: ImageSource.gallery);
+      if (x == null) return;
+      final c = VideoPlayerController.file(File(x.path));
+      Duration durata;
+      try {
+        await c.initialize();
+        durata = c.value.duration;
+      } finally {
+        await c.dispose();
+      }
+      final istanti = FotogrammiVideo.istanti(durata, quanti: posto.clamp(2, FotogrammiVideo.massimo));
+      _avviso('Prendo ${istanti.length} fotogrammi dal video…');
+      final presi = <Uint8List>[];
+      final tempi = <int>[];
+      for (final ms in istanti) {
+        final b = await FcNativeVideoThumbnail().saveThumbnailToBytes(
+            srcFile: x.path, width: 1280, height: 1280, quality: 75, at: FcVideoThumbnailTime(ms, FcVideoThumbnailTimeUnit.milliseconds));
+        if (b != null) {
+          presi.add(AllegatiSurrexi2.preparaFoto(b));
+          tempi.add(ms);
+        }
+      }
+      if (!mounted || sessione != _sessione) return;
+      if (presi.isEmpty) {
+        _avviso('Non riesco a leggere questo video.');
+        return;
+      }
+      setState(() {
+        _fotoInAttesa.addAll(presi);
+        _notaVideo = FotogrammiVideo.nota(x.name, durata, tempi);
+      });
+    } catch (_) {
+      _avviso('Non riesco ad aprire il video: controlla i permessi dell\'app.');
+    }
+  }
 
   Future<void> _scegliFoto(ImageSource origine) async {
     final sessione = _sessione;

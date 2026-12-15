@@ -307,6 +307,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           },
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.movie_outlined),
+          title: const Text('Mira guarda i video'),
+          subtitle: const Text('Nel menu + c’è «Un video»: il telefono prende fino a 8 fotogrammi distribuiti nel video e Mira li '
+              'guarda in ordine con i loro tempi (senza audio). Le schermate si mandano come foto.'),
+          value: (_a.leggi(FotogrammiVideo.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(FotogrammiVideo.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.school_outlined),
           title: const Text('Ripasso a intervalli'),
           subtitle: const Text('Quando finisci un ripasso, Mira ti riporta lo stesso materiale dopo 1, 3, 7, 14 e 30 giorni '
