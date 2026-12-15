@@ -36,3 +36,14 @@ jobs:
       - name: Worker surrexi (server/surrexi)
         working-directory: server/surrexi
         run: npx --yes wrangler@4 deploy
+      # Verifica dopo il deploy (15/12/2026): rotte nuove raggiungibili e programma per il PC scaricabile.
+      - name: Verifica
+        run: |
+          set -e
+          sleep 10
+          codice() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          exe=$(codice -I https://aehtra.cindrime.eu/pc/MiraPC.exe); echo "MiraPC.exe $exe"; test "$exe" = 200
+          pc=$(codice -X POST https://mira.cindrime.eu/api/surrexi/pc/prossimo -d '{}'); echo "pc/prossimo senza token $pc"; test "$pc" = 401
+          co=$(codice -X POST https://mira.cindrime.eu/api/surrexi/pc/collega -H 'content-type: application/json' -d '{"codice":"000000","nome":"verifica"}'); echo "pc/collega codice sbagliato $co"; test "$co" = 403
+          st=$(codice https://mira.cindrime.eu/api/surrexi/pc/stato); echo "pc/stato senza admin $st"; test "$st" = 403
+          sl=$(codice -X POST https://mira.cindrime.eu/api/surrexi/segui-lavoro -d '{}'); echo "segui-lavoro senza admin $sl"; test "$sl" = 403
