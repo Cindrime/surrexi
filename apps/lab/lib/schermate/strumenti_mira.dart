@@ -278,6 +278,16 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
         ),
         sezione('Telefono'),
         SwitchListTile(
+          secondary: const Icon(Icons.record_voice_over_outlined),
+          title: const Text('«Cosa ti ricordi di me»: risponde Mira'),
+          subtitle: const Text('Mira ti racconta a parole quello che ricorda di te. Spento: si apre l’elenco della memoria.'),
+          value: (_a.leggi(MemoriaPersonale.chiaveAParole) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(MemoriaPersonale.chiaveAParole, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.edit_note),
           title: const Text('Canvas'),
           subtitle: const Text('Sotto ogni risposta c’è «Apri nel canvas»: la risposta diventa un documento che modifichi a mano '

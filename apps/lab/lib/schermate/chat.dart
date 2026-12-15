@@ -593,7 +593,15 @@ class _ChatPageState extends State<ChatPage> {
     final doc = _modo == 'surrexi2' && foto.isEmpty && !modoMira && estratti.isEmpty ? (file ?? a.documento) : null;
     final usaDoc = doc != null && (file != null || conDocumento || doc.pertinente(q));
     final personale = _modo == 'surrexi2' && !a.prova && !usaDoc && estratti.isEmpty && foto.isEmpty && !modoMira;
-    if (personale && await _comandoPersonale(a.personale, q)) return;
+    // «Cosa ti ricordi di me» (15/12/2026): risponde Mira a parole con i ricordi, invece di aprire l'elenco.
+    if (personale && perModello == null && MemoriaPersonale.richiedeElenco(q) && a.personale.attiva &&
+        (a.archivio.leggi(MemoriaPersonale.chiaveAParole) ?? '1') != '0') {
+      final oggi = DateTime.now();
+      perModello = MemoriaPersonale.domandaRicordi(q, [for (final v in a.personale.voci) if (!v.scadutaIl(oggi)) v.testo],
+          quaderno: a.quaderno.indice);
+    } else if (personale && await _comandoPersonale(a.personale, q)) {
+      return;
+    }
     if (!mounted || _occupata) return;
     // Senza rete (o con messaggi già in coda in questa chat): il messaggio aspetta.
     final accodabile = foto.isEmpty && allegati.isEmpty && _modo != 'surrexi' && !soloChat && !modoMira;
