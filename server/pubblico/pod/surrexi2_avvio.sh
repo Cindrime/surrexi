@@ -190,7 +190,7 @@ args=(-m Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf --mmproj mmproj-Qwen4-35B-A3B-
 G9_NOME=mira-lora-g9-megatron8.gguf
 G9_MD5=${MIRA_G9_MD5:-eef5aa85c635ed2e55d5deec5e8c24c7}   # le variabili servono solo alle prove
 G9_DIM=${MIRA_G9_DIM:-50167136}
-G9_URL="https://huggingface.co/datasets/Kokkob/surrexi-macchine/resolve/main/mira-addestramento/megatron8-20261215/gguf_a40/$G9_NOME"
+G9_PERCORSO="resolve/main/mira-addestramento/megatron8-20261215/gguf_a40/$G9_NOME"
 stato_lora() { # $1 = esito (g9|base|altro), $2 = nota
   mkdir -p /workspace/aehtra 2>/dev/null
   printf '{"adattatore":"%s","nota":"%s","md5":"%s"}\n' "$1" "$2" "$G9_MD5" > /workspace/aehtra/mira-adattatore.json 2>/dev/null || true
@@ -206,10 +206,15 @@ trova_g9() {
   if [[ -z $token ]]; then G9_MOTIVO="file g9 non sul disco e nessuna chiave Hugging Face nell'ambiente"; return 1; fi
   mkdir -p "$root" && f="$root/$G9_NOME"
   # La chiave passa da un file di configurazione temporaneo: non compare tra i processi né nei registri.
-  if curl -fsSL --retry 3 --connect-timeout 20 -K <(printf 'header = "Authorization: Bearer %s"\n' "$token") -o "$f.tmp" "$G9_URL" 2>/dev/null &&
-     g9_valido "$f.tmp"; then
-    mv -f "$f.tmp" "$f"; G9_FILE=$f; return 0
-  fi
+  # Si prova prima il dataset indicato dal server (HF_REPO), poi quello che contiene g9 di default.
+  local repo
+  for repo in ${HF_REPO:-} Kokkob/surrexi-macchine; do
+    if curl -fsSL --retry 3 --connect-timeout 20 -K <(printf 'header = "Authorization: Bearer %s"\n' "$token") -o "$f.tmp" "https://huggingface.co/datasets/$repo/$G9_PERCORSO" 2>/dev/null &&
+       g9_valido "$f.tmp"; then
+      mv -f "$f.tmp" "$f"; G9_FILE=$f; return 0
+    fi
+    rm -f "$f.tmp"
+  done
   rm -f "$f.tmp"; G9_MOTIVO="scarico di g9 da Hugging Face non riuscito o md5 diverso da $G9_MD5"; return 1
 }
 if [[ ${MIRA_ADATTATORE:-g9} == base ]]; then
