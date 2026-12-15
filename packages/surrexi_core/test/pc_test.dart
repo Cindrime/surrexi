@@ -6,6 +6,18 @@ void main() {
     expect(AzioniPC.richiesta('Sul PC crea una cartella Progetti sul desktop'), isTrue);
     expect(AzioniPC.richiesta('apri excel nel mio computer'), isTrue);
     expect(AzioniPC.richiesta('pc: apri notepad'), isTrue);
+    expect(AzioniPC.richiesta('Creami una cartella sul desktop chiamata Foto'), isTrue);
+    expect(AzioniPC.richiesta('crea una cartella Progetti'), isTrue);
+    expect(AzioniPC.richiesta('scrivi un file nella scrivania'), isTrue);
+    expect(AzioniPC.richiesta('Che sfondo metto sul desktop?'), isFalse);
+    expect(AzioniPC.richiesta('Salvami la lista della spesa in un file sul desktop'), isTrue);
+    expect(AzioniPC.richiesta('Come si organizzano le cartelle del telefono?'), isFalse);
+    expect(AzioniPC.titoloEsito(2, 2), startsWith('Fatto sul PC'));
+    expect(AzioniPC.titoloEsito(0, 2), 'Sul PC non è stato fatto niente:');
+    expect(AzioniPC.titoloEsito(1, 3), 'Sul PC ho fatto solo 1 azioni su 3:');
+    expect(AzioniPC.esito(const ComandoPC('crea_cartella', percorso: '%USERPROFILE%\\Desktop\\Foto'), 'fatto',
+            'Cartella creata e ricontrollata: C:\\Users\\a\\OneDrive\\Desktop\\Foto'),
+        contains('OneDrive'));
     expect(AzioniPC.richiesta('Che computer mi consigli?'), isFalse);
     expect(AzioniPC.richiesta('Quanto costa un PC portatile?'), isFalse);
   });
