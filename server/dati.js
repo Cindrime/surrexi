@@ -127,6 +127,9 @@ export class Dati extends DurableObject {
     }
     if (mira) return null;
     const p = await st.get("istanzaAttiva");
+    // Anche quando Mira non ha una macchina sua e risponde la macchina «attiva», la domanda va contata:
+    // senza questo il pod si spegneva «per mancanza di domande» mentre Andrei scriveva (15/12/2026).
+    if (p && !sfondo) await st.put("ultimoUsoMira", Date.now());
     return p ? {provider:p.provider,id:p.id,token:p.token,...(p.accesso?{accesso:p.accesso}:{}),ultimoUso:await ultimoUso()} : null;
   }
   // ---- Lavori seguiti (15/12/2026): immagini e video di Mira rimasti in coda mentre l'app è chiusa.
@@ -433,9 +436,10 @@ export class Dati extends DurableObject {
     const cx = this.cxPod();
     try { await riconciliaPod(cx, true); } catch (e) {}
     try {
-      // Se Mira sta sulla stessa macchina di Surrexi, contano le domande a tutte e due.
+      // Le domande a Mira contano per la macchina registrata come «classica» se è anche quella di Mira,
+      // oppure se Mira non ha una macchina sua (allora risponde proprio lei).
       const mira = await st.get("istanzaMira"), podurl = (await st.get("podurl")) || "";
-      const insieme = mira && !mira.spenta && idPodDaUrl(podurl) === mira.id;
+      const insieme = !mira || mira.spenta || idPodDaUrl(podurl) === mira.id;
       const ultimo = Math.max((await st.get("ultimoUsoChat")) || 0, insieme ? (await st.get("ultimoUsoMira")) || 0 : 0);
       if (ultimo && Date.now() - ultimo > 60 * 60 * 1000) await spegniSeAcceso(cx);
     } catch (e) {}
