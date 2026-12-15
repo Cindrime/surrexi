@@ -370,6 +370,17 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaginaPC(surrexi: widget.surrexi))),
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.event_available_outlined),
+          title: const Text('Aggiungi eventi al calendario'),
+          subtitle: const Text('«Mettimi in calendario il dentista giovedì alle 15» o «dalle 9 alle 11»: Mira ti mostra l’evento '
+              'e, se tocchi Aggiungi, lo scrive nel calendario del telefono.'),
+          value: (_a.leggi(EventoCalendario.chiave) ?? '1') != '0',
+          onChanged: (v) async {
+            await _a.scrivi(EventoCalendario.chiave, v ? '1' : '0');
+            if (mounted) setState(() {});
+          },
+        ),
         ListTile(
           leading: const Icon(Icons.visibility_outlined),
           title: const Text('Pagine sorvegliate'),

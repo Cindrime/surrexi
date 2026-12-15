@@ -626,6 +626,15 @@ class _ChatPageState extends State<ChatPage> {
       await _sorvegliaPagina(a, sorveglia, q, testo == null);
       return;
     }
+    // «Mettimi in calendario il dentista giovedì alle 15»: evento nel calendario del telefono, con conferma (15/12/2026).
+    final evento = _modo == 'surrexi2' && perModello == null && !soloChat && !modoMira && foto.isEmpty && allegati.isEmpty &&
+            (a.archivio.leggi(EventoCalendario.chiave) ?? '1') != '0'
+        ? EventoCalendario.leggi(q)
+        : null;
+    if (evento != null) {
+      await _aggiungiEvento(a, evento, q, testo == null);
+      return;
+    }
     // «Ricordami alle 18 di…»: notifica locale sul telefono, senza passare dal modello.
     // «Ogni mattina alle 7 dimmi le notizie»: compito programmato, la notifica fa partire Mira (15/12/2026).
     final promemoria = _modo == 'surrexi2' && allegati.isEmpty && foto.isEmpty && !soloChat && !modoMira && perModello == null
@@ -1012,6 +1021,45 @@ class _ChatPageState extends State<ChatPage> {
     }
     // Il documento singolo resta attivo nella chat (domande dopo); gli altri si citano solo con il nome.
     await _invia(doc != null ? q : '${foto.isEmpty ? '📎' : '📷'} $nome\n$q', null, false, doc != null, false, finale);
+  }
+
+  Future<void> _aggiungiEvento(Surrexi a, EventoCalendario e, String domanda, bool svuota) async {
+    final sessione = _sessione;
+    if (svuota) _ctl.clear();
+    _imp?.salvaBozza('');
+    _vibra();
+    setState(() {
+      _azioniAperte = null;
+      _msgs.add(Msg(true, domanda));
+    });
+    _giu();
+    final adesso = DateTime.now();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Calendario'),
+        content: Text(e.domanda(adesso)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annulla')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Aggiungi')),
+        ],
+      ),
+    );
+    String esito;
+    if (ok != true) {
+      esito = 'Va bene, non ho aggiunto niente al calendario.';
+    } else {
+      try {
+        esito = e.fatto(adesso, await CalendarioTelefono.aggiungi(e));
+      } catch (err) {
+        esito = 'Non sono riuscita ad aggiungerlo: $err';
+      }
+    }
+    if (!mounted || sessione != _sessione) return;
+    setState(() => _msgs.add(Msg(false, esito)));
+    a.ricordaScambio(domanda, esito);
+    _salvaConversazione();
+    _giu();
   }
 
   Future<void> _sorvegliaPagina(Surrexi a, SorvegliaPagina p, String domanda, bool svuota) async {

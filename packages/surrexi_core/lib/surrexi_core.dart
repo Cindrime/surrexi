@@ -32,3 +32,4 @@ export 'src/revisione.dart';
 export 'src/pc.dart';
 export 'src/buongiorno.dart';
 export 'src/sorveglia.dart';
+export 'src/evento_calendario.dart';

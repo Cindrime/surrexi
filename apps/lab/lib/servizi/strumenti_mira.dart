@@ -6,7 +6,10 @@ import 'package:device_calendar/device_calendar.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:surrexi_core/surrexi_core.dart';
+import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
+
+import 'promemoria.dart';
 
 /// Strumenti di Mira (6/12/2026, quarto giro delle proposte): azioni rapide
 /// sulle risposte, richieste salvate, apertura di Mappe/Messaggi/Mail,
@@ -239,6 +242,23 @@ class CalendarioTelefono {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Scrive un evento nel calendario del telefono (15/12/2026), dopo la conferma in chat.
+  /// Restituisce il nome del calendario usato; lancia un errore leggibile se non riesce.
+  static Future<String> aggiungi(EventoCalendario e) async {
+    if (!await permesso()) throw 'Mira non ha il permesso del calendario: lo dai in Impostazioni › Surrexi › Calendari.';
+    final p = DeviceCalendarPlugin();
+    final calendari = [for (final c in (await p.retrieveCalendars()).data ?? const <Calendar>[]) if (c.id != null && c.isReadOnly != true) c];
+    if (calendari.isEmpty) throw 'Non trovo un calendario in cui scrivere.';
+    final c = calendari.firstWhere((c) => c.isDefault == true, orElse: () => calendari.first);
+    final fuso = PromemoriaLocali.fusoLocale();
+    tz.TZDateTime t(DateTime d) => tz.TZDateTime(fuso, d.year, d.month, d.day, d.hour, d.minute);
+    final r = await p.createOrUpdateEvent(Event(c.id, title: e.titolo, start: t(e.inizio), end: t(e.fine), allDay: e.tuttoIlGiorno));
+    if (r == null || !r.isSuccess) {
+      throw 'Il calendario non ha accettato l’evento${r != null && r.errors.isNotEmpty ? ': ${r.errors.first.errorMessage}' : ''}.';
+    }
+    return c.name ?? '';
   }
 
   /// Impegni dei prossimi giorni per il Buongiorno (15/12/2026): «09:30 Dentista» per giorno.
