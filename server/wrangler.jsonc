@@ -20,6 +20,6 @@
   // archivio di Surrexi
   "durable_objects": { "bindings": [{ "name": "DATI", "class_name": "Dati" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dati"] }],
-  "routes": [{ "pattern": "aehtra.cindrime.eu", "custom_domain": true }, { "pattern": "aehtra.giveme1m.it", "custom_domain": true }],
+  "routes": [{ "pattern": "aehtra.cindrime.eu", "custom_domain": true }],
   "observability": { "logs": { "enabled": true } }
 }
