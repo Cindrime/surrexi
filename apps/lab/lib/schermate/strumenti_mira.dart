@@ -231,7 +231,7 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
 
   Future<void> _calendario(bool v) async {
     if (v && !await CalendarioTelefono.permesso()) {
-      _avviso('Per usare il calendario consenti l\'accesso in Impostazioni › Surrexi › Calendari.');
+      _avviso('Per usare il calendario consenti l\'accesso in Impostazioni › Mira › Calendari.');
       return;
     }
     await _a.scrivi(CalendarioTelefono.kAttivo, v ? '1' : '0');
@@ -677,7 +677,7 @@ class _PaginaStrumentiMiraState extends State<PaginaStrumentiMira> {
         const ListTile(
           leading: Icon(Icons.ios_share),
           title: Text('Condividi con Mira'),
-          subtitle: Text('Da Safari, Note, Foto o File: tocca Condividi e scegli Surrexi. Il contenuto arriva nella chat pronto da mandare.'),
+          subtitle: Text('Da Safari, Note, Foto o File: tocca Condividi e scegli Mira. Il contenuto arriva nella chat pronto da mandare.'),
         ),
         const SizedBox(height: 24),
       ]),

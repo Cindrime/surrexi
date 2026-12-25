@@ -1150,16 +1150,16 @@ abstract final class DocumentiChat {
       '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
 
   static const _riempi = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
-  static const _tema = '$_xmlHeader<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Surrexi"><a:themeElements>'
-      '<a:clrScheme name="Surrexi"><a:dk1><a:srgbClr val="302A26"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>'
+  static const _tema = '$_xmlHeader<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Mira"><a:themeElements>'
+      '<a:clrScheme name="Mira"><a:dk1><a:srgbClr val="302A26"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>'
       '<a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="F4EFE8"/></a:lt2>'
       '<a:accent1><a:srgbClr val="B8862B"/></a:accent1><a:accent2><a:srgbClr val="4472C4"/></a:accent2>'
       '<a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4>'
       '<a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6>'
       '<a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme>'
-      '<a:fontScheme name="Surrexi"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
+      '<a:fontScheme name="Mira"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
       '<a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>'
-      '<a:fmtScheme name="Surrexi"><a:fillStyleLst>$_riempi$_riempi$_riempi</a:fillStyleLst>'
+      '<a:fmtScheme name="Mira"><a:fillStyleLst>$_riempi$_riempi$_riempi</a:fillStyleLst>'
       '<a:lnStyleLst><a:ln w="6350">$_riempi</a:ln><a:ln w="12700">$_riempi</a:ln><a:ln w="19050">$_riempi</a:ln></a:lnStyleLst>'
       '<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle>'
       '<a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>'
@@ -1248,7 +1248,7 @@ abstract final class DocumentiChat {
       'ppt/slideMasters/_rels/slideMaster1.xml.rels': relazioni(
           '<Relationship Id="rId1" Type="$_officeRel/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>'
           '<Relationship Id="rId2" Type="$_officeRel/theme" Target="../theme/theme1.xml"/>'),
-      'ppt/slideLayouts/slideLayout1.xml': '$_xmlHeader<p:sldLayout $_pNs preserve="1"><p:cSld name="Surrexi">'
+      'ppt/slideLayouts/slideLayout1.xml': '$_xmlHeader<p:sldLayout $_pNs preserve="1"><p:cSld name="Mira">'
           '<p:spTree>$_albero</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>',
       'ppt/slideLayouts/_rels/slideLayout1.xml.rels': relazioni(
           '<Relationship Id="rId1" Type="$_officeRel/slideMaster" Target="../slideMasters/slideMaster1.xml"/>'),

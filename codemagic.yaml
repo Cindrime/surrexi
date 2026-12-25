@@ -1,10 +1,10 @@
-# Build iOS di Surrexi su Codemagic (dal 2/12/2026, al posto dei Mac di GitHub,
+# Build iOS di Mira su Codemagic (dal 2/12/2026, al posto dei Mac di GitHub,
 # bloccati dal limite di spesa). Produce lo stesso .ipa non firmato della build
 # di GitHub, da installare con Sideloadly. surrexi_core sta in questo stesso
 # repo: non serve nessuna chiave in più.
 workflows:
   surrexi-ios:
-    name: Surrexi iOS
+    name: Mira iOS
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -53,11 +53,11 @@ workflows:
         working_directory: apps/lab
         script: |
           P=ios/Runner/Info.plist
-          /usr/bin/plutil -replace CFBundleDisplayName -string "Surrexi" "$P"
-          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Surrexi usa il microfono solo quando tocchi il tasto per parlarle.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Surrexi trasforma in testo quello che le dici, per risponderti.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Surrexi usa la fotocamera solo quando scatti una foto da mostrarle.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Surrexi apre la galleria solo per le foto che scegli di mostrarle.'" $P || true
+          /usr/bin/plutil -replace CFBundleDisplayName -string "Mira" "$P"
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Mira usa il microfono solo quando tocchi il tasto per parlarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Mira trasforma in testo quello che le dici, per risponderti.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Mira usa la fotocamera solo quando scatti una foto da mostrarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Mira apre la galleria solo per le foto che scegli di mostrarle.'" $P || true
           # 15/12/2026: iOS 16 minimo (fotogrammi dei video con fc_native_video_thumbnail 4, Siri con App Intents).
           sed -i '' "s/^# platform :ios.*/platform :ios, '16.0'/" ios/Podfile 2>/dev/null || true
           sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 16.0;/g" ios/Runner.xcodeproj/project.pbxproj
@@ -151,7 +151,7 @@ workflows:
           if [ -f Payload/Runner.app/PlugIns/MiraWidget.appex/MiraWidget ]; then echo "Widget Mira presente"; else echo "ATTENZIONE: widget Mira assente"; fi
           if [ -d Payload/Runner.app/Metadata.appintents ]; then echo "Siri: comandi rapidi presenti"; else echo "ATTENZIONE: comandi Siri assenti"; fi
           cp firebase/GoogleService-Info.plist Payload/Runner.app/GoogleService-Info.plist
-          zip -qr "Surrexi-$V.ipa" Payload
-          test $(stat -f%z "Surrexi-$V.ipa") -gt 1000000
+          zip -qr "Mira-$V.ipa" Payload
+          test $(stat -f%z "Mira-$V.ipa") -gt 1000000
     artifacts:
-      - apps/lab/Surrexi-*.ipa
+      - apps/lab/Mira-*.ipa

@@ -74,7 +74,7 @@ test('Thunder: prezzo confermato, un addebito, riapertura, attivazione con due m
   await riaperto.pianoFile(key,{azione:"ripristinato"});
   pronti=true;await controllaIstanza(st,env);
   assert.equal((await riaperto.chatAttiva()).id,uuid);
-  assert.equal(st.get('podurl'),'https://prima-8000.proxy.runpod.net','il vecchio indirizzo di Surrexi non si sposta più');
+  assert.equal(st.get('podurl'),'https://prima-8000.proxy.runpod.net','il vecchio indirizzo di Mira non si sposta più');
   const result=await relay.fetch(new Request('https://test/api/surrexi/chat-qwen4',{method:'POST',
     headers:{'x-surrexi-admin':'admin','x-surrexi-ricerca':'0'},body:JSON.stringify({personalita:'surrexi2',messages:[{role:'user',content:'ciao'}]})}),
     {...env,CHAT_POD:{attuale:()=>riaperto.chatAttiva()}});

@@ -216,7 +216,7 @@ async function ricercaPubblica(q, lingua='it') {
   const query = q.replace(/^(?:cerca(?:mi)?|trova(?:mi)?|verifica)(?:\s+(?:online|sul web|su internet))?(?:\s+(?:chi|cosa|dove|quando|qual è))?\s*[:,-]?\s*/i,'').trim() || q;
   const url = new URL('https://'+(lingua==='en'?'en':'it')+'.wikipedia.org/w/api.php');
   url.search = new URLSearchParams({action:'query',generator:'search',gsrsearch:query,gsrnamespace:'0',gsrlimit:'3',prop:'extracts|info',exintro:'1',explaintext:'1',exchars:'520',inprop:'url',format:'json',formatversion:'2'});
-  const r = await fetch(url,{headers:{'user-agent':'Surrexi/1.0 (ricerca web, mira.cindrime.eu)'},signal:AbortSignal.timeout(6000)});
+  const r = await fetch(url,{headers:{'user-agent':'Mira/1.0 (ricerca web, mira.cindrime.eu)'},signal:AbortSignal.timeout(6000)});
   if (!r.ok) throw new Error(String(r.status));
   const j = await r.json();
   return (j?.query?.pages || []).sort((a,b)=>(a.index||0)-(b.index||0)).map(p=>({titolo:p.title,url:p.fullurl,testo:p.extract}));
@@ -399,10 +399,10 @@ export default {
       const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
       if(request.method!=='POST')return errore('Metodo non consentito.',405);
       const admin=request.headers.get('x-surrexi-admin')||'';
-      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare Surrexi 2.0.',403);
+      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare Mira.',403);
       try{
-        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Surrexi 2.0 è in prova per l’amministratore.',403);
-      }catch(e){return errore('Impossibile verificare l’accesso admin a Surrexi 2.0.',503);}
+        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Mira è in prova per l’amministratore.',403);
+      }catch(e){return errore('Impossibile verificare l’accesso admin a Mira.',503);}
       const corpo=await request.text();
       if(corpo.length>128*1024)return errore('Troppo testo.',413);
       let dati;
@@ -433,10 +433,10 @@ export default {
       const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
       if(request.method!=='POST')return errore('Metodo non consentito.',405);
       const admin=request.headers.get('x-surrexi-admin')||'';
-      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare Surrexi 2.0.',403);
+      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare Mira.',403);
       try{
-        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Surrexi 2.0 è in prova per l’amministratore.',403);
-      }catch(e){return errore('Impossibile verificare l’accesso admin a Surrexi 2.0.',503);}
+        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Mira è in prova per l’amministratore.',403);
+      }catch(e){return errore('Impossibile verificare l’accesso admin a Mira.',503);}
       const corpo=await request.text();
       if(corpo.length>256*1024)return errore('Troppo testo.',413);
       let dati;
@@ -477,10 +477,10 @@ export default {
       const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
       if(request.method!=='POST')return errore('Metodo non consentito.',405);
       const admin=request.headers.get('x-surrexi-admin')||'';
-      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare Surrexi 2.0.',403);
+      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare Mira.',403);
       try{
-        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Surrexi 2.0 è in prova per l’amministratore.',403);
-      }catch(e){return errore('Impossibile verificare l’accesso admin a Surrexi 2.0.',503);}
+        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Mira è in prova per l’amministratore.',403);
+      }catch(e){return errore('Impossibile verificare l’accesso admin a Mira.',503);}
       const corpo=await request.text();
       if(corpo.length>512*1024)return errore('Troppo testo.',413);
       let dati;
@@ -520,10 +520,10 @@ export default {
       const errore = (errore,status) => Response.json({errore},{status,headers:{'cache-control':'no-store'}});
       if(request.method!=='POST')return errore('Metodo non consentito.',405);
       const admin=request.headers.get('x-surrexi-admin')||'';
-      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare Surrexi 2.0.',403);
+      if(!admin||admin.length>300)return errore('Accedi come amministratore per provare Mira.',403);
       try{
-        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Surrexi 2.0 è in prova per l’amministratore.',403);
-      }catch(e){return errore('Impossibile verificare l’accesso admin a Surrexi 2.0.',503);}
+        if(!(await env.VERIFICA.chiave(admin))?.admin)return errore('Mira è in prova per l’amministratore.',403);
+      }catch(e){return errore('Impossibile verificare l’accesso admin a Mira.',503);}
       try{
         const reader=request.body?.getReader();
         const decoder=new TextDecoder();
@@ -875,7 +875,7 @@ export default {
       }
     }
     if (url.pathname === '/') {
-      return new Response('Surrexi · server', {headers: {'content-type': 'text/plain; charset=utf-8'}});
+      return new Response('Mira · server', {headers: {'content-type': 'text/plain; charset=utf-8'}});
     }
     url.protocol = 'https:';
     url.host = origine;

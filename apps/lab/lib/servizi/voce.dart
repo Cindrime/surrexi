@@ -406,7 +406,7 @@ class Lettore {
         errore = e;
       } else {
         final testo = senzaChiavi(e);
-        errore = 'La voce di Surrexi non è disponibile: ${testo.length > 160 ? testo.substring(0, 160) : testo}';
+        errore = 'La voce di Mira non è disponibile: ${testo.length > 160 ? testo.substring(0, 160) : testo}';
       }
     } finally {
       if (giro == _giro) await _chiudiFlusso(); // se nel frattempo è partita un'altra lettura, il lettore è suo

@@ -208,7 +208,7 @@ class _AccountState extends State<_Account> {
         const Text('Chi sei', style: TextStyle(color: kOro, fontSize: 18, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         const Text(
-          'Surrexi conosce il tuo nome solo se glielo dici in chat («mi chiamo…»). '
+          'Mira conosce il tuo nome solo se glielo dici in chat («mi chiamo…»). '
           'Il nome resta salvato solo su questo telefono, mai sul server.',
           style: TextStyle(color: Colors.white60, fontSize: 13),
         ),
@@ -216,7 +216,7 @@ class _AccountState extends State<_Account> {
         Row(children: [
           Expanded(
             child: Text(
-              widget.surrexi.nome.isEmpty ? 'Surrexi non sa come ti chiami.' : 'Surrexi ti chiama: ${widget.surrexi.nome}',
+              widget.surrexi.nome.isEmpty ? 'Mira non sa come ti chiami.' : 'Mira ti chiama: ${widget.surrexi.nome}',
               style: const TextStyle(color: Colors.white, fontSize: 14),
             ),
           ),

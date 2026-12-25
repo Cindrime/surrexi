@@ -2123,7 +2123,7 @@ class _ChatPageState extends State<ChatPage> {
       if (!_admin) return; // che fosse spenta lo sa solo l'admin
       _vibra('media');
       final q = _domandaInSospeso;
-      _avviso('Surrexi è sveglia e pronta.',
+      _avviso('Mira è sveglia e pronta.',
           azione: q == null ? null : SnackBarAction(label: 'Rifai la domanda', onPressed: () => _invia(q)));
     });
   }
@@ -3224,7 +3224,7 @@ class _ChatPageState extends State<ChatPage> {
     if (!await Dettatura.prepara()) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Per parlare con Surrexi consenti microfono e riconoscimento vocale in Impostazioni › Surrexi.')));
+          content: Text('Per parlare con Mira consenti microfono e riconoscimento vocale in Impostazioni › Mira.')));
       return;
     }
     _vibra('media');
@@ -3609,7 +3609,7 @@ class _ChatPageState extends State<ChatPage> {
         const SizedBox(width: 12),
         Expanded(
           child: Text(
-            'Surrexi si sta svegliando${da > 0 ? ' (da $da min)' : ''}: di solito ci vogliono alcuni minuti. '
+            'Mira si sta svegliando${da > 0 ? ' (da $da min)' : ''}: di solito ci vogliono alcuni minuti. '
             'Ti avviso io quando è pronta.',
             style: TextStyle(fontSize: 13, color: t.testo2),
           ),
@@ -4054,7 +4054,7 @@ class _ChatPageState extends State<ChatPage> {
       setState(() {
         _occupata = true;
         _msgs.add(Msg(true, '📎 ${f.name}'));
-        _msgs.add(Msg(false, 'Surrexi sta leggendo il file…', pensa: true));
+        _msgs.add(Msg(false, 'Mira sta leggendo il file…', pensa: true));
       });
       _giu();
       final testo = LettoreFile.leggi(f.name, f.bytes!);

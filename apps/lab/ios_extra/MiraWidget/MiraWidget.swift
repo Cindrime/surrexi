@@ -1,4 +1,4 @@
-// Widget «Mira» per la Home (15/12/2026): tre tasti che aprono Surrexi con
+// Widget «Mira» per la Home (15/12/2026): tre tasti che aprono Mira con
 // surrexi://mira/<azione> (nuova chat, parla, foto). Statico: niente dati
 // condivisi con l'app, quindi niente App Group né firma particolare.
 import SwiftUI

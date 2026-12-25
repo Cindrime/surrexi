@@ -241,7 +241,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Eliminare?'),
-        content: Text('«${f['nome']}» sparisce dalla memoria di Surrexi. Non si può annullare.'),
+        content: Text('«${f['nome']}» sparisce dalla memoria di Mira. Non si può annullare.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Elimina')),
@@ -299,7 +299,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(e['tipo'] == 'ricerca' ? 'Ricerca web 🔎' : (conferma ? 'Confermato 👍' : 'Corretto 👎'), style: const TextStyle(fontSize: 11, color: kOro)),
         Text('Domanda: ${e['domanda']}', style: const TextStyle(fontSize: 12)),
-        Text('Surrexi ha risposto: ${e['risposta']}', style: const TextStyle(fontSize: 12)),
+        Text('Mira ha risposto: ${e['risposta']}', style: const TextStyle(fontSize: 12)),
         if (giusta.isNotEmpty) Text('Risposta giusta: $giusta', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
         for (final f in ((e['fonti'] as List?) ?? const []).whereType<Map>())
           Text('Fonte: ${f['titolo'] ?? ''}', style: TextStyle(fontSize: 11, color: _cTesto.withOpacity(0.6))),
@@ -386,7 +386,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
             style: const TextStyle(color: Colors.white),
             decoration: const InputDecoration(
               labelText: 'Testo (vuoto = funzionamento normale)',
-              hintText: 'Es: Surrexi sta facendo manutenzione, torna tra poco!',
+              hintText: 'Es: Mira sta facendo manutenzione, torna tra poco!',
             ),
           ),
         ]),
@@ -482,7 +482,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
         content: Text(
           forza
               ? 'È in corso un addestramento: riavviando adesso si interrompe a metà e va rifatto.'
-              : 'Il pod si riavvia senza spegnersi: Surrexi resta offline per qualche minuto. '
+              : 'Il pod si riavvia senza spegnersi: Mira resta offline per qualche minuto. '
                   'Se in quel momento sta addestrando, l\'addestramento si interrompe. '
                   'È un riavvio, non un reset: il disco del pod (/workspace) resta com\'è, '
                   'e adattatori e file dell\'app sono comunque al sicuro sul server.',
@@ -511,7 +511,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
         j = {'errore': 'Il server risponde con errore ${r.statusCode}.'};
       }
       if (r.statusCode == 200 && j['ok'] == true) {
-        messaggio = 'Riavvio in corso: Surrexi torna tra qualche minuto.';
+        messaggio = 'Riavvio in corso: Mira torna tra qualche minuto.';
       } else {
         daForzare = j['addestramento'] == true;
         messaggio = (j['errore'] as String?) ?? 'Non riuscito (errore ${r.statusCode}).';
@@ -657,7 +657,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
   /// Messaggio broadcast agli utenti (idea "messaggio broadcast agli
   /// utenti"): manda una notifica push a tutti i telefoni registrati.
   Future<void> _dialogoBroadcast() async {
-    final titolo = TextEditingController(text: 'Surrexi');
+    final titolo = TextEditingController(text: 'Mira');
     final messaggio = TextEditingController();
     final risultato = await showDialog<bool>(
       context: context,
@@ -674,7 +674,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
             controller: messaggio,
             maxLines: 3,
             style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(labelText: 'Messaggio', hintText: 'Es: Surrexi ha imparato qualcosa di nuovo!'),
+            decoration: const InputDecoration(labelText: 'Messaggio', hintText: 'Es: Mira ha imparato qualcosa di nuovo!'),
           ),
         ]),
         actions: [
@@ -813,7 +813,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 3),
                   child: Text(
-                    '${t['io'] == true ? "Tu" : "Surrexi"}: ${t['testo']}',
+                    '${t['io'] == true ? "Tu" : "Mira"}: ${t['testo']}',
                     style: TextStyle(color: t['io'] == true ? Colors.white70 : Colors.lightBlueAccent, fontSize: 13),
                   ),
                 ),
@@ -824,7 +824,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Text('Surrexi: ${e['risposta'] ?? ''}', style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 13)),
+                child: Text('Mira: ${e['risposta'] ?? ''}', style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 13)),
               ),
             ]),
           ),
@@ -894,7 +894,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
     final costi = d['costi'] as Map<String, dynamic>?;
     final account = (d['account'] as List?) ?? const [];
     final testo = StringBuffer()
-      ..writeln('Pannello admin Surrexi — ${_data(DateTime.now().millisecondsSinceEpoch)}')
+      ..writeln('Pannello admin Mira — ${_data(DateTime.now().millisecondsSinceEpoch)}')
       ..writeln('Pod: ${macchina?['stato'] ?? '—'} · ultimo uso in chat: ${_data(pod?['ultimoUsoChat'])}')
       ..writeln(
           'Addestramento: ${addestramento?['riaddestramenti'] ?? 0} riaddestramenti (ultimo ${_data(addestramento?['riaddestramentoData'])}), ${addestramento?['correzioniNonIncorporate'] ?? 0} correzioni non ancora incorporate')
@@ -1296,7 +1296,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
             const Text('Compra un pod nuovo', style: TextStyle(color: kOro, fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            Text(modello['id'] == null ? 'Immagine PyTorch di Surrexi. Prezzi GPU per ora.' : 'Copia le impostazioni di «${modello['nome']}». Prezzi GPU per ora.',
+            Text(modello['id'] == null ? 'Immagine PyTorch di Mira. Prezzi GPU per ora.' : 'Copia le impostazioni di «${modello['nome']}». Prezzi GPU per ora.',
                 style: const TextStyle(color: Colors.white60, fontSize: 12)),
             const SizedBox(height: 8),
             _barraFiltriPod(aggiorna),
@@ -1496,7 +1496,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
         backgroundColor: kCarta,
         title: const Text('Usare questo pod?', style: TextStyle(color: kOro)),
         content: Text(
-          '«${p['nome']}» diventa il pod di Surrexi: alle prossime accensioni parte per primo. '
+          '«${p['nome']}» diventa il pod di Mira: alle prossime accensioni parte per primo. '
           'Un pod già acceso non viene spento.',
           style: const TextStyle(color: Colors.white70, fontSize: 13),
         ),
@@ -1669,7 +1669,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
         if (_filtraPod(elenco).isEmpty)
           Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Nessun pod con questi filtri.', style: TextStyle(color: _cTesto60, fontSize: 13))),
         for (final p in _filtraPod(elenco)) _podRiga(p),
-        Text('Il pod in uso resta in cima. Tocca un pod per usarlo per Surrexi: «Accendi» parte da quello. '
+        Text('Il pod in uso resta in cima. Tocca un pod per usarlo per Mira: «Accendi» parte da quello. '
             'Il cestino avvia il backup finale di un pod acceso prima della cancellazione.',
             style: TextStyle(color: _cTesto38, fontSize: 11)),
       ],
@@ -1737,7 +1737,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Text(
-            'Tariffa non ancora letta: si aggiorna da sola appena il pod di Surrexi è acceso.',
+            'Tariffa non ancora letta: si aggiorna da sola appena il pod di Mira è acceso.',
             style: TextStyle(color: _cTesto60, fontSize: 12),
           ),
         ),
@@ -2106,7 +2106,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
             ]),
           ),
         ),
-      _titolo('Feedback ricevuti da Surrexi'),
+      _titolo('Feedback ricevuti da Mira'),
       if (_feedback.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),

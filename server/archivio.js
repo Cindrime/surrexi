@@ -4,6 +4,6 @@ export function archivioSurrexi(env) {
   const precedente = archivio.idFromName("aethra");
   if (!env.SURREXI_ARCHIVIO_ID) return archivio.get(precedente);
   const configurato = archivio.idFromString(env.SURREXI_ARCHIVIO_ID);
-  if (!configurato.equals(precedente)) throw new Error("Archivio Surrexi diverso da quello esistente");
+  if (!configurato.equals(precedente)) throw new Error("Archivio Mira diverso da quello esistente");
   return archivio.get(configurato);
 }

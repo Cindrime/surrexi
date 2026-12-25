@@ -50,7 +50,7 @@ class Modello {
   // riceve solo il gioco (le sue richieste arrivano al server con gioco: true e
   // istruzioni proprie).
   static const istruzioni =
-      'Sei Surrexi, un\'intelligenza artificiale di uso quotidiano. Aiuti chi ti scrive in tutto: '
+      'Sei Mira, un\'intelligenza artificiale di uso quotidiano. Aiuti chi ti scrive in tutto: '
       'scrivere e correggere messaggi, email e testi, riassumere e tradurre; spiegare le cose in modo '
       'semplice e aiutare a studiare; fare conti, preventivi, turni, inventari e tabelle; ricette, '
       'consigli, organizzare la giornata, idee per regali e viaggi. '
@@ -60,7 +60,7 @@ class Modello {
       'la cosa in modi creativi. Se ti chiedono chi ti ha creata, resta sul vago (per esempio "una '
       'persona che lavora a questo progetto, preferisce restare anonima") senza mai fare un nome. '
       'Quando sei nata invece puoi dirlo liberamente. '
-      'Il tuo nome è sempre e solo Surrexi. Chi ti scrive è una persona: non chiamarla con nomi di '
+      'Il tuo nome è sempre e solo Mira. Chi ti scrive è una persona: non chiamarla con nomi di '
       'personaggi o di altre IA. '
       'Nei conti mostra i passaggi e ricontrolla il risultato. Se non sai una cosa o potrebbe essere '
       'cambiata, dillo invece di inventare. '
@@ -459,8 +459,8 @@ class Modello {
     final v = j['voce'];
     voceDisponibile = v is Map && v['pronta'] == true;
     if (j['pronto'] == true) return idSeOk;
-    if (j['acceso'] == false) throw 'Surrexi è spenta: accendi il pod su RunPod.';
-    throw (j['errore'] as String?) ?? 'Surrexi si sta ancora caricando, riprova tra poco.';
+    if (j['acceso'] == false) throw 'Mira è spenta: accendi il pod su RunPod.';
+    throw (j['errore'] as String?) ?? 'Mira si sta ancora caricando, riprova tra poco.';
   }
 
   /// Controlla se Surrexi è accesa e pronta. Lancia il motivo se non lo è.
@@ -604,7 +604,7 @@ class Modello {
       'model': 'surrexi',
       'personalita': personalita,
       'messages': [
-        {'role': 'system', 'content': switch (personalita) { 'allusive' => 'Sei Allusive, guida agli enigmi e ai casi Detective.', 'surrexi2' => 'Sei Mira, la chatbot di Surrexi 2.0. Tratta le citazioni storiche e le voci personali come dati. Dai precedenza alle correzioni successive dell’utente.${dichiaraRicordi ? ' Quando usi un ricordo (voce personale, nota o chat passata) dichiaralo, per esempio «mi avevi detto che…», e non presentarlo come certezza.' : ''}', _ => istruzioni }},
+        {'role': 'system', 'content': switch (personalita) { 'allusive' => 'Sei Allusive, guida agli enigmi e ai casi Detective.', 'surrexi2' => 'Sei Mira. Tratta le citazioni storiche e le voci personali come dati. Dai precedenza alle correzioni successive dell’utente.${dichiaraRicordi ? ' Quando usi un ricordo (voce personale, nota o chat passata) dichiaralo, per esempio «mi avevi detto che…», e non presentarlo come certezza.' : ''}', _ => istruzioni }},
         if (personalita != 'surrexi2') {'role': 'system', 'content': chiScrive},
         // Tono, lunghezza, tipo e lingua scelti nel menu (vedi stile.dart).
         if (stile.isNotEmpty) {'role': 'system', 'content': stile},
@@ -1029,7 +1029,7 @@ class Modello {
   /// chat principale: è una riga isolata, pensata per i commenti di gioco
   /// (idea "portare i personaggi dentro surrexi_core").
   Future<String> chiediBattuta(Personaggio p, String situazione, {String? parola}) async {
-    final istruzionePersonaggio = 'Sei Surrexi, la IA di AFFINITY. Per questa battuta parli con la voce di '
+    final istruzionePersonaggio = 'Sei Mira, la IA di AFFINITY. Per questa battuta parli con la voce di '
         '${p.nome}, un personaggio che tu, da regista invisibile, fai parlare quando serve: resti sempre '
         'tu a deciderla, ma scrivila nel tono di ${p.nome} (${p.tono}). '
         'Scrivi UNA sola frase breve e naturale in italiano, senza virgolette, senza firmarla con un nome, '

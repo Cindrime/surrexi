@@ -42,7 +42,7 @@ void main() {
     expect(r.testo, '41');
   });
 
-  test('Un valore salvato non valido torna a basso; Surrexi non manda l\'intensità', () async {
+  test('Un valore salvato non valido torna a basso; Mira non manda l\'intensità', () async {
     final server = _ServerPensiero();
     final a = await nuova(server, url: '');
     await a.archivio.scrivi('stile-pensiero', 'estremo');

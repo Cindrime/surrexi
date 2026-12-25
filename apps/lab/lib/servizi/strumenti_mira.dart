@@ -247,7 +247,7 @@ class CalendarioTelefono {
   /// Scrive un evento nel calendario del telefono (15/12/2026), dopo la conferma in chat.
   /// Restituisce il nome del calendario usato; lancia un errore leggibile se non riesce.
   static Future<String> aggiungi(EventoCalendario e) async {
-    if (!await permesso()) throw 'Mira non ha il permesso del calendario: lo dai in Impostazioni › Surrexi › Calendari.';
+    if (!await permesso()) throw 'Mira non ha il permesso del calendario: lo dai in Impostazioni › Mira › Calendari.';
     final p = DeviceCalendarPlugin();
     final calendari = [for (final c in (await p.retrieveCalendars()).data ?? const <Calendar>[]) if (c.id != null && c.isReadOnly != true) c];
     if (calendari.isEmpty) throw 'Non trovo un calendario in cui scrivere.';
@@ -354,7 +354,7 @@ class BackupChat {
   static Future<(int, int)> importa(Conversazioni c, Uint8List dati) async {
     final j = jsonDecode(utf8.decode(dati));
     if (j is! Map || j['formato'] != formato || j['conversazioni'] is! List) {
-      throw const FormatException('Questo file non è un backup delle chat di Surrexi.');
+      throw const FormatException('Questo file non è un backup delle chat di Mira.');
     }
     var nuove = 0, gia = 0;
     for (final x in j['conversazioni'] as List) {

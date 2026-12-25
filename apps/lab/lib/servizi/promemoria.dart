@@ -140,7 +140,7 @@ class PromemoriaLocali {
     if (!await _pronti()) return 'Su questo telefono le notifiche dei promemoria non sono disponibili.';
     try {
       if (!await _permesso()) {
-        return 'Le notifiche di Surrexi sono disattivate: attivale in Impostazioni › Notifiche › Surrexi e riprova.';
+        return 'Le notifiche di Mira sono disattivate: attivale in Impostazioni › Notifiche › Mira e riprova.';
       }
       final attesi = await _plugin.pendingNotificationRequests();
       if (attesi.length >= 60) return 'Hai già troppi promemoria in attesa. Cancellane qualcuno dal menu ☰ › Promemoria.';

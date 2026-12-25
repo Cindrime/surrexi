@@ -74,7 +74,7 @@ jobs:
       - name: Permessi e nome
         run: |
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
-          sed -i 's#android:label="[^"]*"#android:label="Surrexi"#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#android:label="[^"]*"#android:label="Mira"#' android/app/src/main/AndroidManifest.xml
       - name: Collega Firebase (notifiche push)
         run: |
           cp firebase/google-services.json android/app/google-services.json
@@ -114,13 +114,13 @@ jobs:
           dart run flutter_native_splash:create
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
-        with: { name: Surrexi-apk, path: apps/lab/build/app/outputs/flutter-apk/app-release.apk }
+        with: { name: Mira-apk, path: apps/lab/build/app/outputs/flutter-apk/app-release.apk }
       - name: Pubblica nelle Release
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk Surrexi.apk
-          gh release create "surrexi-android-${{ github.run_number }}" Surrexi.apk --title "Surrexi Android ${{ github.run_number }}" --notes "App Android di Surrexi (da installare a mano)."
+          cp build/app/outputs/flutter-apk/app-release.apk Mira.apk
+          gh release create "surrexi-android-${{ github.run_number }}" Mira.apk --title "Mira Android ${{ github.run_number }}" --notes "App Android di Mira (da installare a mano)."
   ios:
     needs: verifica
     runs-on: macos-15-intel
@@ -141,14 +141,14 @@ jobs:
           perl -0pi -e 's/import UIKit\n/import UIKit\nimport UserNotifications\n/; s/(\n(\s*)return super\.application\(application, didFinishLaunchingWithOptions)/\n$2UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate$1/' "$F"
           grep -q 'UNUserNotificationCenter.current().delegate' "$F"
       - name: Nome app
-        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Surrexi" ios/Runner/Info.plist
-      - name: Microfono e voce (parlare con Surrexi)
+        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Mira" ios/Runner/Info.plist
+      - name: Microfono e voce (parlare con Mira)
         run: |
           P=ios/Runner/Info.plist
-          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Surrexi usa il microfono solo quando tocchi il tasto per parlarle.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Surrexi trasforma in testo quello che le dici, per risponderti.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Surrexi usa la fotocamera solo quando scatti una foto da mostrarle.'" $P || true
-          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Surrexi apre la galleria solo per la foto che scegli di mostrarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Mira usa il microfono solo quando tocchi il tasto per parlarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Mira trasforma in testo quello che le dici, per risponderti.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Mira usa la fotocamera solo quando scatti una foto da mostrarle.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Mira apre la galleria solo per la foto che scegli di mostrarle.'" $P || true
           sed -i '' "s/^# platform :ios.*/platform :ios, '13.0'/" ios/Podfile 2>/dev/null || true
       - name: Collega Firebase (notifiche push)
         run: |
@@ -178,31 +178,31 @@ jobs:
           mkdir Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           cp firebase/GoogleService-Info.plist Payload/Runner.app/GoogleService-Info.plist
-          zip -qr Surrexi.ipa Payload
+          zip -qr Mira.ipa Payload
       - name: Consegna IPA nella bozza privata
         if: github.ref_name == 'feature/istanze-app'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           test "$(gh release view prova-archivio-ios-67 --json isDraft --jq .isDraft)" = true
-          cp Surrexi.ipa Surrexi-0.18.38-67.ipa
-          gh release upload prova-archivio-ios-67 Surrexi-0.18.38-67.ipa
+          cp Mira.ipa Mira-0.18.38-67.ipa
+          gh release upload prova-archivio-ios-67 Mira-0.18.38-67.ipa
       - name: Cifra la build per il destinatario
         if: github.ref_name == 'feature/surrexi-2-memoria'
         env:
           CERTIFICATO: ${{ inputs.certificato }}
         run: |
           printf '%s\n' "$CERTIFICATO" > "$RUNNER_TEMP/destinatario.pem"
-          openssl smime -encrypt -aes256 -binary -outform DER -in Surrexi.ipa -out Surrexi.ipa.p7m "$RUNNER_TEMP/destinatario.pem"
+          openssl smime -encrypt -aes256 -binary -outform DER -in Mira.ipa -out Mira.ipa.p7m "$RUNNER_TEMP/destinatario.pem"
       - uses: actions/upload-artifact@v4
         if: github.ref_name == 'feature/surrexi-2-memoria'
         with:
-          name: Surrexi-prova-cifrata
-          path: apps/lab/Surrexi.ipa.p7m
+          name: Mira-prova-cifrata
+          path: apps/lab/Mira.ipa.p7m
           retention-days: 1
       - uses: actions/upload-artifact@v4
         if: github.ref_name != 'feature/surrexi-2-memoria' && github.ref_name != 'feature/istanze-app'
-        with: { name: Surrexi-ipa, path: apps/lab/Surrexi.ipa }
+        with: { name: Mira-ipa, path: apps/lab/Mira.ipa }
       - name: Pubblica nelle Release
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "surrexi-ios-${{ github.run_number }}" Surrexi.ipa --title "Surrexi iOS ${{ github.run_number }}" --notes "App iPhone di Surrexi non firmata, da installare con Sideloadly o AltStore."
+        run: gh release create "surrexi-ios-${{ github.run_number }}" Mira.ipa --title "Mira iOS ${{ github.run_number }}" --notes "App iPhone di Mira non firmata, da installare con Sideloadly o AltStore."

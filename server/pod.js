@@ -194,7 +194,7 @@ export async function riconciliaPod(cx, forza) {
   m.ultimaRiconciliazione = Date.now();
   const st = cx.st;
   const id = idPodDaUrl(await podUrlAggiornato(cx));
-  if (!id) return (m.macchinaCache = { errore: "Il pod di Surrexi non si è ancora registrato." });
+  if (!id) return (m.macchinaCache = { errore: "Il pod di Mira non si è ancora registrato." });
   let p;
   try {
     const r = await runpodFetch(`https://api.runpod.io/v2/pods/${id}`, { headers: intest(cx), signal: AbortSignal.timeout(8000) });
@@ -349,5 +349,5 @@ export async function spegniSeAcceso(cx) {
     body: JSON.stringify({ action: "stop" }), signal: AbortSignal.timeout(15000),
   });
   await storicoAdd(cx, "spegnimento", "automatico (un'ora senza domande)");
-  await inviaNotifichePush(cx, "Surrexi si è spenta", "Un'ora senza domande in chat: il pod si è spento da solo.");
+  await inviaNotifichePush(cx, "Mira si è spenta", "Un'ora senza domande in chat: il pod si è spento da solo.");
 }

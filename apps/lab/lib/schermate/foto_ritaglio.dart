@@ -84,7 +84,7 @@ class _RitaglioState extends State<_Ritaglio> {
       body: Column(children: [
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 4, 16, 10),
-          child: Text('Ingrandisci e sposta con le dita: Surrexi vedrà solo ciò che resta nel riquadro.',
+          child: Text('Ingrandisci e sposta con le dita: Mira vedrà solo ciò che resta nel riquadro.',
               style: TextStyle(color: Colors.white60, fontSize: 13), textAlign: TextAlign.center),
         ),
         Expanded(

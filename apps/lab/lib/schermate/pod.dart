@@ -168,9 +168,9 @@ class _PodState extends State<_Pod> {
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Pod Surrexi', style: TextStyle(color: kOro, fontSize: 18, fontWeight: FontWeight.w700)),
+          const Text('Pod Mira', style: TextStyle(color: kOro, fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          const Text('Accendi o spegni la macchina che ospita Surrexi, senza passare dal sito di RunPod.',
+          const Text('Accendi o spegni la macchina che ospita Mira, senza passare dal sito di RunPod.',
               style: TextStyle(color: Colors.white60, fontSize: 13)),
           const SizedBox(height: 14),
           if (_chiave.text.trim().isEmpty)

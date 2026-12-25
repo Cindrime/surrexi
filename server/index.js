@@ -37,7 +37,7 @@ export class ChatPod extends WorkerEntrypoint {
 export class RunPod extends WorkerEntrypoint {
   async richiesta(url, opz = {}) {
     const chiave = String(this.env.RUNPOD_API_KEY || "");
-    if (!chiave) return { status: 500, tipo: "application/json", corpo: JSON.stringify({ title: "Chiave RunPod mancante nel server di Surrexi" }) };
+    if (!chiave) return { status: 500, tipo: "application/json", corpo: JSON.stringify({ title: "Chiave RunPod mancante nel server di Mira" }) };
     const u = new URL(String(url));
     if (u.protocol !== "https:" || u.hostname !== "api.runpod.io") {
       return { status: 400, tipo: "application/json", corpo: JSON.stringify({ title: "Solo api.runpod.io" }) };
@@ -72,7 +72,7 @@ export default {
     if (u.pathname.startsWith(radiceFile)) return rottaFile(req,env);
     if (u.pathname.startsWith("/bootstrap-duale/v1/")) return assetDuale(u.pathname);
     if (u.pathname === "/" || u.pathname === "") {
-      return new Response("Surrexi · server", { headers: { "content-type": "text/plain; charset=utf-8" } });
+      return new Response("Mira · server", { headers: { "content-type": "text/plain; charset=utf-8" } });
     }
     // Rotte già spostate qui (archivio di Surrexi). La prima volta si copiano i dati dal gioco.
     const gruppo = gruppoDi(u.pathname);
