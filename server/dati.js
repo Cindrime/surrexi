@@ -509,7 +509,7 @@ export class Dati extends DurableObject {
         }
         nuova.aggiornata = Date.now();
         await st.put("personalita", nuova);
-        try { await this.env.VERIFICA.logAzione(auth.chi || "", "personalità di Surrexi"); } catch (e) {}
+        try { await this.env.VERIFICA.logAzione(auth.chi || "", "personalità di Mira"); } catch (e) {}
         return J(nuova);
       }
       return J(attuale);

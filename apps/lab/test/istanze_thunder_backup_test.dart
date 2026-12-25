@@ -38,7 +38,6 @@ void main() {
       aggiorna: () async {},
     )))));
     expect(find.text('Ultimo backup eseguito: 05/12/2026 21:43'), findsOneWidget);
-    expect(find.text('Surrexi è su pod-a'), findsOneWidget);
     expect(find.text('Mira è su thunder-b'), findsOneWidget);
 
     await tester.tap(find.text('Ogni 30 minuti'));

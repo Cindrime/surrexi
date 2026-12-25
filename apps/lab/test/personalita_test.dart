@@ -20,7 +20,7 @@ class _Percorsi extends Fake with MockPlatformInterfaceMixin implements PathProv
 }
 
 void main() {
-  testWidgets('La chat precedente resta Surrexi e solo Allusive offre Riepilogo', (tester) async {
+  testWidgets('La chat precedente resta Mira e solo Allusive offre Riepilogo', (tester) async {
     tester.view.physicalSize = const Size(1290, 2796);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);

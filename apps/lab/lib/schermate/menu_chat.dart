@@ -405,7 +405,7 @@ Future<void> apriMenuChat(
             voce(Icons.shield_outlined, 'Dati e privacy', 'dati', sotto: 'Cosa resta salvato sul telefono'),
             // la voce resta solo finché le novità di questa versione non sono state viste
             if (novitaPer(admin).isNotEmpty && !imp.novitaViste) voce(Icons.auto_awesome_outlined, 'Novità', 'novita', sotto: 'Versione $kVersioneApp'),
-            voce(Icons.help_outline, 'Come funziona Surrexi', 'tutorial'),
+            voce(Icons.help_outline, 'Come funziona Mira', 'tutorial'),
             sezione('Account'),
             voce(Icons.person_outline, nome.isNotEmpty ? 'Account · $nome' : 'Accedi', 'account'),
             voce(Icons.workspace_premium_outlined, 'Il tuo piano', 'piano'),
@@ -624,8 +624,8 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
         SwitchListTile(
           title: const Text('Leggi le risposte ad alta voce'),
           subtitle: Text(widget.voceDisponibile
-              ? 'Con la voce di Surrexi'
-              : 'Con la voce del telefono (quella di Surrexi si accende con il pod)'),
+              ? 'Con la voce di Mira'
+              : 'Con la voce del telefono (quella di Mira si accende con il pod)'),
           value: _voce,
           onChanged: (v) {
             widget.cambiaVoce();
@@ -717,7 +717,7 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Text('Così appariranno le risposte di Surrexi.', style: TextStyle(fontSize: 16 * imp.testo)),
+        child: Text('Così appariranno le risposte di Mira.', style: TextStyle(fontSize: 16 * imp.testo)),
       ),
       const SizedBox(height: 14),
       SwitchListTile(
@@ -746,13 +746,13 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
         child: Text(
-            'Queste cose restano solo su questo telefono. Le domande e le risposte arrivano anche al server di Surrexi '
+            'Queste cose restano solo su questo telefono. Le domande e le risposte arrivano anche al server di Mira '
             'per migliorarla, senza il tuo nome.',
             style: TextStyle(color: t.testo3, fontSize: 13)),
       ),
       riga('Conversazioni salvate', '${c.numero} · $kb KB'),
-      riga('Nome che hai detto a Surrexi', a.nome.isEmpty ? 'nessuno' : a.nome),
-      riga('Cose che Surrexi ricorda senza collegamento', '${a.memoria.quante}'),
+      riga('Nome che hai detto a Mira', a.nome.isEmpty ? 'nessuno' : a.nome),
+      riga('Cose che Mira ricorda senza collegamento', '${a.memoria.quante}'),
       riga('Bozza del messaggio', widget.imp.bozza.isEmpty ? 'vuota' : '${widget.imp.bozza.length} caratteri'),
       const Divider(),
       ListTile(
@@ -800,8 +800,8 @@ class _PaginaImpostazioniState extends State<_PaginaImpostazioni> {
 /// Tutorial di prima apertura: tre schermate, si può saltare.
 Future<void> mostraTutorial(BuildContext context, Impostazioni imp) async {
   const pagine = [
-    ('👋', 'Ciao, sono Surrexi', 'Un\'intelligenza artificiale per tutti i giorni: scrivere, spiegare, fare conti, organizzare, tradurre.'),
-    ('📷', 'Foto e file', 'Col tasto + mandi fino a 10 foto con Mira (3 con Surrexi; puoi ritagliarle) o dei file. Puoi continuare a chiedermi della foto anche dopo: «Altro?», «Cosa c\'è scritto?».'),
+    ('👋', 'Ciao, sono Mira', 'Un\'intelligenza artificiale per tutti i giorni: scrivere, spiegare, fare conti, organizzare, tradurre.'),
+    ('📷', 'Foto e file', 'Col tasto + mandi fino a 10 foto (puoi ritagliarle) o dei file. Puoi continuare a chiedermi della foto anche dopo: «Altro?», «Cosa c\'è scritto?».'),
     ('⚙️', 'Su misura per te', 'Dal menu in alto a destra scegli lunghezza, tono e lingua delle risposte. Scorri dal bordo sinistro per lo storico. Sotto ogni risposta: 👍 👎, copia, ascolta, chiedi di nuovo.'),
   ];
   final ctl = PageController();

@@ -25,7 +25,7 @@ test('nome addestramento-/lavoro- = escluso',()=>{
   assert.equal(podEscluso({}),false);
 });
 
-test('un pod di addestramento acceso non diventa il pod di Surrexi',async t=>{
+test('un pod di addestramento acceso non diventa il pod di Mira',async t=>{
   const c=[]; runpod(t,c);
   const st=archivio({podurl:'https://vecchio-8000.proxy.runpod.net'});
   assert.equal(await podUrlAggiornato({st,env,memo:{},scrivi:true}),'https://vecchio-8000.proxy.runpod.net');

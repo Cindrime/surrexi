@@ -76,7 +76,7 @@ class _PaginaVerbaleState extends State<_PaginaVerbale> with WidgetsBindingObser
     }
     if (!await _dettatura.avvia()) {
       if (mounted) {
-        setState(() => _avviso = 'Per registrare consenti microfono e riconoscimento vocale in Impostazioni › Surrexi.');
+        setState(() => _avviso = 'Per registrare consenti microfono e riconoscimento vocale in Impostazioni › Mira.');
       }
       return;
     }

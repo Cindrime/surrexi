@@ -145,13 +145,9 @@ class _IstanzeThunderState extends State<IstanzeThunder> {
     final attesa = s['preparazione'];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (attesa != null)
-        Text('Preparazione di Surrexi e Mira su $attesa'),
-      if (attesa == null && s['surrexiSu'] != null && s['surrexiSu'] == s['miraSu'])
-        Text("Surrexi e Mira sono su ${s['surrexiSu']}")
-      else if (attesa == null) ...[
-        if (s['surrexiSu'] != null) Text("Surrexi è su ${s['surrexiSu']}"),
-        if (s['miraSu'] != null) Text("Mira è su ${s['miraSu']}"),
-      ],
+        Text('Preparazione di Mira su $attesa'),
+      if (attesa == null && (s['miraSu'] ?? s['surrexiSu']) != null)
+        Text("Mira è su ${s['miraSu'] ?? s['surrexiSu']}"),
       if (s['ordineInCorso'] == true)
         const Text('Acquisto in verifica presso il provider.'),
       if (s['tokenConfigurato'] == false)

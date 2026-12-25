@@ -2,7 +2,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// «Condividi con Mira» (6/12/2026): estensione del menu Condividi di iOS.
-/// Raccoglie testo, link, foto e un documento e apre Surrexi con il contenuto
+/// Raccoglie testo, link, foto e un documento e apre Mira con il contenuto
 /// pronto da mandare. Testo e link viaggiano nell'indirizzo surrexi://condividi;
 /// foto e file passano dagli Appunti (iOS chiede una volta il permesso di incollare),
 /// perché senza App Group l'estensione non può scrivere nei file dell'app.
@@ -142,7 +142,7 @@ class ShareViewController: UIViewController {
       DispatchQueue.main.async {
         if riuscito { self?.chiudi() }
         else {
-          self?.mostraAvviso("iOS non ha lasciato aprire Mira da qui. Il contenuto è pronto: apri Surrexi e riprova a condividere, oppure incollalo in chat.")
+          self?.mostraAvviso("iOS non ha lasciato aprire Mira da qui. Il contenuto è pronto: apri Mira e riprova a condividere, oppure incollalo in chat.")
         }
       }
     }

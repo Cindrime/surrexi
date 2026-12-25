@@ -1,5 +1,5 @@
 // «Ehi Siri, chiedi a Mira» (15/12/2026): comando rapido dell'app (iOS 16+).
-// Siri chiede la domanda, poi apre Surrexi con surrexi://mira/chiedi?d=...
+// Siri chiede la domanda, poi apre Mira con surrexi://mira/chiedi?d=...
 // e Mira la manda subito in una chat nuova. Sta nel target Runner.
 import AppIntents
 import UIKit
@@ -7,7 +7,7 @@ import UIKit
 @available(iOS 16.0, *)
 struct ChiediAMira: AppIntent {
   static var title: LocalizedStringResource = "Chiedi a Mira"
-  static var description = IntentDescription("Fai una domanda a Mira: apre Surrexi e la manda subito.")
+  static var description = IntentDescription("Fai una domanda a Mira: apre Mira e la manda subito.")
   static var openAppWhenRun: Bool = true
 
   @Parameter(title: "Domanda", requestValueDialog: IntentDialog("Cosa vuoi chiedere a Mira?"))
@@ -30,7 +30,7 @@ struct ChiediAMira: AppIntent {
 @available(iOS 16.0, *)
 struct ParlaConMira: AppIntent {
   static var title: LocalizedStringResource = "Parla con Mira"
-  static var description = IntentDescription("Apre Surrexi con il microfono già acceso.")
+  static var description = IntentDescription("Apre Mira con il microfono già acceso.")
   static var openAppWhenRun: Bool = true
 
   @MainActor

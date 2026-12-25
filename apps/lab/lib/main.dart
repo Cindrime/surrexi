@@ -50,7 +50,7 @@ class SurrexiApp extends StatelessWidget {
   const SurrexiApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Surrexi',
+        title: 'Mira',
         debugShowCheckedModeBanner: false,
         theme: temaSurrexi,
         home: const ChatPage(),

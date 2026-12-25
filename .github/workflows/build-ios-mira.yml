@@ -35,11 +35,11 @@ jobs:
               abort("Passo fallito: #{s["name"]}") unless ok
             end'
       - uses: actions/upload-artifact@v4
-        with: { name: Surrexi-ipa, path: apps/lab/Surrexi-*.ipa }
+        with: { name: Mira-ipa, path: apps/lab/Mira-*.ipa }
       - name: Bozza privata con l'.ipa
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          f=$(ls apps/lab/Surrexi-*.ipa)
+          f=$(ls apps/lab/Mira-*.ipa)
           v=$(basename "$f" .ipa)
           tag="mira-$v-${{ github.run_number }}"
           note="Build di prova di Mira dal ramo ${{ github.ref_name }} (commit ${{ github.sha }})."
@@ -49,4 +49,4 @@ jobs:
             gh release create "$tag" "$f" --draft --target "${{ github.sha }}" --title "$v (build di prova di Mira)" --notes "$note" && exit 0
             sleep 20
           done
-          echo "::warning::Bozza di release non creata: scarica l'.ipa dagli artifact (Surrexi-ipa)."
+          echo "::warning::Bozza di release non creata: scarica l'.ipa dagli artifact (Mira-ipa)."

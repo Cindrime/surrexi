@@ -18,7 +18,7 @@ const kNovita = <String>[
 // Novità di sistema (pannello admin, pod, addestramento, costi): le vede solo l'admin,
 // nello stesso pannello, sotto quelle della chat (2/12/2026, richiesta di Andrei).
 const kNovitaAdmin = <String>[
-  'Pod e Thunder: compri scegliendo cosa caricare (Surrexi, Mira o entrambe); i file si ripristinano dall’ultimo backup su Hugging Face.',
+  'Pod e Thunder: compri la macchina per Mira; i file si ripristinano dall’ultimo backup su Hugging Face.',
   'Backup automatico su Hugging Face ogni 30 minuti (modificabile) e riga «Ultimo backup eseguito» nel pannello.',
   'Eliminazione: un’istanza in preparazione si chiude subito; i pod senza backup si eliminano con una seconda conferma.',
 ];

@@ -31,7 +31,7 @@ class _ServerChat extends ServerFinto {
 }
 
 void main() {
-  test('Surrexi 2.0 usa una rotta separata, non scrive nella memoria e non fa fallback', () async {
+  test('Mira 2.0 usa una rotta separata, non scrive nella memoria e non fa fallback', () async {
     final server = _ServerChat();
     final a = await nuova(server, url: '');
     final c = Conversazione('qwen4', 'Prova', 1, 1, [], personalita: 'surrexi2');
@@ -67,7 +67,7 @@ void main() {
     expect(server.inviate.last['personalita'], 'allusive');
     expect(jsonEncode(server.inviate.last['messages']), isNot(contains('In attesa')));
     expect(a.memoria.ricorda('Gioco'), isNull);
-    await a.memoria.impara('vecchio server', 'Privato di Surrexi');
+    await a.memoria.impara('vecchio server', 'Privato di Mira');
     final err = await a.rispondi('vecchio server');
     expect(err.fonte, Fonte.nessuna);
     expect(err.testo, contains('Allusive'));

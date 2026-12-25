@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker from '../surrexi/index.js';
 
-test('il dominio Surrexi inoltra metodo, sessione, query e corpo allo stesso servizio', async t => {
+test('il dominio Mira inoltra metodo, sessione, query e corpo allo stesso servizio', async t => {
   t.mock.method(globalThis, 'fetch', async request => {
     assert.equal(request.url, 'https://aehtra.cindrime.eu/api/aehtra/test?q=1');
     assert.equal(request.method, 'POST');

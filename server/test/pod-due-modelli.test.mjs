@@ -27,7 +27,7 @@ test('la creazione dal pannello prepara entrambe le chat e isola il token del nu
   assert.doesNotMatch(mutation,/vecchio|precedente/);
 });
 
-test('la richiesta Qwen4 segue due cambi dello stesso registro usato da Surrexi',async t=>{
+test('la richiesta Qwen4 segue due cambi dello stesso registro usato da Mira',async t=>{
   let id='primo', expectedToken;
   let metadata=true, legacy=false;
   const segreto='solo-per-test';

@@ -16,7 +16,7 @@ function runpod(t, azioni, avvio='2026-12-05T20:00:00Z') {
 }
 const mira={provider:'runpod',id:'mira1',token:'t'};
 
-test('la macchina di Mira non diventa il pod di Surrexi',async t=>{
+test('la macchina di Mira non diventa il pod dell’altra chat',async t=>{
   const azioni=[]; runpod(t,azioni);
   const st=archivio({podurl:'https://vecchio-8000.proxy.runpod.net',istanzaMira:mira,'volume:runpod:mira1':{id:'mira1',pronto:true}});
   const cx={st,env:{RUNPOD_API_KEY:'k'},memo:{},scrivi:true};
@@ -36,7 +36,7 @@ test('Mira si spegne da sola dopo un’ora senza domande a Mira',async t=>{
   assert.equal(await spegniMiraSeInattiva(cx),false);
 });
 
-test('spegnimento di Surrexi invariato',async t=>{
+test('spegnimento di Mira invariato',async t=>{
   const azioni=[]; runpod(t,azioni);
   const st=archivio({podurl:'https://mira1-8000.proxy.runpod.net'});
   await spegniSeAcceso({st,env:{RUNPOD_API_KEY:'k'},memo:{},scrivi:true});

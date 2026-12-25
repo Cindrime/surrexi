@@ -39,7 +39,7 @@ export async function gestionePod(req, env, percorso) {
     catch (e) { return J({errore:e?.perUtente ? e.message : "Thunder Compute non raggiungibile. Verifica lo stato prima di riprovare."},502); }
   }
   const chiave = String(env.RUNPOD_API_KEY || "");
-  if (!chiave) return J({ errore: "Chiave RunPod mancante nel server di Surrexi." }, 500);
+  if (!chiave) return J({ errore: "Chiave RunPod mancante nel server di Mira." }, 500);
   let corpo = {};
   if (req.method === "POST") { try { corpo = JSON.parse((await req.text()) || "{}"); } catch (e) { return J({ errore: "json" }, 400); } }
   try {

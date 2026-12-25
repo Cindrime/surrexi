@@ -41,7 +41,7 @@ class _CollegamentoState extends State<_Collegamento> {
     _url.text = widget.modello.url;
     try {
       final id = await widget.modello.prova();
-      if (mounted) setState(() => _esito = '✅ Surrexi è accesa ($id).');
+      if (mounted) setState(() => _esito = '✅ Mira è accesa ($id).');
     } catch (e) {
       if (mounted) setState(() => _esito = '❌ ${e is String ? e : 'Server non raggiungibile.'}');
     }
@@ -60,10 +60,10 @@ class _CollegamentoState extends State<_Collegamento> {
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Collegamento a Surrexi',
+          const Text('Collegamento a Mira',
               style: TextStyle(color: kOro, fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          const Text('Di solito non serve niente: quando accendi il pod, Surrexi si collega da sola. Scrivi un indirizzo solo per provare un pod a mano.',
+          const Text('Di solito non serve niente: quando accendi il pod, Mira si collega da sola. Scrivi un indirizzo solo per provare un pod a mano.',
               style: TextStyle(color: Colors.white60, fontSize: 13)),
           const SizedBox(height: 14),
           TextField(

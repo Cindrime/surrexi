@@ -39,7 +39,7 @@ void main() {
 
     a.nuovaChat();
     a.personalita = 'surrexi';
-    await a.rispondi('Ciao Surrexi');
+    await a.rispondi('Ciao Mira');
     expect(server.inviate.last.containsKey('contesto'), isFalse);
     expect(server.inviate.last.containsKey('istruzioniUtente'), isFalse);
   });

@@ -15,7 +15,7 @@ String normalizzaPersonalitaChat(Object? valore) => switch (valore) {
 String nomePersonalitaChat(String modo) => switch (modo) {
   'allusive' => 'Allusive',
   'surrexi2' => 'Mira',
-  _ => 'Surrexi',
+  _ => 'Mira',
 };
 
 /// Una fonte web della risposta di Mira (6/12/2026): risultato di ricerca o
