@@ -164,7 +164,10 @@ void main() {
     final a = await nuova(s);
     final r = await a.rispondi('Capitale della Francia?');
     await a.correggi('Capitale della Francia?', r.testo, 'Parigi.');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // L'invio va avanti da solo: sui Mac lenti 50 ms fissi non bastavano, si aspetta che la coda si svuoti.
+    for (var i = 0; i < 100 && (s.ricevuti.length < 2 || await a.feedback.inAttesa() > 0); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
     expect(s.ricevuti.map((e) => e['tipo']), containsAll(['chat', 'correzione']));
     expect(s.ricevuti.last['risposta_giusta'], 'Parigi.');
     expect(await a.feedback.inAttesa(), 0);
