@@ -1814,7 +1814,7 @@ class _AdminState extends State<_Admin> with SingleTickerProviderStateMixin {
         const Text('Nessuna correzione o conferma in attesa.', style: TextStyle(fontSize: 12))
       else
         for (final e in _daApprovare.whereType<Map>()) _daApprovareRiga(e),
-      _titolo('File e foto mandati a Surrexi (${_file.length})'),
+      _titolo('File e foto mandati a Mira (${_file.length})'),
       if (_file.isEmpty)
         const Text('Nessun file o foto.', style: TextStyle(fontSize: 12))
       else
