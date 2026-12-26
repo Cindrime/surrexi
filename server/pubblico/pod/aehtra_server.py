@@ -65,7 +65,7 @@ if os.environ.get("RUNPOD_POD_ID") or os.environ.get("SURREXI_DUALE") == "1":
         try:
             from surrexi2_proxy_vision import chat_surrexi2
         except ImportError:
-            return Response(status_code=503, content="Gateway Surrexi 2.0 in preparazione.")
+            return Response(status_code=503, content="Mira è in preparazione.")
         return await chat_surrexi2(req, req.headers.get("x-surrexi2-token", ""))
 
     @app.post("/v1/surrexi2/immagini")
@@ -83,7 +83,7 @@ if os.environ.get("RUNPOD_POD_ID") or os.environ.get("SURREXI_DUALE") == "1":
         try:
             from surrexi2_proxy_vision import video_surrexi2
         except ImportError:
-            return Response(status_code=503, content="Gateway Surrexi 2.0 in preparazione.")
+            return Response(status_code=503, content="Mira è in preparazione.")
         return await video_surrexi2(req, req.headers.get("x-surrexi2-token", ""))
 
     @app.post("/v1/surrexi2/significato")
@@ -92,7 +92,7 @@ if os.environ.get("RUNPOD_POD_ID") or os.environ.get("SURREXI_DUALE") == "1":
         try:
             from surrexi2_proxy_vision import significato_surrexi2
         except ImportError:
-            return Response(status_code=503, content="Gateway Surrexi 2.0 in preparazione.")
+            return Response(status_code=503, content="Mira è in preparazione.")
         return await significato_surrexi2(req, req.headers.get("x-surrexi2-token", ""))
 
 def _spazio_disco():
